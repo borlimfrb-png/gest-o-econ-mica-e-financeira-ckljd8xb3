@@ -291,6 +291,7 @@ function montarPlano(
     lucro: number | null
     margemLucroPct: number | null
     fluxo: ResumoFluxoGeral | null
+    metaLucro?: number | null
   },
 ): AcaoPlano[] {
   const acoes: AcaoPlano[] = []
@@ -338,6 +339,19 @@ function montarPlano(
     })
   }
 
+  // Lacuna da Meta de Lucro (coleção metas_lucro): menciona a diferença quando
+  // o realizado ainda não alcançou a meta do ano.
+  if (ctx.metaLucro && ctx.metaLucro > 0 && ctx.lucro !== null && ctx.lucro < ctx.metaLucro) {
+    const lacuna = ctx.metaLucro - ctx.lucro
+    const atingimento = (ctx.lucro / ctx.metaLucro) * 100
+    acoes.push({
+      titulo: 'Fechar a lacuna até a Meta de Lucro',
+      texto: `O Lucro realizado (${formatBrl(ctx.lucro)}) está ${formatBrl(lacuna)} abaixo da meta do ano (${formatBrl(ctx.metaLucro)}) — ${formatPct(atingimento)} da meta atingida. Revise preço/mix e as despesas dos grupos de maior peso para recompor o resultado.`,
+      impacto: lacuna / ctx.metaLucro > 0.25 ? 'Alto' : 'Médio',
+      origem: 'Meta de Lucro',
+    })
+  }
+
   // Regras por indicador (prioriza vermelhos)
   for (const ind of indicadores) {
     acoes.push(...acoesParaIndicador(ind, ctx))
@@ -361,8 +375,11 @@ export function calcularAnaliseGeral(params: {
   dres: DreRecord[]
   balancos: BalancoRecord[]
   bscKpis?: BscKpiRecord[]
+  /** Meta de lucro do ano (coleção metas_lucro), quando definida. */
+  metaLucro?: number | null
 }): AnaliseGeralResultado {
-  const { empresaId, ano, lancamentos, contas, planoContas, dres, balancos, bscKpis } = params
+  const { empresaId, ano, lancamentos, contas, planoContas, dres, balancos, bscKpis, metaLucro } =
+    params
 
   const lancsDoAno = lancamentos.filter((l) => {
     if (!l.data) return false
@@ -455,8 +472,77 @@ export function calcularAnaliseGeral(params: {
     bons,
     atencao,
     ruins,
-    plano: temDados ? montarPlano(indicadores, { faturamento, lucro, fluxo }) : [],
+    plano: temDados
+      ? montarPlano(indicadores, {
+          faturamento,
+          lucro,
+          margemLucroPct,
+          fluxo,
+          metaLucro: metaLucro ?? null,
+        })
+      : [],
   }
+}
+
+// ---------- Comparativo entre anos ----------
+export interface AnoResumoGeral {
+  ano: number
+  faturamento: number | null
+  lucro: number | null
+  fluxoTotal: number | null
+}
+
+/**
+ * Resumo de um exercício para o comparativo entre anos da Análise Geral:
+ * Faturamento, Lucro e Fluxo de Caixa (total do período) — null quando o ano
+ * não tem dados (nunca zero enganoso). Reusa exatamente os cálculos da análise
+ * do ano ativo (mesma DRE via lançamentos + fluxoCaixaDreCalculo).
+ */
+export function calcularResumoAno(params: {
+  empresaId: string
+  ano: number
+  lancamentos: LancamentoRecord[]
+  contas?: ContaRecord[]
+  planoContas?: PlanoContaRecord[]
+  dres?: DreRecord[]
+  balancos?: BalancoRecord[]
+}): AnoResumoGeral {
+  const { empresaId, ano, lancamentos } = params
+  const contas = params.contas ?? []
+  const planoContas = params.planoContas ?? []
+  const dres = params.dres ?? []
+  const lancsDoAno = lancamentos.filter((l) => {
+    if (!l.data) return false
+    return Number(String(l.data).slice(0, 4)) === Number(ano)
+  })
+
+  let dreRecord: DreRecord | null = null
+  let fluxoTotal: number | null = null
+  if (lancsDoAno.length > 0) {
+    const matriz = calcularDreGerencialMatriz(
+      lancsDoAno,
+      contas,
+      gerarListaMeses(ano, 1, 12),
+      planoContas,
+    )
+    dreRecord = converterMatrizParaDre(matriz, ano, empresaId)
+    fluxoTotal = calcularFluxoCaixaDre(lancsDoAno, contas, gerarListaMeses(ano, 1, 12), planoContas)
+      .fluxoCaixaTotal.totalPeriodo
+  } else {
+    dreRecord = dres.find((d) => Number(d.ano) === Number(ano)) || null
+  }
+
+  const faturamento = dreRecord ? dreRecord.receita_bruta || null : null
+  const lucro = dreRecord ? calcularLucroDre(dreRecord) : null
+  return { ano, faturamento, lucro, fluxoTotal }
+}
+
+/** Variação % ano vs ano anterior da lista ((atual − anterior) / |anterior| × 100); null sem base. */
+export function variacaoPercentual(atual: number | null, anterior: number | null): number | null {
+  if (atual === null || anterior === null || !Number.isFinite(atual) || !Number.isFinite(anterior))
+    return null
+  if (anterior === 0) return null
+  return ((atual - anterior) / Math.abs(anterior)) * 100
 }
 
 // ---------- Benchmark vs indicador (resolverReferenciaMercado) ----------

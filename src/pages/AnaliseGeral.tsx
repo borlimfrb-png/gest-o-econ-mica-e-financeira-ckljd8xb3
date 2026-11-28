@@ -4,6 +4,7 @@ import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import { useFilter } from '@/contexts/FilterContext'
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
+import { metasLucroService } from '@/services/metasLucroService'
 import {
   balancosService,
   contasService,
@@ -26,20 +27,30 @@ import type {
 import { CATALOGO_INDICADORES } from '@/lib/catalogoApresentacaoIndicadores'
 import {
   calcularAnaliseGeral,
+  calcularResumoAno,
   formatBrl,
   formatPct,
   referenciaParaIndicador,
 } from '@/lib/analiseGeralCalculo'
-import type { AcaoPlano, ItemDiagnostico, StatusGeral } from '@/lib/analiseGeralCalculo'
+import type {
+  AcaoPlano,
+  AnoResumoGeral,
+  ItemDiagnostico,
+  StatusGeral,
+} from '@/lib/analiseGeralCalculo'
 import type { ReferenciaMercado } from '@/components/indicadores/benchmarkHub'
 import { resolverReferenciaMercado } from '@/components/indicadores/benchmarkHub'
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ChevronDown, ChevronUp, ClipboardList } from 'lucide-react'
+import { CheckSquare, ChevronDown, ChevronUp, ClipboardList, FileDown, Square } from 'lucide-react'
+import { CardMetaLucro } from '@/components/analises/CardMetaLucro'
+import { SecaoComparativoAnos } from '@/components/analises/SecaoComparativoAnos'
+import { ModalPdfPlanoAcaoGeral } from '@/components/analises/ModalPdfPlanoAcaoGeral'
 
 // ------------------------------------------------------------------
 // Semáforo
@@ -236,6 +247,11 @@ export default function AnaliseGeral() {
   const [carregando, setCarregando] = useState(true)
   const [somenteRuins, setSomenteRuins] = useState(false)
   const [planoAberto, setPlanoAberto] = useState(true)
+  const [metaLucro, setMetaLucro] = useState<number | null>(null)
+  const [pdfAberto, setPdfAberto] = useState(false)
+  const [anosSelecionados, setAnosSelecionados] = useState<number[]>([])
+  const [resumosPorAno, setResumosPorAno] = useState<Record<number, AnoResumoGeral>>({})
+  const [carregandoComparativo, setCarregandoComparativo] = useState(false)
 
   const [balancos, setBalancos] = useState<BalancoRecord[]>([])
   const [dres, setDres] = useState<DreRecord[]>([])
@@ -304,12 +320,15 @@ export default function AnaliseGeral() {
       const achatar = <T,>(arr: PromiseSettledResult<T[]>[]): T[] =>
         arr.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
 
-      setBalancos(achatar(bRes.status === 'fulfilled' ? bRes.value : []))
-      setDres(achatar(dRes.status === 'fulfilled' ? dRes.value : []))
-      setLancamentos(achatar(lRes.status === 'fulfilled' ? lRes.value : []))
-      setContas(achatar(cRes.status === 'fulfilled' ? cRes.value : []))
-      setPlanoContas(achatar(pRes.status === 'fulfilled' ? pRes.value : []))
-      setBscKpis(achatar(kRes.status === 'fulfilled' ? kRes.value : []))
+      const achatarPromiseAll = <T,>(arr: T[][] | T): T[] =>
+        (Array.isArray(arr) ? arr : [arr]).flat() as T[]
+
+      setBalancos(achatarPromiseAll(bRes.status === 'fulfilled' ? bRes.value : []))
+      setDres(achatarPromiseAll(dRes.status === 'fulfilled' ? dRes.value : []))
+      setLancamentos(achatarPromiseAll(lRes.status === 'fulfilled' ? lRes.value : []))
+      setContas(achatarPromiseAll(cRes.status === 'fulfilled' ? cRes.value : []))
+      setPlanoContas(achatarPromiseAll(pRes.status === 'fulfilled' ? pRes.value : []))
+      setBscKpis(achatarPromiseAll(kRes.status === 'fulfilled' ? kRes.value : []))
       setEmpresaAtiva(eRes.status === 'fulfilled' ? eRes.value : null)
     } catch (err) {
       console.error('Erro ao carregar dados da Análise Geral:', err)
@@ -328,6 +347,26 @@ export default function AnaliseGeral() {
   }, [carregar])
 
   useRealtimeDebounced(['balancos', 'dre', 'lancamentos', 'contas', 'plano_contas'], carregar)
+
+  // ---------- Meta de lucro (coleção metas_lucro) ----------
+  useEffect(() => {
+    let vivo = true
+    if (!selectedEmpresaId) {
+      setMetaLucro(null)
+      return
+    }
+    metasLucroService
+      .getByEmpresaEAno(selectedEmpresaId, Number(selectedAno))
+      .then((r) => {
+        if (vivo) setMetaLucro(r?.valor_meta ?? null)
+      })
+      .catch(() => {
+        if (vivo) setMetaLucro(null)
+      })
+    return () => {
+      vivo = false
+    }
+  }, [selectedEmpresaId, selectedAno])
 
   // ---------- Motor determinístico ----------
   const empresaIdParaMotor = selectedEmpresaId ?? empresasEfetivas[0] ?? 'sem-empresa'
@@ -357,6 +396,92 @@ export default function AnaliseGeral() {
 
   const temDadosPeriodo = analise?.temDados ?? false
 
+  // ---------- Comparativo entre anos ----------
+  // Anos: janela de até 6 exercícios (ano ativo − 5 … ano ativo + 1).
+  const anosDisponiveis = useMemo(() => {
+    const anoNum = Number(selectedAno)
+    const lista: number[] = []
+    for (let a = anoNum - 5; a <= anoNum + 1; a++) lista.push(a)
+    return lista
+  }, [selectedAno])
+
+  const toggleAnoComparativo = (ano: number) => {
+    setAnosSelecionados((prev) =>
+      prev.includes(ano) ? prev.filter((a) => a !== ano) : prev.length >= 6 ? prev : [...prev, ano],
+    )
+  }
+
+  // Carrega DRE/balanço/lançamentos dos anos selecionados e resume cada ano.
+  useEffect(() => {
+    let vivo = true
+    const ids = empresasEfetivas
+    const alvo = anosSelecionados.filter((a) => a !== Number(selectedAno))
+    if (!selectedEmpresaId || ids.length === 0 || alvo.length === 0) {
+      setResumosPorAno({})
+      setCarregandoComparativo(false)
+      return
+    }
+    setCarregandoComparativo(true)
+    ;(async () => {
+      const mapa: Record<number, AnoResumoGeral> = {}
+      try {
+        await Promise.all(
+          alvo.map(async (ano) => {
+            const resultados = await Promise.allSettled([
+              Promise.all(ids.map((id) => dreService.getByEmpresa(id))),
+              Promise.all(ids.map((id) => balancosService.getByEmpresa(id))),
+              Promise.all(
+                ids.map((id) =>
+                  lancamentosService.getAll({ empresaId: id, expandRelations: true }),
+                ),
+              ),
+            ])
+            const dresAno = resultados[0].status === 'fulfilled' ? resultados[0].value.flat() : []
+            const balancosAno =
+              resultados[1].status === 'fulfilled' ? resultados[1].value.flat() : []
+            const lancAno = resultados[2].status === 'fulfilled' ? resultados[2].value.flat() : []
+            mapa[ano] = calcularResumoAno({
+              ano,
+              empresaId: empresaIdParaMotor,
+              dres: dresAno,
+              balancos: balancosAno,
+              lancamentos: lancAno,
+            })
+          }),
+        )
+        if (vivo) setResumosPorAno(mapa)
+      } finally {
+        if (vivo) setCarregandoComparativo(false)
+      }
+    })()
+    return () => {
+      vivo = false
+    }
+  }, [empresasEfetivas, selectedEmpresaId, selectedAno, anosSelecionados, empresaIdParaMotor])
+
+  // Anos que entram na tabela: o ativo (sempre) + os marcados com dados.
+  const resumoAnoAtivo: AnoResumoGeral | null = useMemo(() => {
+    if (!analise) return null
+    return calcularResumoAno({
+      ano: Number(selectedAno),
+      empresaId: empresaIdParaMotor,
+      dres,
+      balancos,
+      lancamentos,
+    })
+  }, [analise, empresaIdParaMotor, selectedAno, dres, balancos, lancamentos])
+
+  const linhasComparativo: AnoResumoGeral[] = useMemo(() => {
+    const lista: AnoResumoGeral[] = []
+    if (resumoAnoAtivo) lista.push(resumoAnoAtivo)
+    for (const ano of anosSelecionados) {
+      if (ano === Number(selectedAno)) continue
+      const r = resumosPorAno[ano]
+      if (r) lista.push(r)
+    }
+    return lista.sort((a, b) => a.ano - b.ano)
+  }, [resumoAnoAtivo, resumosPorAno, anosSelecionados, selectedAno])
+
   // ---------- filtro "só ruins" ----------
   const listaIndicadores = useMemo(() => {
     const base = analise?.indicadores ?? []
@@ -381,11 +506,19 @@ export default function AnaliseGeral() {
   return (
     <div className="container mx-auto space-y-6 p-6">
       {/* Cabeçalho */}
-      <div>
-        <h1 className="text-2xl font-bold">Análise Geral</h1>
-        <p className="text-sm text-muted-foreground">
-          {nomeExibicao} · Exercício {selectedAno}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Análise Geral</h1>
+          <p className="text-sm text-muted-foreground">
+            {nomeExibicao} · Exercício {selectedAno}
+          </p>
+        </div>
+        {temDadosPeriodo && (
+          <Button type="button" onClick={() => setPdfAberto(true)}>
+            <FileDown className="h-4 w-4" aria-hidden="true" />
+            Exportar PDF
+          </Button>
+        )}
       </div>
 
       {!carregando && !temDadosPeriodo && (
@@ -512,7 +645,66 @@ export default function AnaliseGeral() {
         </section>
       )}
 
-      {/* (d) Plano de Ação */}
+      {/* (d) Meta de Lucro */}
+      {!carregando && (
+        <CardMetaLucro
+          empresaId={selectedEmpresaId}
+          ano={Number(selectedAno)}
+          lucro={analise?.lucro ?? null}
+          meta={metaLucro}
+          onMetaChange={setMetaLucro}
+        />
+      )}
+
+      {/* (e) Comparativo entre anos */}
+      <section aria-labelledby="h-comparativo">
+        <h2 id="h-comparativo" className="mb-3 text-lg font-semibold">
+          Comparativo entre Anos
+        </h2>
+        <div
+          className="mb-3 flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Selecionar anos para comparar"
+        >
+          {anosDisponiveis.map((ano) => {
+            const marcado = ano === Number(selectedAno) || anosSelecionados.includes(ano)
+            const ativo = ano === Number(selectedAno)
+            return (
+              <button
+                key={ano}
+                type="button"
+                onClick={() => !ativo && toggleAnoComparativo(ano)}
+                disabled={ativo}
+                aria-pressed={marcado}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  marcado
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'bg-background text-foreground hover:bg-muted',
+                  ativo && 'cursor-default opacity-80',
+                )}
+              >
+                {marcado && !ativo && <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />}
+                {!marcado && <Square className="h-3.5 w-3.5" aria-hidden="true" />}
+                {ano}
+              </button>
+            )
+          })}
+          {carregandoComparativo && (
+            <span className="text-xs text-muted-foreground">Carregando…</span>
+          )}
+        </div>
+        {anosSelecionados.length === 0 && !carregandoComparativo ? (
+          <p className="text-sm text-muted-foreground">
+            Marque outros anos acima para comparar Faturamento, Lucro e Fluxo de Caixa com o
+            exercício {selectedAno}.
+          </p>
+        ) : (
+          <SecaoComparativoAnos anoAtivo={Number(selectedAno)} anos={linhasComparativo} />
+        )}
+      </section>
+
+      {/* (f) Plano de Ação */}
       {!carregando && temDadosPeriodo && (
         <section aria-labelledby="h-plano">
           <Card>
@@ -563,6 +755,21 @@ export default function AnaliseGeral() {
           </Card>
         </section>
       )}
+
+      <ModalPdfPlanoAcaoGeral
+        open={pdfAberto}
+        onOpenChange={setPdfAberto}
+        empresaNome={nomeExibicao}
+        ano={Number(selectedAno)}
+        resumo={{
+          faturamento: analise?.faturamento ?? null,
+          lucro: analise?.lucro ?? null,
+          margemLucroPct: analise?.margemLucroPct ?? null,
+          totalPeriodo: analise?.fluxo?.totalPeriodo ?? null,
+        }}
+        plano={analise?.plano ?? []}
+        metaLucro={metaLucro}
+      />
     </div>
   )
 }

@@ -52,9 +52,11 @@ export function useRealtime<TRecord extends RecordModel = RecordModel>(
 /**
  * Versão com debounce (trailing 1,5s) para telas que recebem rajadas de
  * eventos realtime — evita recálculo a cada evento individual.
+ * Aceita uma coleção ou uma lista de coleções (cada uma com seu próprio
+ * evento disparando o mesmo callback debounced).
  */
 export function useRealtimeDebounced<TRecord extends RecordModel = RecordModel>(
-  collectionName: string,
+  collectionName: string | string[],
   callback: (data: RecordSubscription<TRecord>) => void,
   enabled: boolean = true,
   delayMs: number = 1500,
@@ -67,6 +69,7 @@ export function useRealtimeDebounced<TRecord extends RecordModel = RecordModel>(
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
+    const nomes = Array.isArray(collectionName) ? collectionName : [collectionName]
 
     const flush = () => {
       timeoutRef.current = null
@@ -75,21 +78,27 @@ export function useRealtimeDebounced<TRecord extends RecordModel = RecordModel>(
       }
     }
 
-    const unsubscribePromise = pb
-      .collection<TRecord>(collectionName)
-      .subscribe('*', (e) => {
-        latestRef.current = e
-        if (timeoutRef.current === null) {
-          timeoutRef.current = setTimeout(flush, delayMs)
-        }
-      })
-      .then((fn) => {
-        if (cancelled) {
-          fn().catch(() => {})
-        }
-        return fn
-      })
-      .catch(() => undefined)
+    const agendar = () => {
+      if (timeoutRef.current === null) {
+        timeoutRef.current = setTimeout(flush, delayMs)
+      }
+    }
+
+    const unsubscribePromises = nomes.map((nome) =>
+      pb
+        .collection<TRecord>(nome)
+        .subscribe('*', (e) => {
+          latestRef.current = e
+          agendar()
+        })
+        .then((fn) => {
+          if (cancelled) {
+            fn().catch(() => {})
+          }
+          return fn
+        })
+        .catch(() => undefined),
+    )
 
     return () => {
       cancelled = true
@@ -97,7 +106,7 @@ export function useRealtimeDebounced<TRecord extends RecordModel = RecordModel>(
         clearTimeout(timeoutRef.current)
         timeoutRef.current = null
       }
-      unsubscribePromise.then((fn) => fn?.()).catch(() => {})
+      unsubscribePromises.forEach((p) => p.then((fn) => fn?.()).catch(() => {}))
     }
   }, [collectionName, enabled, delayMs])
 }

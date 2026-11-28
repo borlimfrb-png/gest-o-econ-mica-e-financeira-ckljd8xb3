@@ -485,6 +485,16 @@ export interface MetaDespesaMensalRecord extends RecordModel {
   updated?: string
 }
 
+/** Meta de lucro anual da Análise Geral (coleção `metas_lucro`, migração 0120). */
+export interface MetaLucroRecord extends RecordModel {
+  empresa: string
+  ano: number
+  valor: number
+  user: string
+  created?: string
+  updated?: string
+}
+
 /** Item de ajuste fiscal (conciliação IFRS → Lucro Fiscal) do Simulador de Regimes. */
 export type TipoAjusteFiscal = 'Aditivo' | 'Exclusivo'
 
