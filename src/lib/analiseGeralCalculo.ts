@@ -19,6 +19,8 @@ import type {
   PlanoContaRecord,
 } from '@/types/finance'
 import { gerarListaMeses, type DreMatrizResultado } from './dreGerencialTypes'
+// Re-export exigido por outros módulos (o QA 0.0.450 quebrava sem ele)
+export type { DreMatrizResultado } from './dreGerencialTypes'
 import { calcularDreGerencialMatriz } from './dreGerencialCalculo'
 import { calcularFluxoCaixaDre } from './fluxoCaixaDreCalculo'
 import { calcularIndicadoresDoAno, type IndicadorAnoPlanejamento } from './indicadoresPlanejamento'

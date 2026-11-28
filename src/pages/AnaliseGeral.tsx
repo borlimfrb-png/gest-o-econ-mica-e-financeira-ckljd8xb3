@@ -147,7 +147,15 @@ function CardIndicador({
 // ------------------------------------------------------------------
 // Card resumo executivo
 // ------------------------------------------------------------------
-function CardResumo({ titulo, valor, subtitulo }: { titulo: string; valor: string; subtitulo?: string }) {
+function CardResumo({
+  titulo,
+  valor,
+  subtitulo,
+}: {
+  titulo: string
+  valor: string
+  subtitulo?: string
+}) {
   return (
     <Card className="p-4">
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{titulo}</p>
@@ -285,7 +293,9 @@ export default function AnaliseGeral() {
       const [bRes, dRes, lRes, cRes, pRes, kRes, eRes] = await Promise.allSettled([
         Promise.all(ids.map((id) => balancosService.getByEmpresa(id))),
         Promise.all(ids.map((id) => dreService.getByEmpresa(id))),
-        Promise.all(ids.map((id) => lancamentosService.getAll({ empresaId: id, expandRelations: true }))),
+        Promise.all(
+          ids.map((id) => lancamentosService.getAll({ empresaId: id, expandRelations: true })),
+        ),
         Promise.all(ids.map((id) => contasService.getAll({ empresaId: id }))),
         Promise.all(ids.map((id) => planoContasService.getAll({ empresaId: id }))),
         Promise.all(ids.map((id) => bscService.getByEmpresaEAno(id, Number(selectedAno)))),
