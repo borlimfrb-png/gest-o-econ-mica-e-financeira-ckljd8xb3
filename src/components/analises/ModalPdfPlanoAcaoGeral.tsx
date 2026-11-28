@@ -33,6 +33,8 @@ interface ModalPdfPlanoAcaoGeralProps {
   }
   plano: AcaoPlano[]
   metaLucro?: number | null
+  metaFaturamento?: number | null
+  metaFluxo?: number | null
 }
 
 const GRUPOS: Array<{ chave: 'Alto' | 'Médio' | 'Baixo'; rotulo: string; cor: string }> = [
@@ -57,6 +59,8 @@ export function ModalPdfPlanoAcaoGeral({
   resumo,
   plano,
   metaLucro,
+  metaFaturamento,
+  metaFluxo,
 }: ModalPdfPlanoAcaoGeralProps) {
   const { toast } = useToast()
   const dataEmissao = useMemo(
@@ -95,6 +99,10 @@ export function ModalPdfPlanoAcaoGeral({
           : ''
       }`,
       metaLucro != null && metaLucro > 0 ? `- Meta de Lucro: ${formatBrl(metaLucro)}` : '',
+      metaFaturamento != null && metaFaturamento > 0
+        ? `- Meta de Faturamento: ${formatBrl(metaFaturamento)}`
+        : '',
+      metaFluxo != null && metaFluxo > 0 ? `- Meta de Fluxo de Caixa: ${formatBrl(metaFluxo)}` : '',
       `- Fluxo de Caixa total do período: ${formatBrl(resumo.totalPeriodo)}`,
       '',
       'AÇÕES',
@@ -161,7 +169,12 @@ export function ModalPdfPlanoAcaoGeral({
               <table className="w-full text-xs">
                 <tbody>
                   <tr>
-                    <td className="py-1 pr-4 text-slate-600">Faturamento</td>
+                    <td className="py-1 pr-4 text-slate-600">
+                      Faturamento
+                      {metaFaturamento != null && metaFaturamento > 0
+                        ? ' (Meta: ' + formatBrl(metaFaturamento) + ')'
+                        : ''}
+                    </td>
                     <td className="py-1 text-right font-semibold tabular-nums">
                       {formatBrl(resumo.faturamento)}
                     </td>
@@ -184,7 +197,12 @@ export function ModalPdfPlanoAcaoGeral({
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-1 pr-4 text-slate-600">Fluxo de Caixa total do período</td>
+                    <td className="py-1 pr-4 text-slate-600">
+                      Fluxo de Caixa total do período
+                      {metaFluxo != null && metaFluxo > 0
+                        ? ' (Meta: ' + formatBrl(metaFluxo) + ')'
+                        : ''}
+                    </td>
                     <td className="py-1 text-right font-semibold tabular-nums">
                       {formatBrl(resumo.totalPeriodo)}
                     </td>

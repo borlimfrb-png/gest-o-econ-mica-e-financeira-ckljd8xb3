@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-28T20:10:46.079Z",
+  "generatedAt": "2026-11-28T20:33:18.634Z",
   "collections": [
     {
       "name": "users",
@@ -6549,12 +6549,19 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["lucro", "faturamento", "fluxo"]
         }
       ],
       "indexes": [
-        "CREATE UNIQUE INDEX idx_meta_lucro_emp_ano ON metas_lucro (empresa, ano)",
-        "CREATE INDEX idx_meta_lucro_empresa ON metas_lucro (empresa)",
-        "CREATE INDEX idx_meta_lucro_ano ON metas_lucro (ano)"
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_meta_lucro_emp_ano_tipo ON metas_lucro (empresa, ano, tipo)",
+        "CREATE INDEX IF NOT EXISTS idx_meta_lucro_empresa ON metas_lucro (empresa)",
+        "CREATE INDEX IF NOT EXISTS idx_meta_lucro_ano ON metas_lucro (ano)"
       ]
     }
   ]

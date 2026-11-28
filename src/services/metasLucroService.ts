@@ -1,13 +1,15 @@
 import pb from '@/lib/pocketbase/client'
-import type { MetaLucroRecord } from '@/types/finance'
+import type { MetaLucroRecord, TipoMetaGeral } from '@/types/finance'
 
 /**
- * Serviço das METAS DE LUCRO da Análise Geral (/planejamento/analise-geral).
+ * Serviço das METAS da Análise Geral (/planejamento/analise-geral):
+ * Lucro, Faturamento e Fluxo de Caixa — coleção única `metas_lucro`
+ * (migração 0120, campo `tipo` da 0121; registros anteriores à 0121 são
+ * sempre tipo 'lucro').
  *
- * Um registro por empresa + ano (índice único no banco), o valor é a meta de
- * lucro (resultado líquido) daquele exercício, em R$.
- * Coleção `metas_lucro` (migração 0120) — admin e perfil empresa/financeiro
- * com vínculo; cliente sem acesso (regras RLS da coleção).
+ * Um registro por empresa + ano + tipo (índice único no banco), o valor é a
+ * meta daquele exercício, em R$. Admin e perfil empresa/financeiro com
+ * vínculo têm acesso; cliente sem acesso (regras RLS da coleção).
  */
 
 export interface SalvarMetaLucroInput {
@@ -15,40 +17,60 @@ export interface SalvarMetaLucroInput {
   ano: number
   /** Meta em R$; 0 ou indefinido remove a meta do ano. */
   valor: number
+  /** Tipo da meta; omitido = 'lucro' (compatibilidade com a chamada existente). */
+  tipo?: TipoMetaGeral
 }
 
 function currentUserId(): string {
   return pb.authStore.record?.id || ''
 }
 
+function filtroBase(tipo: TipoMetaGeral, empresaId?: string, ano?: number): string {
+  const filters: string[] = [`tipo = '${tipo}'`]
+  if (empresaId) filters.push(`empresa = '${empresaId}'`)
+  if (ano !== undefined) filters.push(`ano = ${Number(ano)}`)
+  return filters.join(' && ')
+}
+
 export const metasLucroService = {
-  /** Metas de lucro da empresa (opcionalmente filtradas por ano). */
-  async getAll(options?: { empresaId?: string; ano?: number }): Promise<MetaLucroRecord[]> {
+  /**
+   * Metas da empresa (opcionalmente filtradas por ano). Sem `tipo`, devolve
+   * TODOS os tipos (a tela usa um único fetch e separa por tipo).
+   */
+  async getAll(options?: {
+    empresaId?: string
+    ano?: number
+    tipo?: TipoMetaGeral
+  }): Promise<MetaLucroRecord[]> {
     const filters: string[] = []
     if (options?.empresaId) filters.push(`empresa = '${options.empresaId}'`)
-    if (options?.ano !== undefined) filters.push(`ano = ${options.ano}`)
+    if (options?.ano !== undefined) filters.push(`ano = ${Number(options.ano)}`)
+    if (options?.tipo) filters.push(`tipo = '${options.tipo}'`)
     return await pb.collection('metas_lucro').getFullList<MetaLucroRecord>({
       filter: filters.length ? filters.join(' && ') : undefined,
       sort: 'ano',
     })
   },
 
-  /** Meta de lucro de um ano, ou null quando não há meta definida. */
-  async getByEmpresaEAno(empresaId: string, ano: number): Promise<MetaLucroRecord | null> {
+  /** Meta de um tipo específico do ano, ou null quando não há meta definida. */
+  async getByEmpresaEAno(
+    empresaId: string,
+    ano: number,
+    tipo: TipoMetaGeral = 'lucro',
+  ): Promise<MetaLucroRecord | null> {
     return await pb
       .collection('metas_lucro')
-      .getFirstListItem<MetaLucroRecord>(`empresa = '${empresaId}' && ano = ${Number(ano)}`)
+      .getFirstListItem<MetaLucroRecord>(filtroBase(tipo, empresaId, ano))
       .catch(() => null)
   },
 
-  /** Cria ou atualiza a meta do ano (upsert pela chave empresa/ano). */
+  /** Cria ou atualiza a meta do ano/tipo (upsert pela chave empresa/ano/tipo). */
   async salvar(input: SalvarMetaLucroInput): Promise<MetaLucroRecord | null> {
     const valor = Number(input.valor) || 0
+    const tipo: TipoMetaGeral = input.tipo ?? 'lucro'
     const existente = await pb
       .collection('metas_lucro')
-      .getFirstListItem<MetaLucroRecord>(
-        `empresa = '${input.empresa}' && ano = ${Number(input.ano)}`,
-      )
+      .getFirstListItem<MetaLucroRecord>(filtroBase(tipo, input.empresa, input.ano))
       .catch(() => null)
 
     if (!existente) {
@@ -57,6 +79,7 @@ export const metasLucroService = {
         empresa: input.empresa,
         ano: Math.trunc(input.ano),
         valor,
+        tipo,
         user: currentUserId(),
       })
     }

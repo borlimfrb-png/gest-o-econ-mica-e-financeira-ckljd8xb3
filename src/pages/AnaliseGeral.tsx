@@ -48,7 +48,8 @@ import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { CheckSquare, ChevronDown, ChevronUp, ClipboardList, FileDown, Square } from 'lucide-react'
-import { CardMetaLucro } from '@/components/analises/CardMetaLucro'
+import { CardMetaFinanceira } from '@/components/analises/CardMetaFinanceira'
+
 import { SecaoComparativoAnos } from '@/components/analises/SecaoComparativoAnos'
 import { ModalPdfPlanoAcaoGeral } from '@/components/analises/ModalPdfPlanoAcaoGeral'
 
@@ -248,6 +249,8 @@ export default function AnaliseGeral() {
   const [somenteRuins, setSomenteRuins] = useState(false)
   const [planoAberto, setPlanoAberto] = useState(true)
   const [metaLucro, setMetaLucro] = useState<number | null>(null)
+  const [metaFaturamento, setMetaFaturamento] = useState<number | null>(null)
+  const [metaFluxo, setMetaFluxo] = useState<number | null>(null)
   const [pdfAberto, setPdfAberto] = useState(false)
   const [anosSelecionados, setAnosSelecionados] = useState<number[]>([])
   const [resumosPorAno, setResumosPorAno] = useState<Record<number, AnoResumoGeral>>({})
@@ -348,21 +351,28 @@ export default function AnaliseGeral() {
 
   useRealtimeDebounced(['balancos', 'dre', 'lancamentos', 'contas', 'plano_contas'], carregar)
 
-  // ---------- Meta de lucro (coleção metas_lucro) ----------
+  // ---------- Metas do ano (coleção metas_lucro, campo tipo) ----------
   useEffect(() => {
     let vivo = true
     if (!selectedEmpresaId) {
       setMetaLucro(null)
+      setMetaFaturamento(null)
+      setMetaFluxo(null)
       return
     }
-    metasLucroService
-      .getByEmpresaEAno(selectedEmpresaId, Number(selectedAno))
-      .then((r) => {
-        if (vivo) setMetaLucro(r?.valor_meta ?? null)
-      })
-      .catch(() => {
-        if (vivo) setMetaLucro(null)
-      })
+    Promise.all(
+      (['lucro', 'faturamento', 'fluxo'] as const).map((tipo) =>
+        metasLucroService
+          .getByEmpresaEAno(selectedEmpresaId, Number(selectedAno), tipo)
+          .then((r) => r?.valor ?? null)
+          .catch(() => null),
+      ),
+    ).then(([lucro, faturamento, fluxo]) => {
+      if (!vivo) return
+      setMetaLucro(lucro)
+      setMetaFaturamento(faturamento)
+      setMetaFluxo(fluxo)
+    })
     return () => {
       vivo = false
     }
@@ -381,6 +391,9 @@ export default function AnaliseGeral() {
       dres,
       balancos,
       bscKpis: bscKpis.length > 0 ? bscKpis : undefined,
+      metaLucro,
+      metaFaturamento,
+      metaFluxo,
     })
   }, [
     empresasEfetivas.length,
@@ -392,6 +405,9 @@ export default function AnaliseGeral() {
     dres,
     balancos,
     bscKpis,
+    metaLucro,
+    metaFaturamento,
+    metaFluxo,
   ])
 
   const temDadosPeriodo = analise?.temDados ?? false
@@ -645,15 +661,34 @@ export default function AnaliseGeral() {
         </section>
       )}
 
-      {/* (d) Meta de Lucro */}
+      {/* (d) Metas: Lucro, Faturamento e Fluxo de Caixa */}
       {!carregando && (
-        <CardMetaLucro
-          empresaId={selectedEmpresaId}
-          ano={Number(selectedAno)}
-          lucro={analise?.lucro ?? null}
-          meta={metaLucro}
-          onMetaChange={setMetaLucro}
-        />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <CardMetaFinanceira
+            empresaId={selectedEmpresaId}
+            ano={Number(selectedAno)}
+            tipo="lucro"
+            realizado={analise?.lucro ?? null}
+            meta={metaLucro}
+            onMetaChange={setMetaLucro}
+          />
+          <CardMetaFinanceira
+            empresaId={selectedEmpresaId}
+            ano={Number(selectedAno)}
+            tipo="faturamento"
+            realizado={analise?.faturamento ?? null}
+            meta={metaFaturamento}
+            onMetaChange={setMetaFaturamento}
+          />
+          <CardMetaFinanceira
+            empresaId={selectedEmpresaId}
+            ano={Number(selectedAno)}
+            tipo="fluxo"
+            realizado={analise?.fluxoTotal ?? null}
+            meta={metaFluxo}
+            onMetaChange={setMetaFluxo}
+          />
+        </div>
       )}
 
       {/* (e) Comparativo entre anos */}
@@ -765,10 +800,12 @@ export default function AnaliseGeral() {
           faturamento: analise?.faturamento ?? null,
           lucro: analise?.lucro ?? null,
           margemLucroPct: analise?.margemLucroPct ?? null,
-          totalPeriodo: analise?.fluxo?.totalPeriodo ?? null,
+          totalPeriodo: analise?.fluxoTotal ?? null,
         }}
         plano={analise?.plano ?? []}
         metaLucro={metaLucro}
+        metaFaturamento={metaFaturamento}
+        metaFluxo={metaFluxo}
       />
     </div>
   )

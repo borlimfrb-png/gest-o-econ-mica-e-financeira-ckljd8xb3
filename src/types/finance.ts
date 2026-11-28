@@ -485,11 +485,16 @@ export interface MetaDespesaMensalRecord extends RecordModel {
   updated?: string
 }
 
-/** Meta de lucro anual da Análise Geral (coleção `metas_lucro`, migração 0120). */
+/** Tipos de meta anual da Análise Geral (coleção `metas_lucro`, migrações 0120/0121). */
+export type TipoMetaGeral = 'lucro' | 'faturamento' | 'fluxo'
+
+/** Meta anual da Análise Geral (Lucro, Faturamento ou Fluxo de Caixa — coleção `metas_lucro`). */
 export interface MetaLucroRecord extends RecordModel {
   empresa: string
   ano: number
   valor: number
+  /** Tipo da meta; registros anteriores à 0121 são sempre 'lucro'. */
+  tipo?: TipoMetaGeral
   user: string
   created?: string
   updated?: string

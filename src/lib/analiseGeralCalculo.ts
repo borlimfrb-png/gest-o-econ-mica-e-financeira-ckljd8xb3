@@ -68,6 +68,8 @@ export interface AnaliseGeralResultado {
   lucro: number | null
   margemLucroPct: number | null
   fluxo: ResumoFluxoGeral | null
+  /** Total do período do Fluxo de Caixa DRE (realizado da Meta de Fluxo). */
+  fluxoTotal: number | null
   indicadores: IndicadorAnoPlanejamento[]
   bons: ItemDiagnostico[]
   atencao: ItemDiagnostico[]
@@ -292,6 +294,8 @@ function montarPlano(
     margemLucroPct: number | null
     fluxo: ResumoFluxoGeral | null
     metaLucro?: number | null
+    metaFaturamento?: number | null
+    metaFluxo?: number | null
   },
 ): AcaoPlano[] {
   const acoes: AcaoPlano[] = []
@@ -339,16 +343,66 @@ function montarPlano(
     })
   }
 
-  // Lacuna da Meta de Lucro (coleção metas_lucro): menciona a diferença quando
-  // o realizado ainda não alcançou a meta do ano.
+  // Lacunas das metas (coleção metas_lucro, campo tipo): menciona a diferença
+  // quando o realizado ainda não alcançou a meta do ano.
+  const lacunaMeta = (
+    titulo: string,
+    textoContexto: string,
+    realizado: number,
+    meta: number,
+    origem: string,
+  ): AcaoPlano => {
+    const lacuna = meta - realizado
+    const atingimento = (realizado / meta) * 100
+    return {
+      titulo,
+      texto: `${textoContexto} está ${formatBrl(lacuna)} abaixo da meta do ano (${formatBrl(meta)}) — ${formatPct(atingimento)} da meta atingida.`,
+      impacto: lacuna / meta > 0.25 ? 'Alto' : 'Médio',
+      origem,
+    }
+  }
   if (ctx.metaLucro && ctx.metaLucro > 0 && ctx.lucro !== null && ctx.lucro < ctx.metaLucro) {
-    const lacuna = ctx.metaLucro - ctx.lucro
-    const atingimento = (ctx.lucro / ctx.metaLucro) * 100
+    const acao = lacunaMeta(
+      'Fechar a lacuna até a Meta de Lucro',
+      `O Lucro realizado (${formatBrl(ctx.lucro)})`,
+      ctx.lucro,
+      ctx.metaLucro,
+      'Meta de Lucro',
+    )
     acoes.push({
-      titulo: 'Fechar a lacuna até a Meta de Lucro',
-      texto: `O Lucro realizado (${formatBrl(ctx.lucro)}) está ${formatBrl(lacuna)} abaixo da meta do ano (${formatBrl(ctx.metaLucro)}) — ${formatPct(atingimento)} da meta atingida. Revise preço/mix e as despesas dos grupos de maior peso para recompor o resultado.`,
-      impacto: lacuna / ctx.metaLucro > 0.25 ? 'Alto' : 'Médio',
-      origem: 'Meta de Lucro',
+      ...acao,
+      texto: `${acao.texto} Revise preço/mix e as despesas dos grupos de maior peso para recompor o resultado.`,
+    })
+  }
+  if (
+    ctx.metaFaturamento &&
+    ctx.metaFaturamento > 0 &&
+    ctx.faturamento !== null &&
+    ctx.faturamento < ctx.metaFaturamento
+  ) {
+    const acao = lacunaMeta(
+      'Fechar a lacuna até a Meta de Faturamento',
+      `O Faturamento realizado (${formatBrl(ctx.faturamento)})`,
+      ctx.faturamento,
+      ctx.metaFaturamento,
+      'Meta de Faturamento',
+    )
+    acoes.push({
+      ...acao,
+      texto: `${acao.texto} Revise o pipeline comercial, o preço médio de venda e o mix de produtos para ampliar a receita bruta.`,
+    })
+  }
+  if (ctx.metaFluxo && ctx.metaFluxo > 0 && ctx.fluxo && ctx.fluxo.totalPeriodo < ctx.metaFluxo) {
+    const acao = lacunaMeta(
+      'Fechar a lacuna até a Meta de Fluxo de Caixa',
+      `O Fluxo de Caixa realizado (${formatBrl(ctx.fluxo.totalPeriodo)})`,
+      ctx.fluxo.totalPeriodo,
+      ctx.metaFluxo,
+      'Meta de Fluxo de Caixa',
+    )
+    acoes.push({
+      ...acao,
+      texto: `${acao.texto} Acelere o recebimento de duplicatas, renegocie prazos com fornecedores e adie saídas não essenciais para recompor o caixa.`,
     })
   }
 
@@ -375,11 +429,24 @@ export function calcularAnaliseGeral(params: {
   dres: DreRecord[]
   balancos: BalancoRecord[]
   bscKpis?: BscKpiRecord[]
-  /** Meta de lucro do ano (coleção metas_lucro), quando definida. */
+  /** Metas do ano (coleção metas_lucro, campo tipo), quando definidas. */
   metaLucro?: number | null
+  metaFaturamento?: number | null
+  metaFluxo?: number | null
 }): AnaliseGeralResultado {
-  const { empresaId, ano, lancamentos, contas, planoContas, dres, balancos, bscKpis, metaLucro } =
-    params
+  const {
+    empresaId,
+    ano,
+    lancamentos,
+    contas,
+    planoContas,
+    dres,
+    balancos,
+    bscKpis,
+    metaLucro,
+    metaFaturamento,
+    metaFluxo,
+  } = params
 
   const lancsDoAno = lancamentos.filter((l) => {
     if (!l.data) return false
@@ -468,6 +535,7 @@ export function calcularAnaliseGeral(params: {
     lucro,
     margemLucroPct,
     fluxo,
+    fluxoTotal: fluxo ? fluxo.totalPeriodo : null,
     indicadores,
     bons,
     atencao,
@@ -479,6 +547,8 @@ export function calcularAnaliseGeral(params: {
           margemLucroPct,
           fluxo,
           metaLucro: metaLucro ?? null,
+          metaFaturamento: metaFaturamento ?? null,
+          metaFluxo: metaFluxo ?? null,
         })
       : [],
   }
