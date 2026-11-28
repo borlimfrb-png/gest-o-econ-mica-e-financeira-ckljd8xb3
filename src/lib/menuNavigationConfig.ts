@@ -1044,6 +1044,25 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
         palavrasChave: ['setores', 'cadastro setores', 'mercado', 'setor', 'múltiplos'],
       },
       {
+        id: 'plan-analise-geral',
+        name: 'Análise Geral',
+        path: '/planejamento/analise-geral',
+        icon: Gauge,
+        descricao:
+          'Diagnóstico dos 29 indicadores com Faturamento, Lucro e Fluxo de Caixa resumidos, apontando o que está bom/ruim e o plano de ação para melhorar caixa e lucro',
+        modulo: 'planejamento',
+        palavrasChave: [
+          'análise geral',
+          '29 indicadores',
+          'diagnóstico',
+          'plano de ação',
+          'fluxo de caixa',
+          'lucro',
+          'faturamento',
+          'semáforo',
+        ],
+      },
+      {
         id: 'plan-economico',
         name: 'PLANEJAMENTO ECONÔMICO',
         path: '/planejamento/economico',

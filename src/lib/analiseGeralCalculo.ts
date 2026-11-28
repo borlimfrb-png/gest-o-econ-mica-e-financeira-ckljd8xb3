@@ -18,8 +18,8 @@ import type {
   LancamentoRecord,
   PlanoContaRecord,
 } from '@/types/finance'
-import { gerarListaMeses } from './dreGerencialTypes'
-import { calcularDreGerencialMatriz, type DreMatrizResultado } from './dreGerencialCalculo'
+import { gerarListaMeses, type DreMatrizResultado } from './dreGerencialTypes'
+import { calcularDreGerencialMatriz } from './dreGerencialCalculo'
 import { calcularFluxoCaixaDre } from './fluxoCaixaDreCalculo'
 import { calcularIndicadoresDoAno, type IndicadorAnoPlanejamento } from './indicadoresPlanejamento'
 import { selecionarMelhorBalancoDoAno } from './comparativoIndicadoresAnuais'
@@ -284,7 +284,12 @@ function acoesParaIndicador(
 
 function montarPlano(
   indicadores: IndicadorAnoPlanejamento[],
-  ctx: { faturamento: number | null; lucro: number | null; fluxo: ResumoFluxoGeral | null },
+  ctx: {
+    faturamento: number | null
+    lucro: number | null
+    margemLucroPct: number | null
+    fluxo: ResumoFluxoGeral | null
+  },
 ): AcaoPlano[] {
   const acoes: AcaoPlano[] = []
 
