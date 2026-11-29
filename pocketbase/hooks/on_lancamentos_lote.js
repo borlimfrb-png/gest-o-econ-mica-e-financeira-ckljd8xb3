@@ -177,16 +177,22 @@ routerAdd(
           const ultimoDia = new Date(Date.UTC(anoLote, mes, 0)).getUTCDate()
           const inicioMes = `${anoLote}-${mesStr}-01 00:00:00.000Z`
           const fimMes = `${anoLote}-${mesStr}-${ultimoDia < 10 ? '0' + ultimoDia : ultimoDia} 23:59:59.999Z`
-          const existentes = $app.countRecords(
+          // findRecordsByFilter com limit 1 (mesma API usada com sucesso pelo
+          // endpoint limpar-periodo deste arquivo) — countRecords não aceita
+          // filtro cru + params na JSVM (TypeError: dbx.Expression).
+          const existentes = $app.findRecordsByFilter(
             'lancamentos',
             'empresa = {:empresaId} && data >= {:inicio} && data <= {:fim}',
+            'data',
+            1,
+            0,
             {
               empresaId: empresaId,
               inicio: inicioMes,
               fim: fimMes,
             },
           )
-          if (existentes > 0) {
+          if (existentes && existentes.length > 0) {
             mesesBloqueados.push(mes)
           }
         }
