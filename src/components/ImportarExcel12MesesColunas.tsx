@@ -119,6 +119,9 @@ export function ImportarExcel12MesesColunas({
   // os demais importam normalmente — inclusive um mês sozinho.
   const [mesesComLancamentos, setMesesComLancamentos] = useState<Set<number>>(new Set())
   const [verificandoBloqueio, setVerificandoBloqueio] = useState(false)
+  // Falha ao consultar os meses ocupados (ex: limites de taxa do servidor): sem
+  // esse aviso o usuário vê os meses como livres, grava e leva 409 sem entender.
+  const [erroVerificacaoBloqueio, setErroVerificacaoBloqueio] = useState(false)
   const [importandoTudo, setImportandoTudo] = useState(false)
 
   // Espelho síncrono de mesesStatus: dentro de um loop de importação em série
@@ -135,10 +138,11 @@ export function ImportarExcel12MesesColunas({
 
   // Consulta a DRE (fechamentos) e os lançamentos por mês de competência do
   // exercício selecionado, marcando individualmente cada mês ocupado.
-  const verificarLancamentosExistentes = async () => {
+  const verificarLancamentosExistentes = async (comRetentativa = true): Promise<boolean> => {
     if (!empresaId) {
       setMesesComLancamentos(new Set())
-      return
+      setErroVerificacaoBloqueio(false)
+      return true
     }
     setVerificandoBloqueio(true)
     try {
@@ -168,8 +172,23 @@ export function ImportarExcel12MesesColunas({
       })
 
       setMesesComLancamentos(ocupados)
+      setErroVerificacaoBloqueio(false)
+      return true
     } catch {
-      setMesesComLancamentos(new Set())
+      // Retenta uma vez: falhas transitórias (limite de requisições do servidor)
+      // deixavam a verificação silenciosamente vazia e o fluxo travava depois.
+      if (comRetentativa) {
+        await new Promise((r) => setTimeout(r, 800))
+        const ok = await verificarLancamentosExistentes(false)
+        if (ok) return true
+      }
+      setErroVerificacaoBloqueio(true)
+      toast({
+        title: 'Não foi possível verificar os meses ocupados',
+        description: `A consulta dos lançamentos existentes de ${anoExercicio} falhou (instabilidade do servidor). A tela pode mostrar meses como livres indevidamente — use "Reverificar" ou recarregue antes de gravar; o servidor bloqueia a duplicação em qualquer caso.`,
+        variant: 'destructive',
+      })
+      return false
     } finally {
       setVerificandoBloqueio(false)
     }
@@ -535,6 +554,11 @@ export function ImportarExcel12MesesColunas({
       // O mês recém-gravado agora possui lançamentos: reflete no bloqueio local
       setMesesComLancamentos((prev) => new Set([...prev, mes]))
 
+      // Reconsulta o servidor para que o estado de bloqueio (e a liberação do
+      // próximo mês) fique sempre em sincronia com a DRE Gerencial real — evita
+      // estado stale caso a atualização local tenha falhado em algum momento.
+      void verificarLancamentosExistentes()
+
       return { ok: true, totalItens: resLote.totalItens, valorTotal: valorTotalMes }
     } catch (err: unknown) {
       // 409 do servidor: a competência já possui lançamentos e NADA foi gravado
@@ -845,6 +869,40 @@ export function ImportarExcel12MesesColunas({
           </div>
         </div>
       </div>
+
+      {/* Banner de falha: a verificação dos meses ocupados não pôde ser concluída */}
+      {erroVerificacaoBloqueio && !bloqueioExistente && (
+        <div
+          className="bg-rose-50 border border-rose-300 rounded-xl p-5 flex items-start gap-4"
+          role="alert"
+        >
+          <ShieldAlert className="w-6 h-6 text-rose-600 shrink-0 mt-0.5" />
+          <div className="flex-1 space-y-1.5">
+            <p className="font-semibold text-rose-950 text-sm">
+              A verificação dos meses ocupados falhou
+            </p>
+            <p className="text-xs text-rose-800 leading-relaxed">
+              A consulta dos lançamentos existentes de <strong>{anoExercicio}</strong> para{' '}
+              <strong>{nomeEmpresaSelecionada}</strong> não pôde ser concluída (instabilidade do
+              servidor). Sem essa verificação, os meses podem aparecer como livres indevidamente. O
+              servidor continua bloqueando a duplicação: se um mês já tiver lançamentos, a gravação
+              será recusada e nada será alterado.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => verificarLancamentosExistentes()}
+              disabled={verificandoBloqueio}
+              className="mt-1 bg-white border-rose-300 text-rose-800 hover:bg-rose-100 text-xs font-semibold gap-1.5"
+            >
+              <RefreshCw
+                className={verificandoBloqueio ? 'w-3.5 h-3.5 animate-spin' : 'w-3.5 h-3.5'}
+              />
+              Tentar verificar novamente
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Banner informativo: meses que já possuem lançamentos (bloqueio POR MÊS) */}
       {bloqueioExistente && (

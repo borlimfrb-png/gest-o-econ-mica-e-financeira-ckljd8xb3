@@ -1424,23 +1424,34 @@ export const lancamentosService = {
       body: JSON.stringify(input),
     })
 
-    const data = await response.json().catch(() => ({}))
+    let data: Record<string, unknown> = {}
+    try {
+      data = await response.json()
+    } catch {
+      // corpo vazio/inválido: tratado abaixo pelo !response.ok
+    }
 
     if (!response.ok || !data.sucesso) {
       // 409 = bloqueio por competência: algum mês do lote já possui lançamentos
       // na DRE Gerencial e NADA foi gravado. Propagado como erro tipado para a
       // tela montar o resumo de meses bloqueados.
-      if (response.status === 409 && data?.bloqueado) {
-        throw new LancamentosLoteBloqueadoError(data as LancamentosLoteBloqueadoResponse)
+      if (data?.bloqueado) {
+        throw new LancamentosLoteBloqueadoError(data as unknown as LancamentosLoteBloqueadoResponse)
+      }
+      // Resposta sem corpo JSON legível: usa o status HTTP como diagnóstico
+      if (response.status === 429) {
+        throw new Error(
+          'O servidor está recebendo muitas requisições neste momento (limite de taxa). Aguarde alguns segundos e tente gravar novamente — nenhum lançamento foi gravado.',
+        )
       }
       const errMsg =
-        data.error ||
-        data.message ||
+        (typeof data.error === 'string' && data.error) ||
+        (typeof data.message === 'string' && data.message) ||
         `Falha ao processar lote no servidor (status HTTP ${response.status}). Nenhum lançamento foi gravado.`
       throw new Error(errMsg)
     }
 
-    return data
+    return data as unknown as LancamentosLoteResponse
   },
 
   /**
