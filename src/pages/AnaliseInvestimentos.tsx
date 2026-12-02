@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { AlertTriangle, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Gauge, RefreshCw } from 'lucide-react'
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -21,12 +21,25 @@ import {
   CartesianGrid,
   Tooltip as RechartsTooltip,
 } from 'recharts'
+import { HodometroGauge, type ZonaHodometro } from '@/components/HodometroGauge'
 import { somarComprasCentroCusto } from '@/lib/simuladorRegimesCalculo'
-import { lancamentosService, contasService, planoContasService } from '@/services/financeService'
-import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
+import {
+  contasService,
+  dreService,
+  lancamentosService,
+  planoContasService,
+} from '@/services/financeService'
+import type { ContaRecord, DreRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
 
 /** Centros de custo analisados nesta tela. */
 const CENTROS_ANALISE = ['CC-127', 'CC-128'] as const
+
+/** Zonas do hidrômetro de percentual sobre o faturamento (mesmo semáforo das telas de despesa). */
+const ZONAS_PERCENTUAL: ZonaHodometro[] = [
+  { de: 0, ate: 25, cor: '#10B981', rotulo: 'Baixo' },
+  { de: 25, ate: 40, cor: '#F59E0B', rotulo: 'Médio' },
+  { de: 40, ate: 100, cor: '#EF4444', rotulo: 'Alto' },
+]
 
 const MESES_CURTOS = [
   'Jan',
@@ -50,6 +63,11 @@ function formatBrl(valor: number): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
+}
+
+function formatPct(valor: number | null): string {
+  if (valor === null || !Number.isFinite(valor)) return '—'
+  return `${valor.toFixed(2).replace('.', ',')}%`
 }
 
 /** Regressão linear simples (mínimos quadrados) sobre a série mensal. */
@@ -87,40 +105,61 @@ export default function AnaliseInvestimentos() {
   const [lancamentos, setLancamentos] = useState<LancamentoRecord[]>([])
   const [contas, setContas] = useState<ContaRecord[]>([])
   const [planos, setPlanos] = useState<PlanoContaRecord[]>([])
+  const [dres, setDres] = useState<DreRecord[]>([])
 
   useEffect(() => {
     if (selectedAno) setAno(selectedAno)
   }, [selectedAno])
 
+  /** Análise por empresa: grupo empresarial não é suportado nesta tela. */
+  const ehGrupo = !selectedEmpresaId || selectedEmpresaId.startsWith('grupo-')
+
   const carregarDados = useCallback(async () => {
+    if (ehGrupo) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setErro(false)
     try {
-      const empresaFiltro =
-        selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-') ? selectedEmpresaId : undefined
-      const [lancs, cts, pls] = await Promise.all([
-        lancamentosService.getAll(
-          empresaFiltro
-            ? { empresaId: empresaFiltro, expandRelations: true }
-            : { expandRelations: true },
-        ),
-        contasService.getAll(empresaFiltro ? { empresaId: empresaFiltro } : undefined),
-        planoContasService.getAll(empresaFiltro ? { empresaId: empresaFiltro } : undefined),
+      const empresaFiltro = selectedEmpresaId
+      const [lancs, cts, pls, drs] = await Promise.all([
+        lancamentosService.getAll({ empresaId: empresaFiltro, expandRelations: true }),
+        contasService.getAll({ empresaId: empresaFiltro }),
+        planoContasService.getAll({ empresaId: empresaFiltro }),
+        // Faturamento: mesma fonte da DRE Gerencial (coleção dre, meses jan–dez).
+        dreService.getByEmpresa(empresaFiltro),
       ])
       setLancamentos(lancs)
       setContas(cts)
       setPlanos(pls)
+      setDres(drs)
     } catch (err) {
       console.error('Erro ao carregar dados da análise de investimentos:', err)
       setErro(true)
     } finally {
       setLoading(false)
     }
-  }, [selectedEmpresaId])
+  }, [selectedEmpresaId, ehGrupo])
 
   useEffect(() => {
     carregarDados()
   }, [carregarDados])
+
+  /** Receita líquida do exercício (receita bruta − deduções), somada dos meses da DRE. */
+  const faturamentoAno = useMemo(
+    () =>
+      dres
+        .filter((d) => Number(d.ano) === ano)
+        .reduce(
+          (acc, d) => acc + (Number(d.receita_bruta) || 0) - (Number(d.deducoes_receita) || 0),
+          0,
+        ),
+    [dres, ano],
+  )
+
+  const percentualDoFaturamento = (total: number): number | null =>
+    faturamentoAno > 0 ? (total / faturamentoAno) * 100 : null
 
   const resultados = useMemo<ResultadoCentro[]>(() => {
     if (loading || erro) return []
@@ -163,7 +202,8 @@ export default function AnaliseInvestimentos() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Análise dos Investimentos</h1>
         <p className="text-sm text-muted-foreground">
-          Valores gastos nos centros de custo CC-127 e CC-128 no período selecionado.
+          Valores gastos nos centros de custo CC-127 e CC-128 no período selecionado, com percentual
+          sobre o faturamento.
         </p>
       </header>
 
@@ -185,6 +225,16 @@ export default function AnaliseInvestimentos() {
         </div>
       </div>
 
+      {ehGrupo && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-md border p-4 text-sm text-muted-foreground"
+        >
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          Selecione uma empresa no filtro do topo para ver a análise dos investimentos.
+        </div>
+      )}
+
       {erro && (
         <div
           role="alert"
@@ -192,12 +242,22 @@ export default function AnaliseInvestimentos() {
         >
           <div className="flex items-center gap-2 text-sm">
             <AlertTriangle className="h-4 w-4 text-destructive" aria-hidden="true" />
-            Não foi possível carregar os lançamentos. Tente novamente.
+            Não foi possível carregar os dados. Tente novamente.
           </div>
           <Button variant="outline" size="sm" onClick={() => carregarDados()}>
             <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
             Tentar novamente
           </Button>
+        </div>
+      )}
+
+      {!loading && !erro && faturamentoAno <= 0 && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-md border p-4 text-sm text-muted-foreground"
+        >
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          Faturamento de {ano} não encontrado na DRE. Os percentuais aparecem como —.
         </div>
       )}
 
@@ -215,6 +275,7 @@ export default function AnaliseInvestimentos() {
         {CENTROS_ANALISE.map((codigo) => {
           const r = resultados.find((x) => x.codigo === codigo)
           const temDados = Boolean(r && r.quantidade > 0)
+          const percentual = r && temDados ? percentualDoFaturamento(r.total) : null
           return (
             <Card key={codigo}>
               <CardHeader>
@@ -226,11 +287,41 @@ export default function AnaliseInvestimentos() {
                   {loading ? '…' : temDados && r ? formatBrl(r.total) : '—'}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  Percentual sobre o faturamento: —
-                  <span className="block text-xs">
-                    O faturamento do período ainda não é lido nesta tela.
-                  </span>
+                  Percentual sobre o faturamento: {loading ? '…' : formatPct(percentual)}
                 </p>
+              </CardContent>
+            </Card>
+          )
+        })}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {CENTROS_ANALISE.map((codigo) => {
+          const r = resultados.find((x) => x.codigo === codigo)
+          const temDados = Boolean(r && r.quantidade > 0)
+          const percentual = r && temDados ? percentualDoFaturamento(r.total) : null
+          return (
+            <Card key={`hidrometro-${codigo}`}>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Gauge className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
+                  Hidrômetro — {codigo}
+                </CardTitle>
+                <CardDescription>
+                  Percentual do faturamento de {ano} gasto no centro
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <HodometroGauge
+                  valor={percentual}
+                  min={0}
+                  max={100}
+                  titulo={codigo}
+                  subtitulo={`Sobre o faturamento de ${ano}`}
+                  unidade="%"
+                  formatarValor={(v) => formatPct(v)}
+                  zonas={ZONAS_PERCENTUAL}
+                />
               </CardContent>
             </Card>
           )
