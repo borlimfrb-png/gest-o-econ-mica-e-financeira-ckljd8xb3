@@ -153,9 +153,9 @@ export function ImportarExcel12MesesColunas({
   const [mesesSelecionadosReimportacao, setMesesSelecionadosReimportacao] = useState<Set<number>>(
     new Set(),
   )
-  const [confirmacaoReimportacao, setConfirmacaoReimportacao] = useState<{ meses: number[] } | null>(
-    null,
-  )
+  const [confirmacaoReimportacao, setConfirmacaoReimportacao] = useState<{
+    meses: number[]
+  } | null>(null)
   const [reimportando, setReimportando] = useState(false)
 
   // Espelho síncrono de mesesStatus: dentro de um loop de importação em série
@@ -190,7 +190,7 @@ export function ImportarExcel12MesesColunas({
           filter: `empresa = "${empresaId}" && data >= "${anoExercicio}-01-01 00:00:00" && data <= "${anoExercicio}-12-31 23:59:59"`,
           fields: 'id,data',
         }),
-      ])) as [Array<{ id: string; mes?: number }>, Array<{ id: string; data?: string }}>]
+      ])) as [Array<{ id: string; mes?: number }>, Array<{ id: string; data?: string }>]
 
       // Meses com fechamento mensal gravado na DRE Gerencial
       const ocupados = new Set<number>()
@@ -1303,7 +1303,9 @@ export function ImportarExcel12MesesColunas({
               variant="outline"
               size="sm"
               onClick={handleImportarTodosMesesLivres}
-              disabled={importandoTudo || gravandoMes || reimportando || !parsedResult || !empresaId}
+              disabled={
+                importandoTudo || gravandoMes || reimportando || !parsedResult || !empresaId
+              }
               className="bg-teal-50 border-teal-300 text-teal-800 hover:bg-teal-100 text-xs font-semibold gap-1.5 h-9 shrink-0"
             >
               {importandoTudo ? (
@@ -1654,9 +1656,7 @@ export function ImportarExcel12MesesColunas({
                   Mês {mesAtivo} ({mesAtivoNome}) gravado com sucesso!
                 </p>
                 <p className="text-xs text-emerald-700">
-                  {mesAtivoObj.substituido
-                    ? 'Dados antigos substituídos: '
-                    : ''}
+                  {mesAtivoObj.substituido ? 'Dados antigos substituídos: ' : ''}
                   {mesAtivoObj.importadosCount} lançamentos persistidos. Valor total no mês:{' '}
                   <strong>
                     {new Intl.NumberFormat('pt-BR', {
@@ -1822,14 +1822,13 @@ export function ImportarExcel12MesesColunas({
                       .map((m) => `${COLUNAS_MESES_12[m - 1]} (${m})`)
                       .join(', ')}
                   </strong>{' '}
-                  de <strong>{anoExercicio}</strong> serão{' '}
-                  <strong>SUBSTITUÍDOS</strong> pelos valores da planilha. Esta ação não pode ser
-                  desfeita.
+                  de <strong>{anoExercicio}</strong> serão <strong>SUBSTITUÍDOS</strong> pelos
+                  valores da planilha. Esta ação não pode ser desfeita.
                 </p>
                 <p className="text-xs">
                   Meses com coluna vazia na planilha não serão alterados. A substituição acontece
-                  por mês, em transação atômica: se algo falhar, os dados antigos do mês
-                  permanecem intactos.
+                  por mês, em transação atômica: se algo falhar, os dados antigos do mês permanecem
+                  intactos.
                 </p>
               </div>
             </AlertDialogDescription>
