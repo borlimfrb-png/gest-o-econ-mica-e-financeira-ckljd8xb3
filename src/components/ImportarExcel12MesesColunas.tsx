@@ -23,9 +23,21 @@ import {
   HelpCircle,
   CalendarX,
   ShieldAlert,
+  Repeat,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
   SelectContent,
@@ -61,6 +73,8 @@ export interface MesGravacaoStatus {
   arquivoNome?: string
   dataExecucao?: string
   erroMsg?: string
+  /** true quando o mês foi REIMPORTADO: antigos apagados e substituídos */
+  substituido?: boolean
 }
 
 export function ImportarExcel12MesesColunas({
@@ -123,6 +137,16 @@ export function ImportarExcel12MesesColunas({
   // esse aviso o usuário vê os meses como livres, grava e leva 409 sem entender.
   const [erroVerificacaoBloqueio, setErroVerificacaoBloqueio] = useState(false)
   const [importandoTudo, setImportandoTudo] = useState(false)
+
+  // REIMPORTAÇÃO (substituição): meses bloqueados selecionados para apagar e
+  // regravar com os valores da planilha; modal de confirmação; execução em curso.
+  const [mesesSelecionadosReimportacao, setMesesSelecionadosReimportacao] = useState<Set<number>>(
+    new Set(),
+  )
+  const [confirmacaoReimportacao, setConfirmacaoReimportacao] = useState<{ meses: number[] } | null>(
+    null,
+  )
+  const [reimportando, setReimportando] = useState(false)
 
   // Espelho síncrono de mesesStatus: dentro de um loop de importação em série
   // (importar todos os meses livres), o estado React ainda não reflui entre uma
@@ -196,6 +220,7 @@ export function ImportarExcel12MesesColunas({
 
   useEffect(() => {
     verificarLancamentosExistentes()
+    setMesesSelecionadosReimportacao(new Set())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empresaId, anoExercicio])
 
@@ -307,6 +332,15 @@ export function ImportarExcel12MesesColunas({
         .filter((m) => mesesComLancamentos.has(m))
         .sort((a, b) => a - b),
     [mesesComLancamentos],
+  )
+
+  // Meses REIMPORTADOS com substituição (antigos apagados e regravados)
+  const mesesReimportadosResumo = useMemo(
+    () =>
+      Object.values(mesesStatus)
+        .filter((m) => m.status === 'sucesso' && m.substituido === true)
+        .sort((a, b) => a.mes - b.mes),
+    [mesesStatus],
   )
 
   // Contadores e métricas de progresso
@@ -492,6 +526,7 @@ export function ImportarExcel12MesesColunas({
   // marcado como bloqueado localmente e NADA é gravado.
   const gravarMesCore = async (
     mes: number,
+    substituir = false,
   ): Promise<{
     ok: boolean
     vazios?: boolean
@@ -499,6 +534,7 @@ export function ImportarExcel12MesesColunas({
     totalItens?: number
     valorTotal?: number
     erroMsg?: string
+    substituido?: boolean
   }> => {
     if (!parsedResult) {
       return { ok: false, erroMsg: 'Faça o upload da planilha anual antes de gravar.' }
@@ -534,6 +570,9 @@ export function ImportarExcel12MesesColunas({
         periodoInicio: `${anoExercicio}-${mesStr}-01`,
         periodoFim: `${anoExercicio}-${mesStr}-${ultimoDia}`,
         bloquearSeExistente: true,
+        // Reimportação autorizada: o servidor APAGA os lançamentos existentes
+        // deste mês de competência (mesma transação) antes de gravar os novos.
+        mesesParaSubstituir: substituir ? [mes] : undefined,
       })
 
       // Atualiza status do mês para 'sucesso' (via ref, para o loop em série)
@@ -542,6 +581,7 @@ export function ImportarExcel12MesesColunas({
         [mes]: {
           mes,
           status: 'sucesso',
+          substituido: substituir || (resLote.meses_substituidos || []).indexOf(mes) !== -1,
           importadosCount: resLote.totalItens,
           valorTotal: valorTotalMes,
           arquivoNome: arquivoUpload?.name,
@@ -559,7 +599,12 @@ export function ImportarExcel12MesesColunas({
       // estado stale caso a atualização local tenha falhado em algum momento.
       void verificarLancamentosExistentes()
 
-      return { ok: true, totalItens: resLote.totalItens, valorTotal: valorTotalMes }
+      return {
+        ok: true,
+        substituido: substituir || (resLote.meses_substituidos || []).indexOf(mes) !== -1,
+        totalItens: resLote.totalItens,
+        valorTotal: valorTotalMes,
+      }
     } catch (err: unknown) {
       // 409 do servidor: a competência já possui lançamentos e NADA foi gravado
       if (err instanceof LancamentosLoteBloqueadoError) {
@@ -803,6 +848,115 @@ export function ImportarExcel12MesesColunas({
     }
   }
 
+  // 6c. REIMPORTAÇÃO (substituição) de um ou mais meses bloqueados selecionados:
+  // para cada mês, o servidor apaga os lançamentos existentes do mês de
+  // competência e grava os novos valores da planilha na MESMA transação
+  // (substituição, nunca soma). Colunas vazias na planilha são ignoradas —
+  // nenhum lançamento antigo é apagado nem gravado.
+  const executarReimportacao = async (meses: number[]) => {
+    if (!empresaId) {
+      toast({
+        title: 'Empresa obrigatória',
+        description: 'Selecione a empresa de destino antes de gravar.',
+        variant: 'destructive',
+      })
+      return
+    }
+    if (!parsedResult) {
+      toast({
+        title: 'Faça upload da planilha',
+        description:
+          'Faça o upload da planilha anual com as colunas dos 12 meses antes de reimportar.',
+        variant: 'destructive',
+      })
+      return
+    }
+
+    const alvos = meses.filter((m) => m >= 1 && m <= 12)
+    if (alvos.length === 0) return
+
+    setReimportando(true)
+
+    try {
+      let reimportados = 0
+      let lancamentosGravados = 0
+      const vazios: number[] = []
+
+      for (const m of alvos) {
+        const res = await gravarMesCore(m, true)
+
+        if (res.vazios) {
+          vazios.push(m)
+        } else if (res.ok) {
+          reimportados++
+          lancamentosGravados += res.totalItens || 0
+          // A reconsulta dos meses ocupados já é disparada dentro de gravarMesCore
+        } else {
+          // Falhou: registra o erro e interrompe. A transação do servidor garante
+          // que os lançamentos antigos do mês permanecem intactos (rollback total).
+          const novosMeses: Record<number, MesGravacaoStatus> = {
+            ...mesesStatusRef.current,
+            [m]: {
+              ...mesesStatusRef.current[m],
+              mes: m,
+              status: 'erro',
+              erroMsg: res.erroMsg || 'Falha na substituição do mês.',
+            },
+          }
+          mesesStatusRef.current = novosMeses
+          setMesesStatus(novosMeses)
+          salvarProgresso(novosMeses, mesAtivo)
+
+          toast({
+            title: `Falha na reimportação de ${COLUNAS_MESES_12[m - 1]}`,
+            description:
+              res.erroMsg ||
+              'Nenhum lançamento foi alterado — os dados antigos do mês permanecem gravados.',
+            variant: 'destructive',
+          })
+          break
+        }
+      }
+
+      salvarProgresso(mesesStatusRef.current, mesAtivo)
+      setMesesSelecionadosReimportacao(new Set())
+
+      if (reimportados > 0) {
+        toast({
+          title: `Reimportação concluída: ${reimportados} mês(es) substituído(s)`,
+          description: `${lancamentosGravados} lançamentos gravados substituindo os dados antigos${
+            vazios.length > 0
+              ? `; ignorados por estarem vazios na planilha: ${vazios
+                  .map((m) => COLUNAS_MESES_12[m - 1])
+                  .join(', ')}.`
+              : '.'
+          }`,
+        })
+      } else if (vazios.length > 0 && vazios.length === alvos.length) {
+        toast({
+          title: 'Nada a reimportar',
+          description: `As colunas selecionadas estão vazias na planilha: ${vazios
+            .map((m) => COLUNAS_MESES_12[m - 1])
+            .join(', ')}. Nenhum lançamento foi alterado.`,
+        })
+      }
+    } finally {
+      setReimportando(false)
+    }
+  }
+
+  const toggleReimportacaoSelecao = (mes: number) => {
+    setMesesSelecionadosReimportacao((prev) => {
+      const novo = new Set(prev)
+      if (novo.has(mes)) {
+        novo.delete(mes)
+      } else {
+        novo.add(mes)
+      }
+      return novo
+    })
+  }
+
   // 7. Reiniciar Ciclo Completo
   const handleReiniciarCiclo = () => {
     if (
@@ -926,9 +1080,10 @@ export function ImportarExcel12MesesColunas({
             </p>
             <p className="text-xs text-amber-700">
               Apenas esses meses estão bloqueados — nada é importado por cima deles. Todos os outros
-              meses continuam importando normalmente. Para reimportar um mês bloqueado, apague
-              primeiro os lançamentos dele pelo fluxo "Limpar Período" da DRE Gerencial (Menu
-              Gerencial → DRE Gerencial → Limpar Período) e volte a esta tela.
+              meses continuam importando normalmente. Para substituir os valores de um mês
+              bloqueado, marque a opção <strong>Reimp.</strong> no cartão do mês (ou use o botão
+              "Reimportar" do mês ativo) e confirme: os lançamentos existentes daquele mês serão
+              apagados e substituídos pelos valores da planilha.
             </p>
             {onIrParaLancamentos && (
               <Button

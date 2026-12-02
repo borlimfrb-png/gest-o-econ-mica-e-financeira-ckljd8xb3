@@ -18,6 +18,7 @@
  *   periodoFim?: string,
  *   contaPrincipal?: string,
  *   bloquearSeExistente?: boolean  // ativa o bloqueio POR MÊS DE COMPETÊNCIA
+ *   mesesParaSubstituir?: number[] // 1-12: meses ocupados que o usuário AUTORIZOU reimportar
  * }
  *
  * Comportamento:
@@ -25,6 +26,9 @@
  * 2. Validações prévias do lote (empresa válida, usuário ativo/autorizado, itens válidos).
  * 3. Gravação 100% ATÔMICA via $app.runInTransaction:
  *    - Se qualquer lançamento falhar, NENHUM registro é persistido (rollback total).
+ *    - Meses em mesesParaSubstituir são LIMPOS dentro da mesma transação (mesma
+ *      API do endpoint limpar-periodo: findRecordsByFilter + delete) antes da
+ *      gravação — substituição, nunca soma (nada duplicado).
  *    - Registra auditoria consolidada de auditoria_lancamentos dentro da mesma transação.
  * 4. Retorna confirmação com contadores consolidados.
  */
@@ -57,8 +61,22 @@ routerAdd(
       const periodoFim = body.periodoFim || periodoInicio
       const contaPrincipal = body.contaPrincipal || ''
       const bloquearSeExistente = body.bloquearSeExistente === true
+      // Meses (1-12) que o usuário AUTORIZOU reimportar: os lançamentos antigos
+      // daquele mês de competência são EXCLUÍDOS e substituídos pelos novos.
+      let mesesParaSubstituir = []
+      if (Array.isArray(body.meses_para_substituir)) {
+        for (let si = 0; si < body.meses_para_substituir.length; si++) {
+          const m = parseInt(String(body.meses_para_substituir[si]), 10)
+          if (!isNaN(m) && m >= 1 && m <= 12 && mesesParaSubstituir.indexOf(m) === -1) {
+            mesesParaSubstituir.push(m)
+          }
+        }
+      }
       let mesesIgnorados = [] // meses descartados por já terem lançamentos
+      let mesesSubstituidos = [] // meses efetivamente limpos e regravados
+      let totalExcluidosSubstituicao = 0
       let anoLote = 0 // ano de competência do lote (p/ mensagens)
+      let limitesPorMes = {} // mes -> {inicio, fim} do mês de competência (p/ limpeza)
 
       if (!empresaId) {
         return e.badRequestError('Empresa de destino é obrigatória.')
@@ -170,6 +188,8 @@ routerAdd(
 
         // Verificação server-side por mês: cada mês é consultado individualmente
         // na coleção lancamentos (empresa + intervalo de datas da competência).
+        // Meses autorizados em mesesParaSubstituir NÃO são bloqueados: são limpos
+        // dentro da transação (substituição) e reportados como reimportados.
         const mesesBloqueados = []
         for (let mi = 0; mi < mesesDoLote.length; mi++) {
           const mes = mesesDoLote[mi]
@@ -177,6 +197,12 @@ routerAdd(
           const ultimoDia = new Date(Date.UTC(anoLote, mes, 0)).getUTCDate()
           const inicioMes = `${anoLote}-${mesStr}-01 00:00:00.000Z`
           const fimMes = `${anoLote}-${mesStr}-${ultimoDia < 10 ? '0' + ultimoDia : ultimoDia} 23:59:59.999Z`
+          limitesPorMes[mes] = { inicio: inicioMes, fim: fimMes }
+
+          if (mesesParaSubstituir.indexOf(mes) !== -1) {
+            continue
+          }
+
           // findRecordsByFilter com limit 1 (mesma API usada com sucesso pelo
           // endpoint limpar-periodo deste arquivo) — countRecords não aceita
           // filtro cru + params na JSVM (TypeError: dbx.Expression).
@@ -247,10 +273,105 @@ routerAdd(
       const usuarioEmail = (authRecord.get ? authRecord.get('email') : authRecord.email) || ''
 
       let idsCriados = []
+      let totalExcluidos = 0
 
-      // EXECUÇÃO 100% ATÔMICA DENTRO DE UMA TRANSAÇÃO ÚNICA DO BANCO
+      // EXECUÇÃO 100% ATÔMICA DENTRO DE UMA TRANSAÇÃO ÚNICA DO BANCO:
+      // a limpeza dos meses autorizados para reimportação (mesma API do
+      // endpoint limpar-periodo: findRecordsByFilter + delete, restrita à
+      // empresa do usuário e ao mês de competência) acontece DENTRO da mesma
+      // transação da gravação — se a gravação falhar, a exclusão é revertida
+      // junto e nenhum dado antigo é perdido.
+      const antigosParaLimpeza = []
+      for (let mi = 0; mi < mesesParaSubstituir.length; mi++) {
+        const mesLimpeza = mesesParaSubstituir[mi]
+        const limites = limitesPorMes[mesLimpeza]
+        if (!limites) continue
+
+        const antigos = $app.findRecordsByFilter(
+          'lancamentos',
+          'empresa = {:empresaId} && data >= {:inicio} && data <= {:fim}',
+          'data',
+          0,
+          0,
+          {
+            empresaId: empresaId,
+            inicio: limites.inicio,
+            fim: limites.fim,
+          },
+        )
+        if (antigos && antigos.length > 0) {
+          antigosParaLimpeza.push({ mes: mesLimpeza, limites: limites, antigos: antigos })
+        }
+      }
+
       $app.runInTransaction((txApp) => {
         idsCriados = []
+
+        // 0. LIMPEZA dos meses autorizados para substituição (reimportação):
+        // apaga os lançamentos antigos do mês de competência + auditoria da
+        // exclusão (mesmo formato do limpar-periodo).
+        for (let ci = 0; ci < antigosParaLimpeza.length; ci++) {
+          const grupo = antigosParaLimpeza[ci]
+          const mes = grupo.mes
+          const limites = grupo.limites
+          const antigos = grupo.antigos
+          const mesStr = mes < 10 ? '0' + mes : String(mes)
+          const dataInicioLimpeza = limites.inicio.slice(0, 10)
+          const dataFimLimpeza = limites.fim.slice(0, 10)
+          let valorSomado = 0
+
+          for (let i = 0; i < antigos.length; i++) {
+            const rec = antigos[i]
+            const val = rec.getFloat ? rec.getFloat('valor') : Number(rec.get('valor') || 0)
+            valorSomado += val
+            txApp.delete(rec)
+          }
+          totalExcluidos += antigos.length
+          totalExcluidosSubstituicao += antigos.length
+
+          if (colAuditoria) {
+            const auditRec = new Record(colAuditoria)
+            auditRec.set('empresa', empresaId)
+            auditRec.set('lancamento_id', 'limpeza_' + dataInicioLimpeza + '_' + dataFimLimpeza)
+            auditRec.set('acao', 'exclusao')
+            auditRec.set('usuario', userId)
+            auditRec.set('usuario_nome', usuarioNome)
+            auditRec.set('usuario_email', usuarioEmail)
+            auditRec.set('valor', Math.round(valorSomado * 100) / 100)
+            auditRec.set(
+              'historico',
+              '[Reimportação] Exclusão de ' +
+                antigos.length +
+                ' lançamentos de ' +
+                mesStr +
+                '/' +
+                anoLote +
+                ' para substituição',
+            )
+            auditRec.set(
+              'conta_info',
+              'Reimportação ' + mesStr + '/' + anoLote + ' (' + dataInicioLimpeza + ' a ' + dataFimLimpeza + ')',
+            )
+            auditRec.set('detalhes', {
+              origem: 'reimportacao_mes',
+              empresa_id: empresaId,
+              empresaNome: empresaNome,
+              mes_competencia: mes,
+              ano_competencia: anoLote,
+              periodo_inicio: dataInicioLimpeza,
+              periodo_fim: dataFimLimpeza,
+              quantidade_apagada: antigos.length,
+              valor_total: Math.round(valorSomado * 100) / 100,
+              data_execucao: new Date().toISOString(),
+            })
+            txApp.save(auditRec)
+          }
+
+          // Marca o mês como substituído (limpo e regravado no lote)
+          if (mesesSubstituidos.indexOf(mes) === -1) {
+            mesesSubstituidos.push(mes)
+          }
+        }
 
         // 1. Grava cada lançamento individual na collection lancamentos
         for (let i = 0; i < itensValidados.length; i++) {
@@ -308,19 +429,28 @@ routerAdd(
         }
       })
 
+      let mensagem = `${itensValidados.length} lançamentos importados com sucesso em lote atômico único.`
+      if (mesesSubstituidos.length > 0) {
+        const nomesSub = mesesSubstituidos
+          .map((m) => (m < 10 ? '0' + m : String(m)) + (anoLote ? '/' + anoLote : ''))
+          .join(', ')
+        mensagem += ` Mês(es) reimportado(s) com SUBSTITUIÇÃO: ${nomesSub} — ${totalExcluidosSubstituicao} lançamento(s) antigo(s) apagado(s) antes da gravação.`
+      }
+      if (mesesIgnorados.length > 0) {
+        const nomesIg = mesesIgnorados
+          .map((m) => (m < 10 ? '0' + m : String(m)) + (anoLote ? '/' + anoLote : ''))
+          .join(', ')
+        mensagem += ` Mês(es) ignorado(s) por já existirem lançamentos na DRE Gerencial: ${nomesIg}. Nada duplicado foi gravado.`
+      }
+
       return e.json(200, {
         sucesso: true,
         parcial: mesesIgnorados.length > 0,
         meses_bloqueados: mesesIgnorados,
-        message: `${itensValidados.length} lançamentos importados com sucesso em lote atômico único.${
-          mesesIgnorados.length > 0
-            ? ' Mês(es) ignorado(s) por já existirem lançamentos na DRE Gerencial: ' +
-              mesesIgnorados
-                .map((m) => (m < 10 ? '0' + m : String(m)) + (anoLote ? '/' + anoLote : ''))
-                .join(', ') +
-              '. Nada duplicado foi gravado.'
-            : ''
-        }`,
+        // Meses limpos e regravados por autorização do usuário (reimportação)
+        meses_substituidos: mesesSubstituidos,
+        total_excluidos_substituicao: totalExcluidosSubstituicao,
+        message: mensagem,
         empresaId,
         empresaNome,
         totalItens: itensValidados.length,

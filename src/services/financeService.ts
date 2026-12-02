@@ -1401,6 +1401,8 @@ export const lancamentosService = {
     periodoFim?: string
     contaPrincipal?: string
     bloquearSeExistente?: boolean
+    /** Meses (1-12) autorizados para REIMPORTAÇÃO: os antigos são apagados e substituídos */
+    mesesParaSubstituir?: number[]
   }): Promise<LancamentosLoteResponse> {
     const backendUrl = import.meta.env.VITE_POCKETBASE_URL
     const token = pb.authStore.token
@@ -1421,7 +1423,10 @@ export const lancamentosService = {
         'Content-Type': 'application/json',
         Authorization: token,
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        ...input,
+        meses_para_substituir: input.mesesParaSubstituir,
+      }),
     })
 
     let data: Record<string, unknown> = {}
@@ -1809,6 +1814,10 @@ export interface LancamentosLoteResponse {
   parcial?: boolean
   /** meses (1-12) ignorados por já terem lançamentos na DRE Gerencial */
   meses_bloqueados?: number[]
+  /** meses (1-12) limpos e regravados por autorização do usuário (reimportação) */
+  meses_substituidos?: number[]
+  /** total de lançamentos antigos apagados durante a substituição */
+  total_excluidos_substituicao?: number
 }
 
 /** Resposta 409 do bloqueio por competência: nenhum lançamento foi gravado */
