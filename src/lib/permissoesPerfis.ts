@@ -27,6 +27,7 @@ export type ModuloSistema =
   | 'gerencial_despesas_variaveis'
   | 'gerencial_comparativo_despesas'
   | 'gerencial_estudo_grupos'
+  | 'gerencial_analise_investimentos'
   | 'gerencial_margem_contribuicao'
   | 'gerencial_ponto_equilibrio'
   | 'gerencial_fluxo_caixa'
@@ -106,6 +107,7 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'gerencial_termometro_insolvencia',
       'gerencial_indicadores_avancados',
       'gerencial_conta_detalhe',
+      'gerencial_analise_investimentos',
       'financeiro',
       'baixa_recebiveis',
       'contratos',

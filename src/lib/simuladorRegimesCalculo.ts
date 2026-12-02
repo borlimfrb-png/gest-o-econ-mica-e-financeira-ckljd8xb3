@@ -193,7 +193,7 @@ function arred(v: number): number {
  * Reaproveita o identificador de centro da Reforma Tributária (IDs do centro,
  * centro herdado do plano de contas ou histórico citando o código).
  */
-function somarComprasCentroCusto(opcoes: {
+export function somarComprasCentroCusto(opcoes: {
   ano: number
   lancamentos: LancamentoRecord[]
   contas?: ContaRecord[]

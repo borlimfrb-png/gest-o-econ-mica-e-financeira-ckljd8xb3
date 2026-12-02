@@ -519,6 +519,25 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
         ],
       },
       {
+        id: 'gerencial-analise-investimentos',
+        name: 'Análise dos Investimentos',
+        path: '/gerencial/analise-investimentos',
+        icon: Percent,
+        descricao:
+          'Valores gastos nos centros de custo CC-127 e CC-128 com tendência mensal por período',
+        modulo: 'gerencial_analise_investimentos',
+        badge: 'Novo',
+        badgeVariant: 'blue',
+        palavrasChave: [
+          'análise dos investimentos',
+          'analise dos investimentos',
+          'investimentos',
+          'CC-127',
+          'CC-128',
+          'centro de custo investimentos',
+        ],
+      },
+      {
         id: 'gerencial-margem-contribuicao',
         name: 'Margem de Contribuição',
         path: '/gerencial/margem-contribuicao',
