@@ -350,7 +350,15 @@ routerAdd(
             )
             auditRec.set(
               'conta_info',
-              'Reimportação ' + mesStr + '/' + anoLote + ' (' + dataInicioLimpeza + ' a ' + dataFimLimpeza + ')',
+              'Reimportação ' +
+                mesStr +
+                '/' +
+                anoLote +
+                ' (' +
+                dataInicioLimpeza +
+                ' a ' +
+                dataFimLimpeza +
+                ')',
             )
             auditRec.set('detalhes', {
               origem: 'reimportacao_mes',

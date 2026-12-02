@@ -19,7 +19,6 @@ import {
   Eye,
   FileText,
   Layers,
-  Sparkles,
   HelpCircle,
   CalendarX,
   ShieldAlert,
@@ -75,6 +74,17 @@ export interface MesGravacaoStatus {
   erroMsg?: string
   /** true quando o mês foi REIMPORTADO: antigos apagados e substituídos */
   substituido?: boolean
+}
+
+function criarEstadoInicialMeses(): Record<number, MesGravacaoStatus> {
+  const mapa: Record<number, MesGravacaoStatus> = {}
+  for (let m = 1; m <= 12; m++) {
+    mapa[m] = {
+      mes: m,
+      status: 'pendente',
+    }
+  }
+  return mapa
 }
 
 export function ImportarExcel12MesesColunas({
@@ -180,7 +190,7 @@ export function ImportarExcel12MesesColunas({
           filter: `empresa = "${empresaId}" && data >= "${anoExercicio}-01-01 00:00:00" && data <= "${anoExercicio}-12-31 23:59:59"`,
           fields: 'id,data',
         }),
-      ])) as [Array<{ id: string; mes?: number }>, Array<{ id: string; data?: string }>]
+      ])) as [Array<{ id: string; mes?: number }>, Array<{ id: string; data?: string }}>]
 
       // Meses com fechamento mensal gravado na DRE Gerencial
       const ocupados = new Set<number>()
@@ -223,17 +233,6 @@ export function ImportarExcel12MesesColunas({
     setMesesSelecionadosReimportacao(new Set())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empresaId, anoExercicio])
-
-  function criarEstadoInicialMeses(): Record<number, MesGravacaoStatus> {
-    const mapa: Record<number, MesGravacaoStatus> = {}
-    for (let m = 1; m <= 12; m++) {
-      mapa[m] = {
-        mes: m,
-        status: 'pendente',
-      }
-    }
-    return mapa
-  }
 
   // Carrega progresso salvo no localStorage
   useEffect(() => {
@@ -1304,7 +1303,7 @@ export function ImportarExcel12MesesColunas({
               variant="outline"
               size="sm"
               onClick={handleImportarTodosMesesLivres}
-              disabled={importandoTudo || gravandoMes || !parsedResult || !empresaId}
+              disabled={importandoTudo || gravandoMes || reimportando || !parsedResult || !empresaId}
               className="bg-teal-50 border-teal-300 text-teal-800 hover:bg-teal-100 text-xs font-semibold gap-1.5 h-9 shrink-0"
             >
               {importandoTudo ? (
@@ -1319,6 +1318,30 @@ export function ImportarExcel12MesesColunas({
                 </>
               )}
             </Button>
+            {mesesSelecionadosReimportacao.size > 0 && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  setConfirmacaoReimportacao({
+                    meses: [...mesesSelecionadosReimportacao].sort((a, b) => a - b),
+                  })
+                }
+                disabled={reimportando || importandoTudo || gravandoMes || !empresaId}
+                className="bg-amber-600 hover:bg-amber-700 text-white border-amber-600 text-xs font-semibold gap-1.5 h-9 shrink-0 shadow-sm"
+              >
+                {reimportando ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    Reimportando...
+                  </>
+                ) : (
+                  <>
+                    <Repeat className="w-3.5 h-3.5" />
+                    Reimportar selecionados ({mesesSelecionadosReimportacao.size})
+                  </>
+                )}
+              </Button>
+            )}
             {valorTotalAcumuladoAnoGravado > 0 && (
               <div className="text-left sm:text-right">
                 <span className="text-xs text-slate-500 block">Total já gravado no exercício:</span>
@@ -1334,13 +1357,14 @@ export function ImportarExcel12MesesColunas({
 
         {/* Grid dos 12 Meses */}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 pt-2">
-          {/* Resumo de meses importados e ignorados */}
+          {/* Resumo de meses importados, ignorados, bloqueados e reimportados */}
           {(mesesImportadosResumo.length > 0 ||
             mesesIgnoradosResumo.length > 0 ||
-            mesesBloqueadosResumo.length > 0) && (
-            <div className="col-span-full flex flex-col sm:flex-row gap-2.5 mb-1">
+            mesesBloqueadosResumo.length > 0 ||
+            mesesReimportadosResumo.length > 0) && (
+            <div className="col-span-full flex flex-col gap-2.5 mb-1">
               {mesesImportadosResumo.length > 0 && (
-                <div className="flex-1 min-w-0 bg-emerald-50/70 border border-emerald-200 rounded-lg px-3 py-2 text-xs text-emerald-900">
+                <div className="bg-emerald-50/70 border border-emerald-200 rounded-lg px-3 py-2 text-xs text-emerald-900">
                   <span className="font-semibold">
                     {mesesImportadosResumo.length} mês(es) importado(s):
                   </span>{' '}
@@ -1350,7 +1374,7 @@ export function ImportarExcel12MesesColunas({
                 </div>
               )}
               {mesesIgnoradosResumo.length > 0 && (
-                <div className="flex-1 min-w-0 bg-slate-100/80 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-600">
+                <div className="bg-slate-100/80 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-600">
                   <span className="font-semibold">
                     {mesesIgnoradosResumo.length} mês(es) ignorado(s) por estarem vazios:
                   </span>{' '}
@@ -1358,11 +1382,25 @@ export function ImportarExcel12MesesColunas({
                 </div>
               )}
               {mesesBloqueadosResumo.length > 0 && (
-                <div className="flex-1 min-w-0 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 text-xs text-amber-900">
+                <div className="bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 text-xs text-amber-900">
                   <span className="font-semibold">
                     {mesesBloqueadosResumo.length} mês(es) bloqueado(s) por já terem lançamentos:
                   </span>{' '}
                   {mesesBloqueadosResumo.map((m) => COLUNAS_MESES_12[m - 1]).join(', ')}
+                </div>
+              )}
+              {mesesReimportadosResumo.length > 0 && (
+                <div className="bg-violet-50 border border-violet-300 rounded-lg px-3 py-2 text-xs text-violet-900">
+                  <span className="font-semibold">
+                    {mesesReimportadosResumo.length} mês(es) reimportado(s) — dados antigos
+                    substituídos:
+                  </span>{' '}
+                  {mesesReimportadosResumo
+                    .map(
+                      (m) =>
+                        `${COLUNAS_MESES_12[m.mes - 1]} (${m.importadosCount ?? 0} lanç. gravados)`,
+                    )
+                    .join(', ')}
                 </div>
               )}
             </div>
@@ -1374,6 +1412,11 @@ export function ImportarExcel12MesesColunas({
             const countGravados = mesesStatus[m]?.importadosCount || 0
             const lancsPlanilha = parsedResult?.porMes[m]?.totalLancamentos || 0
             const mesBloqueado = isMesBloqueado(m) && st !== 'sucesso'
+            const selecionadoReimp = mesesSelecionadosReimportacao.has(m)
+            // Checkbox de reimportação disponível: mês com dados na planilha
+            // (inclui meses BLOQUEADOS por já terem lançamentos — é o propósito)
+            const podeSelecionarReimp =
+              !!parsedResult && (parsedResult.porMes[m]?.lancamentosValidos?.length || 0) > 0
 
             let borderClass = 'border-slate-200 bg-slate-50 text-slate-600'
             let iconBadge = <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -1399,54 +1442,84 @@ export function ImportarExcel12MesesColunas({
             if (isAtivo) {
               borderClass += ' ring-2 ring-teal-600 ring-offset-1 font-semibold'
             }
+            if (selecionadoReimp) {
+              borderClass += ' ring-2 ring-violet-600'
+            }
 
             return (
-              <button
+              <div
                 key={m}
-                type="button"
-                onClick={() => {
-                  if (mesLib || st === 'sucesso' || st === 'ignorado') {
-                    setMesAtivo(m)
-                  } else {
-                    toast({
-                      title: `Mês ${m} bloqueado`,
-                      description: `Complete a gravação do Mês ${m - 1} (${COLUNAS_MESES_12[m - 2]}) com sucesso para liberar este passo.`,
-                      variant: 'destructive',
-                    })
-                  }
-                }}
-                className={`p-3 rounded-xl border text-left transition-all relative flex flex-col justify-between cursor-pointer ${borderClass}`}
+                className={`p-3 rounded-xl border text-left transition-all relative flex flex-col justify-between ${borderClass}`}
               >
                 <div className="flex items-center justify-between w-full">
                   <span className="text-[11px] font-bold uppercase tracking-wider">Mês {m}</span>
-                  {iconBadge}
+                  <div className="flex items-center gap-1.5">
+                    {podeSelecionarReimp && (
+                      <label
+                        className="inline-flex items-center gap-1 cursor-pointer select-none"
+                        title="Marcar para reimportar: os lançamentos existentes deste mês serão APAGADOS e substituídos pelos valores da planilha"
+                      >
+                        <Checkbox
+                          checked={selecionadoReimp}
+                          onCheckedChange={() => toggleReimportacaoSelecao(m)}
+                          disabled={reimportando || importandoTudo || gravandoMes}
+                          aria-label={`Reimportar ${COLUNAS_MESES_12[m - 1]} substituindo os lançamentos existentes`}
+                          className="w-3.5 h-3.5"
+                        />
+                        <span
+                          className={`text-[9px] font-bold uppercase ${
+                            selecionadoReimp ? 'text-violet-700' : 'text-slate-400'
+                          }`}
+                        >
+                          Reimp.
+                        </span>
+                      </label>
+                    )}
+                    {iconBadge}
+                  </div>
                 </div>
 
-                <div className="mt-1">
-                  <span className="text-xs font-semibold block truncate">
-                    {COLUNAS_MESES_12[m - 1]}
-                  </span>
-                  <span
-                    className={`text-[10px] block mt-0.5 truncate ${
-                      mesBloqueado ? 'text-amber-700' : 'text-slate-500'
-                    }`}
-                  >
-                    {st === 'sucesso'
-                      ? `${countGravados} gravados`
-                      : mesBloqueado
-                        ? 'Bloqueado (já tem lanç.)'
-                        : st === 'ignorado'
-                          ? 'Ignorado (vazio)'
-                          : st === 'erro'
-                            ? 'Falha na gravação'
-                            : parsedResult
-                              ? `${lancsPlanilha} na coluna`
-                              : mesLib
-                                ? 'Liberado'
-                                : 'Aguardando anterior'}
-                  </span>
-                </div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (mesLib || st === 'sucesso' || st === 'ignorado') {
+                      setMesAtivo(m)
+                    } else {
+                      toast({
+                        title: `Mês ${m} bloqueado`,
+                        description: `Complete a gravação do Mês ${m - 1} (${COLUNAS_MESES_12[m - 2]}) com sucesso para liberar este passo.`,
+                        variant: 'destructive',
+                      })
+                    }
+                  }}
+                  className="text-left flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded-lg -mx-1 px-1 cursor-pointer"
+                >
+                  <div className="mt-1">
+                    <span className="text-xs font-semibold block truncate">
+                      {COLUNAS_MESES_12[m - 1]}
+                    </span>
+                    <span
+                      className={`text-[10px] block mt-0.5 truncate ${
+                        mesBloqueado ? 'text-amber-700' : 'text-slate-500'
+                      }`}
+                    >
+                      {st === 'sucesso'
+                        ? `${countGravados} gravados`
+                        : mesBloqueado
+                          ? 'Bloqueado (já tem lanç.)'
+                          : st === 'ignorado'
+                            ? 'Ignorado (vazio)'
+                            : st === 'erro'
+                              ? 'Falha na gravação'
+                              : parsedResult
+                                ? `${lancsPlanilha} na coluna`
+                                : mesLib
+                                  ? 'Liberado'
+                                  : 'Aguardando anterior'}
+                    </span>
+                  </div>
+                </button>
+              </div>
             )
           })}
         </div>
@@ -1466,7 +1539,7 @@ export function ImportarExcel12MesesColunas({
             </div>
             <p className="text-xs text-slate-500 mt-1">
               {mesAtivoObj?.status === 'sucesso'
-                ? `Este mês já foi gravado com sucesso (${mesAtivoObj.importadosCount} lançamentos) e agora está bloqueado para reimportação.`
+                ? `Este mês já foi gravado com sucesso (${mesAtivoObj.importadosCount} lançamentos).`
                 : liberado
                   ? parsedResult
                     ? `A coluna de ${mesAtivoNome} contém ${lancamentosValidosMesAtivo.length} lançamentos válidos prontos para serem gravados atômica e permanentemente.`
@@ -1500,13 +1573,29 @@ export function ImportarExcel12MesesColunas({
                 </Button>
               )}
             {parsedResult && isMesBloqueado(mesAtivo) && mesAtivoObj?.status !== 'sucesso' && (
-              <span
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold"
-                role="status"
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setConfirmacaoReimportacao({
+                    meses: [mesAtivo],
+                  })
+                }
+                disabled={reimportando || importandoTudo || gravandoMes || !empresaId}
+                className="bg-violet-50 border-violet-300 text-violet-800 hover:bg-violet-100 text-xs font-semibold gap-1.5 h-9"
               >
-                <ShieldAlert className="w-4 h-4 text-amber-600" />
-                {mesAtivoNome} já possui lançamentos — importação bloqueada
-              </span>
+                {reimportando ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    Reimportando...
+                  </>
+                ) : (
+                  <>
+                    <Repeat className="w-3.5 h-3.5" />
+                    Reimportar {mesAtivoNome} (substituir)
+                  </>
+                )}
+              </Button>
             )}
           </div>
         </div>
@@ -1565,6 +1654,9 @@ export function ImportarExcel12MesesColunas({
                   Mês {mesAtivo} ({mesAtivoNome}) gravado com sucesso!
                 </p>
                 <p className="text-xs text-emerald-700">
+                  {mesAtivoObj.substituido
+                    ? 'Dados antigos substituídos: '
+                    : ''}
                   {mesAtivoObj.importadosCount} lançamentos persistidos. Valor total no mês:{' '}
                   <strong>
                     {new Intl.NumberFormat('pt-BR', {
@@ -1710,6 +1802,54 @@ export function ImportarExcel12MesesColunas({
           </div>
         )}
       </div>
+
+      {/* AlertDialog de Confirmação da Reimportação (substituição) */}
+      <AlertDialog
+        open={confirmacaoReimportacao !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmacaoReimportacao(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reimportar e substituir lançamentos?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm text-slate-600">
+                <p>
+                  Os lançamentos existentes do(s) mês(es){' '}
+                  <strong>
+                    {(confirmacaoReimportacao?.meses || [])
+                      .map((m) => `${COLUNAS_MESES_12[m - 1]} (${m})`)
+                      .join(', ')}
+                  </strong>{' '}
+                  de <strong>{anoExercicio}</strong> serão{' '}
+                  <strong>SUBSTITUÍDOS</strong> pelos valores da planilha. Esta ação não pode ser
+                  desfeita.
+                </p>
+                <p className="text-xs">
+                  Meses com coluna vazia na planilha não serão alterados. A substituição acontece
+                  por mês, em transação atômica: se algo falhar, os dados antigos do mês
+                  permanecem intactos.
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault()
+                const meses = confirmacaoReimportacao?.meses || []
+                setConfirmacaoReimportacao(null)
+                void executarReimportacao(meses)
+              }}
+              className="bg-violet-700 hover:bg-violet-800 text-white"
+            >
+              Reimportar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Rodapé Informativo */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
