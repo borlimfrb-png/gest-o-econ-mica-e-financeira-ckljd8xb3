@@ -29,8 +29,17 @@ import { calcularDreGerencialMatriz } from '@/lib/dreGerencialCalculo'
 import { gerarListaMeses } from '@/lib/dreGerencialTypes'
 import { calcularPercentualFaturamento } from '@/lib/despesasFixasCalculo'
 import { calcularRegressaoLinear } from '@/lib/regressaoLinearTendencia'
-import { contasService, lancamentosService, planoContasService } from '@/services/financeService'
-import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
+import {
+  centrosService,
+  contasService,
+  lancamentosService,
+  planoContasService,
+} from '@/services/financeService'
+import type { CentroRecord, ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
+import {
+  SecaoInvestimentoMesAMes,
+  SecaoImpactoFluxoCaixa,
+} from '@/components/investimentos/SecoesInvestimentosMensais'
 
 /** Centros de custo analisados nesta tela. */
 const CENTROS_ANALISE = ['CC-127', 'CC-128'] as const
@@ -82,8 +91,54 @@ function statusDoPercentual(p: number | null): {
   return { texto: 'Alto', tipo: 'critico' }
 }
 
+/** Resolve o nome da conta do plano de contas na frente do código do centro. */
+function resolverNomeCentro(
+  codigo: string,
+  centros: CentroRecord[],
+  planos: PlanoContaRecord[],
+  contas: ContaRecord[],
+): { nomeCentro?: string; nomesContas: string[] } {
+  const centro = centros.find((c) => (c.codigo || '').toUpperCase() === codigo.toUpperCase())
+  const nomeCentro = centro?.nome?.trim() || undefined
+  // conta pode vir como id (expand_relations) ou como objeto já expandido
+  const nomesContas = new Set<string>()
+  if (centro) {
+    const candidatos: unknown[] = Array.isArray((centro as any).expand?.conta)
+      ? (centro as any).expand.conta
+      : Array.isArray((centro as any).expand?.contas)
+        ? (centro as any).expand.contas
+        : centro.conta
+          ? [centro.conta]
+          : []
+    for (const cand of candidatos) {
+      if (typeof cand === 'object' && cand !== null) {
+        const obj = cand as { nome?: string }
+        if (obj.nome) nomesContas.add(obj.nome)
+      } else if (typeof cand === 'string' && cand) {
+        const conta =
+          contas.find((ct) => ct.id === cand) ||
+          planos.find((p) => p.id === cand) ||
+          planos.find((p) => (p.codigo || '') === cand)
+        const nome = conta?.nome
+        if (nome) nomesContas.add(nome)
+      }
+    }
+  }
+  return { nomeCentro, nomesContas: Array.from(nomesContas) }
+}
+
+/** Rótulo "CC-127 — Nome da Conta" (ou só o código quando não há nome). */
+function resolverRotuloCentro(r: ResultadoCentro): string {
+  const nome = r.nomesContas[0] || r.nomeCentro
+  return nome ? `${r.codigo} — ${nome}` : r.codigo
+}
+
 interface ResultadoCentro {
   codigo: string
+  /** Nome do centro de custo (coleção centros) ou undefined se não existir. */
+  nomeCentro?: string
+  /** Nome(s) da(s) conta(s) do plano de contas vinculada(s) ao centro. */
+  nomesContas: string[]
   total: number
   quantidade: number
   serie: Array<{ mes: string; valor: number; tendencia: number }>
@@ -100,6 +155,7 @@ export default function AnaliseInvestimentos() {
   const [lancamentos, setLancamentos] = useState<LancamentoRecord[]>([])
   const [contas, setContas] = useState<ContaRecord[]>([])
   const [planos, setPlanos] = useState<PlanoContaRecord[]>([])
+  const [centros, setCentros] = useState<CentroRecord[]>([])
 
   useEffect(() => {
     if (selectedAno) setAno(selectedAno)
@@ -117,14 +173,16 @@ export default function AnaliseInvestimentos() {
     setErro(false)
     try {
       const empresaFiltro = selectedEmpresaId
-      const [lancs, cts, pls] = await Promise.all([
+      const [lancs, cts, pls, ctrs] = await Promise.all([
         lancamentosService.getAll({ empresaId: empresaFiltro, expandRelations: true }),
         contasService.getAll({ empresaId: empresaFiltro }),
         planoContasService.getAll({ empresaId: empresaFiltro }),
+        centrosService.getAll({ empresaId: empresaFiltro }).catch(() => [] as CentroRecord[]),
       ])
       setLancamentos(lancs)
       setContas(cts)
       setPlanos(pls)
+      setCentros(ctrs)
     } catch (err) {
       console.error('Erro ao carregar dados da análise de investimentos:', err)
       setErro(true)
@@ -138,7 +196,11 @@ export default function AnaliseInvestimentos() {
   }, [carregarDados])
 
   // Atualização em tempo real (mesmo padrão das telas de despesas), com debounce
-  useRealtimeDebounced(['lancamentos', 'contas', 'plano_contas'], () => carregarDados(), !ehGrupo)
+  useRealtimeDebounced(
+    ['lancamentos', 'contas', 'plano_contas', 'centros'],
+    () => carregarDados(),
+    !ehGrupo,
+  )
 
   /**
    * Faturamento do exercício: MESMA fonte da DRE Gerencial — matriz
@@ -155,6 +217,18 @@ export default function AnaliseInvestimentos() {
     return grupoReceita?.totalPeriodo || 0
   }, [ano, lancamentos, contas, planos, loading, erro])
 
+  /**
+   * Matriz DRE Gerencial completa do ano selecionado — alimenta o resultado
+   * (Lucro/Prejuízo) mensal usado na seção de impacto no Fluxo de Caixa.
+   */
+  const matrizDreAno = useMemo(() => {
+    if (loading || erro || !lancamentos.length) return null
+    const meses = gerarListaMeses(ano, 1, 12)
+    return calcularDreGerencialMatriz(lancamentos, contas, meses, planos, {
+      tipoRelatorio: 'dre',
+    })
+  }, [ano, lancamentos, contas, planos, loading, erro])
+
   const percentualDoFaturamento = (total: number): number | null =>
     calcularPercentualFaturamento(total, faturamentoAno)
 
@@ -166,7 +240,7 @@ export default function AnaliseInvestimentos() {
         lancamentos,
         contas,
         planoContas: planos,
-        centros: [],
+        centros,
         codigoCentro: codigo,
       })
       const valoresMes = Array.from({ length: 12 }, (_, i) => {
@@ -177,15 +251,18 @@ export default function AnaliseInvestimentos() {
           lancamentos: doMes,
           contas,
           planoContas: planos,
-          centros: [],
+          centros,
           codigoCentro: codigo,
         })
         return r.total
       })
       // Tendência: regressão linear reaproveitada (mesma de SecaoAnaliseAnual, v0.0.448)
       const regressao = calcularRegressaoLinear(valoresMes.map((valor, i) => ({ ano: i, valor })))
+      const { nomeCentro, nomesContas } = resolverNomeCentro(codigo, centros, planos, contas)
       return {
         codigo,
+        nomeCentro,
+        nomesContas,
         total: soma.total,
         quantidade: soma.quantidade,
         serie: valoresMes.map((valor, i) => ({
@@ -195,9 +272,61 @@ export default function AnaliseInvestimentos() {
         })),
       }
     })
-  }, [ano, lancamentos, contas, planos, loading, erro])
+  }, [ano, lancamentos, contas, planos, centros, loading, erro])
 
   const semLancamentos = !loading && !erro && resultados.every((r) => r.quantidade === 0)
+
+  /**
+   * Dados por mês para a nova visão "mês a mês": investido nos centros
+   * (CC-127 + CC-128) versus faturamento daquele mês (mesma fonte da DRE
+   * Gerencial — grupo "Receita" da matriz), com o percentual.
+   */
+  const serieComparativoMensal = useMemo(() => {
+    if (loading || erro) return []
+    const investidoPorMes = Array.from({ length: 12 }, (_, i) =>
+      resultados.reduce((acc, r) => acc + (r.serie[i]?.valor || 0), 0),
+    )
+    const receitaGrupo = matrizDreAno?.grupos.find((g) => g.classificacao === 'Receita')
+    const faturamentoPorMes = Array.from({ length: 12 }, (_, i) => {
+      const chave = `${ano}-${String(i + 1).padStart(2, '0')}`
+      return receitaGrupo?.valoresPorMes?.[chave] || 0
+    })
+    return MESES_CURTOS.map((mes, i) => {
+      const investido = investidoPorMes[i]
+      const faturamento = faturamentoPorMes[i]
+      return {
+        mes,
+        investido,
+        faturamento,
+        percentual: calcularPercentualFaturamento(investido, faturamento),
+      }
+    })
+  }, [resultados, matrizDreAno, loading, erro])
+
+  /**
+   * Impacto dos investimentos no Fluxo de Caixa (DRE Gerencial): resultado do
+   * mês (Lucro/Prejuízo, última linha da matriz) com e sem os investimentos
+   * deduzidos — o fluxo "com investimentos" é o resultado real da DRE; o
+   * fluxo "sem investimentos" soma de volta o gasto dos centros no mês.
+   */
+  const dadosImpactoFluxo = useMemo(() => {
+    if (loading || erro) return []
+    const investidoPorMes = Array.from({ length: 12 }, (_, i) =>
+      resultados.reduce((acc, r) => acc + (r.serie[i]?.valor || 0), 0),
+    )
+    return MESES_CURTOS.map((mes, i) => {
+      const chave = `${ano}-${String(i + 1).padStart(2, '0')}`
+      const comInvestimentos = matrizDreAno?.lucroPrejuizo?.valoresPorMes?.[chave] || 0
+      const investido = investidoPorMes[i]
+      return {
+        mes,
+        comInvestimentos,
+        semInvestimentos: comInvestimentos + investido,
+        investido,
+        impacto: -investido,
+      }
+    })
+  }, [resultados, matrizDreAno, loading, erro])
 
   return (
     <div className="space-y-6 p-4 md:p-6">
@@ -281,7 +410,9 @@ export default function AnaliseInvestimentos() {
           return (
             <Card key={codigo}>
               <CardHeader>
-                <CardTitle className="text-base">Centro de custo {codigo}</CardTitle>
+                <CardTitle className="text-base">
+                  {r ? resolverRotuloCentro(r) : `Centro de custo ${codigo}`}
+                </CardTitle>
                 <CardDescription>Valor gasto em {ano}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
@@ -307,7 +438,7 @@ export default function AnaliseInvestimentos() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Gauge className="h-4 w-4 text-sky-700 dark:text-sky-400" aria-hidden="true" />
-                  Hidrômetro — {codigo}
+                  Hidrômetro — {r ? resolverRotuloCentro(r) : codigo}
                 </CardTitle>
                 <CardDescription>
                   Percentual do faturamento de {ano} gasto no centro
@@ -318,7 +449,7 @@ export default function AnaliseInvestimentos() {
                   valor={percentual}
                   min={0}
                   max={100}
-                  titulo={codigo}
+                  titulo={r ? resolverRotuloCentro(r) : codigo}
                   subtitulo={`Sobre o faturamento de ${ano}`}
                   unidade="%"
                   formatarValor={(v) => formatPct(v)}
@@ -337,10 +468,11 @@ export default function AnaliseInvestimentos() {
         {CENTROS_ANALISE.map((codigo) => {
           const r = resultados.find((x) => x.codigo === codigo)
           const temDados = Boolean(r && r.quantidade > 0)
+          const rotuloCentro = r ? resolverRotuloCentro(r) : codigo
           return (
             <Card key={`grafico-${codigo}`}>
               <CardHeader>
-                <CardTitle className="text-base">Evolução mensal — {codigo}</CardTitle>
+                <CardTitle className="text-base">Evolução mensal — {rotuloCentro}</CardTitle>
                 <CardDescription>
                   Barras por mês com linha de tendência (regressão linear)
                 </CardDescription>
@@ -400,6 +532,10 @@ export default function AnaliseInvestimentos() {
           )
         })}
       </div>
+
+      <SecaoInvestimentoMesAMes ano={ano} serie={serieComparativoMensal} />
+
+      <SecaoImpactoFluxoCaixa ano={ano} meses={dadosImpactoFluxo} />
     </div>
   )
 }
