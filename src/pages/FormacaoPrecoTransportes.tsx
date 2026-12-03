@@ -42,7 +42,20 @@ import { InputValorBrl } from '@/components/ui/input-valor-brl'
 import { parseNumeroBrl } from '@/lib/inputValorBrl'
 import DialogVeiculoTransporte from '@/components/formacaoPrecoTransportes/DialogVeiculoTransporte'
 import GraficoDecomposicaoPrecoKm from '@/components/formacaoPrecoTransportes/GraficoDecomposicaoPrecoKm'
-import { Info, Pencil, Plus, Save, Trash2, Truck } from 'lucide-react'
+import GraficoComparativoPrecoKm from '@/components/formacaoPrecoTransportes/GraficoComparativoPrecoKm'
+import ModalPdfFormacaoPrecoTransportes from '@/components/formacaoPrecoTransportes/ModalPdfFormacaoPrecoTransportes'
+import type { ResultadoCalculoVeiculo } from '@/lib/formacaoPrecoTransportesCalculo'
+import {
+  FileDown,
+  Info,
+  Pencil,
+  Plus,
+  Save,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  Truck,
+} from 'lucide-react'
 
 const fmtBrl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const fmtBrlKm = (v: number) => fmtBrl(v) + '/km'
@@ -67,6 +80,7 @@ export default function FormacaoPrecoTransportes() {
   const [saving, setSaving] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [veiculoEdit, setVeiculoEdit] = useState<VeiculoTransporte | null>(null)
+  const [pdfOpen, setPdfOpen] = useState(false)
 
   const regime = useMemo(
     () => mapearRegime(selectedEmpresa?.forma_tributacao),
@@ -166,6 +180,14 @@ export default function FormacaoPrecoTransportes() {
     [resultados, simRec?.veiculo_selecionado],
   )
 
+  // Comparativo: mais barato e mais caro entre os veículos cadastrados
+  const { maisBarato, maisCaro } = useMemo(() => {
+    const validos = resultados.filter((r) => r.precoKm > 0)
+    if (validos.length === 0) return { maisBarato: null, maisCaro: null }
+    const ordenados = [...validos].sort((a, b) => a.precoKm - b.precoKm)
+    return { maisBarato: ordenados[0], maisCaro: ordenados[ordenados.length - 1] }
+  }, [resultados])
+
   const persistirParametros = async (dados: Partial<ParametrosTransporteRecord>) => {
     if (!selectedEmpresaId) return
     setSaving(true)
@@ -242,7 +264,7 @@ export default function FormacaoPrecoTransportes() {
   if (!selectedEmpresaId) {
     return (
       <div className="container mx-auto p-6">
-        <HeaderTela />
+        <HeaderTela onExportarPdf={() => setPdfOpen(true)} exportarDesabilitado />
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
             <Truck className="h-10 w-10 text-muted-foreground" />
@@ -258,7 +280,11 @@ export default function FormacaoPrecoTransportes() {
 
   return (
     <div className="container mx-auto space-y-4 p-6">
-      <HeaderTela regime={regime} />
+      <HeaderTela
+        regime={regime}
+        onExportarPdf={() => setPdfOpen(true)}
+        exportarDesabilitado={loading || !veiculoSimulado}
+      />
 
       {/* Aviso sem regime */}
       {!regime && (
@@ -340,6 +366,20 @@ export default function FormacaoPrecoTransportes() {
                         {veiculoSimulado ? fmtBrlKm(veiculoSimulado.precoKm) : SEM_DADO}
                       </span>
                     </p>
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {maisBarato && (
+                        <Badge className="gap-1 bg-emerald-100 text-emerald-800">
+                          <TrendingDown className="h-3 w-3" aria-hidden="true" />
+                          Mais barato: {maisBarato.veiculo.placa} ({fmtBrlKm(maisBarato.precoKm)})
+                        </Badge>
+                      )}
+                      {maisCaro && maisCaro.veiculo.id !== maisBarato?.veiculo.id && (
+                        <Badge className="gap-1 bg-red-100 text-red-800">
+                          <TrendingUp className="h-3 w-3" aria-hidden="true" />
+                          Mais caro: {maisCaro.veiculo.placa} ({fmtBrlKm(maisCaro.precoKm)})
+                        </Badge>
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
 
@@ -416,6 +456,22 @@ export default function FormacaoPrecoTransportes() {
                 </Card>
               </div>
 
+              {/* Comparativo do preço do km entre veículos (ranking) */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    Comparativo do preço do km entre veículos
+                  </CardTitle>
+                  <CardDescription>
+                    Preço final do quilômetro de todos os veículos cadastrados, do mais barato ao
+                    mais caro. Recalcula ao trocar a empresa no seletor.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <GraficoComparativoPrecoKm resultados={resultados} />
+                </CardContent>
+              </Card>
+
               {/* Gráfico de decomposição */}
               <Card>
                 <CardHeader>
@@ -443,6 +499,8 @@ export default function FormacaoPrecoTransportes() {
                 <CardContent>
                   <TabelaComparativa
                     resultados={resultados}
+                    maisBarato={maisBarato}
+                    maisCaro={maisCaro}
                     veiculoSelecionadoId={veiculoSimulado?.veiculo.id}
                     onSelect={(id) => persistirSimulacao(id)}
                     onEditar={(v) => {
@@ -596,6 +654,17 @@ export default function FormacaoPrecoTransportes() {
           setVeiculoEdit(null)
         }}
       />
+
+      <ModalPdfFormacaoPrecoTransportes
+        open={pdfOpen}
+        onOpenChange={setPdfOpen}
+        empresaNome={selectedEmpresa?.nome || SEM_DADO}
+        regime={regime ? REGIMES_ROTULOS[regime] : null}
+        veiculo={veiculoSimulado}
+        comparativos={resultados}
+        precoMaisBarato={maisBarato?.precoKm ?? null}
+        precoMaisCaro={maisCaro?.precoKm ?? null}
+      />
     </div>
   )
 }
@@ -603,7 +672,15 @@ export default function FormacaoPrecoTransportes() {
 const PARAMETROS_PADRAO_MARGEM = 15
 const PARAMETROS_PADRAO_PRAZO = 30
 
-function HeaderTela({ regime }: { regime?: RegimeApuracao | null }) {
+function HeaderTela({
+  regime,
+  onExportarPdf,
+  exportarDesabilitado,
+}: {
+  regime?: RegimeApuracao | null
+  onExportarPdf: () => void
+  exportarDesabilitado?: boolean
+}) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
@@ -616,6 +693,9 @@ function HeaderTela({ regime }: { regime?: RegimeApuracao | null }) {
           {regime ? ` Regime: ${REGIMES_ROTULOS[regime]}.` : ''}
         </p>
       </div>
+      <Button onClick={onExportarPdf} disabled={exportarDesabilitado}>
+        <FileDown className="h-4 w-4" /> Exportar PDF
+      </Button>
     </div>
   )
 }
@@ -733,11 +813,15 @@ function TabelaVeiculos({
 
 function TabelaComparativa({
   resultados,
+  maisBarato,
+  maisCaro,
   veiculoSelecionadoId,
   onSelect,
   onEditar,
   onExcluir,
 }: {
+  maisBarato: ResultadoCalculoVeiculo | null
+  maisCaro: ResultadoCalculoVeiculo | null
   resultados: ReturnType<typeof calcularPrecoKmLista>
   veiculoSelecionadoId?: string
   onSelect: (id: string) => void
@@ -760,60 +844,72 @@ function TabelaComparativa({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {resultados.map((r) => (
-          <TableRow
-            key={r.veiculo.id}
-            className={r.veiculo.id === veiculoSelecionadoId ? 'bg-muted/50' : undefined}
-          >
-            <TableCell className="font-medium">{r.veiculo.placa}</TableCell>
-            <TableCell className="text-right">{fmtBrl(r.decomposicao.custoFixoKm)}</TableCell>
-            <TableCell className="text-right">{fmtBrl(r.decomposicao.custoVariavelKm)}</TableCell>
-            <TableCell className="text-right">{fmtBrl(r.decomposicao.custoBaseKm)}</TableCell>
-            <TableCell className="text-right">
-              {fmtBrl(r.decomposicao.custoFinanceiroPrazoKm)}
-            </TableCell>
-            <TableCell className="text-right">
-              {r.tributos.regime ? fmtBrl(r.decomposicao.impostos) : SEM_DADO}
-            </TableCell>
-            <TableCell className="text-right">{fmtBrl(r.decomposicao.margem)}</TableCell>
-            <TableCell className="text-right font-semibold">{fmtBrl(r.precoKm)}</TableCell>
-            <TableCell>
-              <div className="flex justify-end gap-1">
-                <TooltipProvider>
-                  <TooltipUi>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => onSelect(r.veiculo.id!)}
-                        aria-label={`Selecionar veículo ${r.veiculo.placa} para o hidrômetro`}
-                      >
-                        <Info className="h-4 w-4" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent>Usar no hidrômetro de margem</TooltipContent>
-                  </TooltipUi>
-                </TooltipProvider>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => onEditar(r.veiculo as VeiculoTransporte)}
-                  aria-label={`Editar veículo ${r.veiculo.placa}`}
-                >
-                  <Pencil className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => onExcluir(r.veiculo.id!, r.veiculo.placa)}
-                  aria-label={`Excluir veículo ${r.veiculo.placa}`}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            </TableCell>
-          </TableRow>
-        ))}
+        {resultados.map((r) => {
+          const ehBarato = maisBarato?.veiculo.id === r.veiculo.id
+          const ehCaro = maisCaro?.veiculo.id === r.veiculo.id
+          return (
+            <TableRow
+              key={r.veiculo.id}
+              className={r.veiculo.id === veiculoSelecionadoId ? 'bg-muted/50' : undefined}
+            >
+              <TableCell className="font-medium">
+                {r.veiculo.placa}{' '}
+                {ehBarato && (
+                  <Badge className="ml-1 bg-emerald-100 text-emerald-800">Mais barato</Badge>
+                )}
+                {ehCaro && !ehBarato && (
+                  <Badge className="ml-1 bg-red-100 text-red-800">Mais caro</Badge>
+                )}
+              </TableCell>
+              <TableCell className="text-right">{fmtBrl(r.decomposicao.custoFixoKm)}</TableCell>
+              <TableCell className="text-right">{fmtBrl(r.decomposicao.custoVariavelKm)}</TableCell>
+              <TableCell className="text-right">{fmtBrl(r.decomposicao.custoBaseKm)}</TableCell>
+              <TableCell className="text-right">
+                {fmtBrl(r.decomposicao.custoFinanceiroPrazoKm)}
+              </TableCell>
+              <TableCell className="text-right">
+                {r.tributos.regime ? fmtBrl(r.decomposicao.impostos) : SEM_DADO}
+              </TableCell>
+              <TableCell className="text-right">{fmtBrl(r.decomposicao.margem)}</TableCell>
+              <TableCell className="text-right font-semibold">{fmtBrl(r.precoKm)}</TableCell>
+              <TableCell>
+                <div className="flex justify-end gap-1">
+                  <TooltipProvider>
+                    <TooltipUi>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => onSelect(r.veiculo.id!)}
+                          aria-label={`Selecionar veículo ${r.veiculo.placa} para o hidrômetro`}
+                        >
+                          <Info className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Usar no hidrômetro de margem</TooltipContent>
+                    </TooltipUi>
+                  </TooltipProvider>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => onEditar(r.veiculo as VeiculoTransporte)}
+                    aria-label={`Editar veículo ${r.veiculo.placa}`}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => onExcluir(r.veiculo.id!, r.veiculo.placa)}
+                    aria-label={`Excluir veículo ${r.veiculo.placa}`}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          )
+        })}
       </TableBody>
     </Table>
   )
