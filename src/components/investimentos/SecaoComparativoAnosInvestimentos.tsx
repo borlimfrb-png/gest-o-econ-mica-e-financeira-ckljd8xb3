@@ -22,6 +22,7 @@ import {
   CENTROS_INVESTIMENTO,
   variacaoSetaETexto,
   type ComparacaoAnoInvestimento,
+  type MetricaComparada,
 } from '@/lib/comparativoInvestimentosAnos'
 
 interface SecaoComparativoAnosInvestimentosProps {
@@ -35,7 +36,7 @@ interface SecaoComparativoAnosInvestimentosProps {
 }
 
 interface CelulaDeltaProps {
-  metrica?: { deltaPercentual: number | null; favoravel: boolean | null }
+  metrica?: MetricaComparada
   textoValor: string
 }
 
