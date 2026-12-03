@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useFilter } from '@/contexts/FilterContext'
+import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -20,16 +21,16 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip as RechartsTooltip,
+  Legend,
 } from 'recharts'
 import { HodometroGauge, type ZonaHodometro } from '@/components/HodometroGauge'
 import { somarComprasCentroCusto } from '@/lib/simuladorRegimesCalculo'
-import {
-  contasService,
-  dreService,
-  lancamentosService,
-  planoContasService,
-} from '@/services/financeService'
-import type { ContaRecord, DreRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
+import { calcularDreGerencialMatriz } from '@/lib/dreGerencialCalculo'
+import { gerarListaMeses } from '@/lib/dreGerencialTypes'
+import { calcularPercentualFaturamento } from '@/lib/despesasFixasCalculo'
+import { calcularRegressaoLinear } from '@/lib/regressaoLinearTendencia'
+import { contasService, lancamentosService, planoContasService } from '@/services/financeService'
+import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
 
 /** Centros de custo analisados nesta tela. */
 const CENTROS_ANALISE = ['CC-127', 'CC-128'] as const
@@ -70,21 +71,15 @@ function formatPct(valor: number | null): string {
   return `${valor.toFixed(2).replace('.', ',')}%`
 }
 
-/** Regressão linear simples (mínimos quadrados) sobre a série mensal. */
-function linhaTendencia(valores: number[]): number[] {
-  const n = valores.length
-  if (n === 0) return []
-  const mx = (n - 1) / 2
-  const my = valores.reduce((acc, v) => acc + v, 0) / n
-  let num = 0
-  let den = 0
-  valores.forEach((v, i) => {
-    num += (i - mx) * (v - my)
-    den += (i - mx) * (i - mx)
-  })
-  const b = den === 0 ? 0 : num / den
-  const a = my - b * mx
-  return valores.map((_, i) => Number((a + b * i).toFixed(2)))
+/** Semáforo oficial das telas de despesa (<25% baixo, 25-40% médio, >40% alto). */
+function statusDoPercentual(p: number | null): {
+  texto: string
+  tipo: 'positivo' | 'alerta' | 'critico' | 'neutro'
+} {
+  if (p === null || !Number.isFinite(p)) return { texto: 'Sem dados', tipo: 'neutro' }
+  if (p < 25) return { texto: 'Baixo', tipo: 'positivo' }
+  if (p <= 40) return { texto: 'Médio', tipo: 'alerta' }
+  return { texto: 'Alto', tipo: 'critico' }
 }
 
 interface ResultadoCentro {
@@ -105,7 +100,6 @@ export default function AnaliseInvestimentos() {
   const [lancamentos, setLancamentos] = useState<LancamentoRecord[]>([])
   const [contas, setContas] = useState<ContaRecord[]>([])
   const [planos, setPlanos] = useState<PlanoContaRecord[]>([])
-  const [dres, setDres] = useState<DreRecord[]>([])
 
   useEffect(() => {
     if (selectedAno) setAno(selectedAno)
@@ -123,17 +117,14 @@ export default function AnaliseInvestimentos() {
     setErro(false)
     try {
       const empresaFiltro = selectedEmpresaId
-      const [lancs, cts, pls, drs] = await Promise.all([
+      const [lancs, cts, pls] = await Promise.all([
         lancamentosService.getAll({ empresaId: empresaFiltro, expandRelations: true }),
         contasService.getAll({ empresaId: empresaFiltro }),
         planoContasService.getAll({ empresaId: empresaFiltro }),
-        // Faturamento: mesma fonte da DRE Gerencial (coleção dre, meses jan–dez).
-        dreService.getByEmpresa(empresaFiltro),
       ])
       setLancamentos(lancs)
       setContas(cts)
       setPlanos(pls)
-      setDres(drs)
     } catch (err) {
       console.error('Erro ao carregar dados da análise de investimentos:', err)
       setErro(true)
@@ -146,20 +137,26 @@ export default function AnaliseInvestimentos() {
     carregarDados()
   }, [carregarDados])
 
-  /** Receita líquida do exercício (receita bruta − deduções), somada dos meses da DRE. */
-  const faturamentoAno = useMemo(
-    () =>
-      dres
-        .filter((d) => Number(d.ano) === ano)
-        .reduce(
-          (acc, d) => acc + (Number(d.receita_bruta) || 0) - (Number(d.deducoes_receita) || 0),
-          0,
-        ),
-    [dres, ano],
-  )
+  // Atualização em tempo real (mesmo padrão das telas de despesas), com debounce
+  useRealtimeDebounced(['lancamentos', 'contas', 'plano_contas'], () => carregarDados(), !ehGrupo)
+
+  /**
+   * Faturamento do exercício: MESMA fonte da DRE Gerencial — matriz
+   * calcularDreGerencialMatriz, grupo "Receita" (como nas telas de Despesas
+   * Fixas/Variáveis), jan–dez do ano selecionado.
+   */
+  const faturamentoAno = useMemo(() => {
+    if (loading || erro || !lancamentos.length) return 0
+    const meses = gerarListaMeses(ano, 1, 12)
+    const matriz = calcularDreGerencialMatriz(lancamentos, contas, meses, planos, {
+      tipoRelatorio: 'dre',
+    })
+    const grupoReceita = matriz.grupos.find((g) => g.classificacao === 'Receita')
+    return grupoReceita?.totalPeriodo || 0
+  }, [ano, lancamentos, contas, planos, loading, erro])
 
   const percentualDoFaturamento = (total: number): number | null =>
-    faturamentoAno > 0 ? (total / faturamentoAno) * 100 : null
+    calcularPercentualFaturamento(total, faturamentoAno)
 
   const resultados = useMemo<ResultadoCentro[]>(() => {
     if (loading || erro) return []
@@ -185,12 +182,17 @@ export default function AnaliseInvestimentos() {
         })
         return r.total
       })
-      const tend = linhaTendencia(valoresMes)
+      // Tendência: regressão linear reaproveitada (mesma de SecaoAnaliseAnual, v0.0.448)
+      const regressao = calcularRegressaoLinear(valoresMes.map((valor, i) => ({ ano: i, valor })))
       return {
         codigo,
         total: soma.total,
         quantidade: soma.quantidade,
-        serie: valoresMes.map((valor, i) => ({ mes: MESES_CURTOS[i], valor, tendencia: tend[i] })),
+        serie: valoresMes.map((valor, i) => ({
+          mes: MESES_CURTOS[i],
+          valor,
+          tendencia: regressao.pontosRegressao[i]?.valorAjustado ?? valor,
+        })),
       }
     })
   }, [ano, lancamentos, contas, planos, loading, erro])
@@ -321,6 +323,9 @@ export default function AnaliseInvestimentos() {
                   unidade="%"
                   formatarValor={(v) => formatPct(v)}
                   zonas={ZONAS_PERCENTUAL}
+                  statusTexto={statusDoPercentual(percentual).texto}
+                  statusTipo={statusDoPercentual(percentual).tipo}
+                  metaTexto="Semáforo: <25% baixo · 25-40% médio · >40% alto"
                 />
               </CardContent>
             </Card>
@@ -344,18 +349,45 @@ export default function AnaliseInvestimentos() {
                 {temDados && r ? (
                   <div className="h-64 w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={r.serie}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="mes" />
-                        <YAxis />
-                        <RechartsTooltip formatter={(value: number) => formatBrl(Number(value))} />
-                        <Bar dataKey="valor" name="Gasto" fill="#2563eb" />
+                      <ComposedChart
+                        data={r.serie}
+                        margin={{ top: 8, right: 16, bottom: 0, left: 8 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                        <XAxis
+                          dataKey="mes"
+                          tick={{ fontSize: 11, fill: '#64748b' }}
+                          tickLine={false}
+                        />
+                        <YAxis tick={{ fontSize: 11, fill: '#64748b' }} tickLine={false} />
+                        <RechartsTooltip
+                          formatter={(value: number | string, name: string) => [
+                            formatBrl(Number(value)),
+                            name === 'tendencia' ? 'Tendência' : name,
+                          ]}
+                          contentStyle={{
+                            borderRadius: 12,
+                            border: '1px solid #e2e8f0',
+                            fontSize: 12,
+                          }}
+                        />
+                        <Legend wrapperStyle={{ fontSize: 12 }} />
+                        <Bar
+                          dataKey="valor"
+                          name="Gasto do Mês"
+                          fill="#144272"
+                          radius={[4, 4, 0, 0]}
+                          maxBarSize={48}
+                        />
                         <Line
                           type="linear"
                           dataKey="tendencia"
                           name="Tendência"
-                          stroke="#d97706"
+                          stroke="#F59E0B"
+                          strokeWidth={2.5}
+                          strokeDasharray="6 3"
                           dot={false}
+                          activeDot={{ r: 4 }}
                         />
                       </ComposedChart>
                     </ResponsiveContainer>
