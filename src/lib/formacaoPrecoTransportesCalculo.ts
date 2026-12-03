@@ -10,7 +10,7 @@
  * (taxa de juros mensal × prazo de recebimento em dias).
  */
 
-export type RegimeApuracao = 'simples_nacional' | 'lucro_presumido' | 'lucro_real'
+export type RegimeApuracao = 'simples_nacional' | 'lucro_presumido' | 'lucro_real' | 'mei'
 
 export interface VeiculoTransporte {
   id?: string
@@ -56,7 +56,22 @@ export interface ParametrosTributarios {
   taxa_juros_mensal: number
 }
 
+/**
+ * Padrões do MEI: sem crédito de ICMS e sem PIS/COFINS/IRPJ/CSLL destacados
+ * (valor fixo mensal do DAS não é proporcional ao km).
+ */
+const PARAMETROS_PADRAO_MEI: ParametrosTributarios = {
+  simples_aliquota_efetiva: 0,
+  icms_debito: 0,
+  icms_credito: 0,
+  pis_cofins_presumido: 0,
+  pis_cofins_real: 0,
+  irpj_csll: 0,
+  taxa_juros_mensal: 2,
+}
+
 export const PARAMETROS_TRIBUTARIOS_PADRAO: Record<RegimeApuracao, ParametrosTributarios> = {
+  mei: PARAMETROS_PADRAO_MEI,
   simples_nacional: {
     simples_aliquota_efetiva: 6,
     icms_debito: 0,
@@ -87,20 +102,31 @@ export const PARAMETROS_TRIBUTARIOS_PADRAO: Record<RegimeApuracao, ParametrosTri
 }
 
 export const REGIMES_ROTULOS: Record<RegimeApuracao, string> = {
+  mei: 'MEI (Microempreendedor Individual)',
   simples_nacional: 'Simples Nacional',
   lucro_presumido: 'Lucro Presumido',
   lucro_real: 'Lucro Real',
 }
 
-export const REGIMES_ORDEM: RegimeApuracao[] = ['simples_nacional', 'lucro_presumido', 'lucro_real']
+export const REGIMES_ORDEM: RegimeApuracao[] = [
+  'mei',
+  'simples_nacional',
+  'lucro_presumido',
+  'lucro_real',
+]
 
 /**
- * Mapeia a forma de tributação armazenada na empresa (type FormaTributacaoEmpresa)
- * para o regime de apuração usado no cálculo.
+ * Mapeia a forma de tributação armazenada na empresa (campo `forma_tributacao`
+ * da coleção `empresas`, valores literais "MEI (Microempreendedor Individual)",
+ * "Simples Nacional", "Lucro Presumido", "Lucro Real") para o regime de
+ * apuração usado no cálculo.
  */
 export function mapearRegime(formaTributacao?: string | null): RegimeApuracao | null {
   const v = (formaTributacao || '').trim().toLowerCase()
   if (!v) return null
+  if (v === 'mei' || v.startsWith('mei ') || v.includes('microempreendedor')) {
+    return 'mei'
+  }
   if (v === 'simples_nacional' || v === 'simples nacional' || v === 'simples') {
     return 'simples_nacional'
   }
