@@ -40,9 +40,18 @@ import {
   SecaoInvestimentoMesAMes,
   SecaoImpactoFluxoCaixa,
 } from '@/components/investimentos/SecoesInvestimentosMensais'
+import { BarraComparativoInvestimentos } from '@/components/investimentos/BarraComparativoInvestimentos'
+import { SecaoComparativoAnosInvestimentos } from '@/components/investimentos/SecaoComparativoAnosInvestimentos'
+import {
+  MAX_ANOS_INVESTIMENTOS,
+  calcularComparativoInvestimentosAnos,
+  type ComparacaoAnoInvestimento,
+} from '@/lib/comparativoInvestimentosAnos'
 
 /** Centros de custo analisados nesta tela. */
 const CENTROS_ANALISE = ['CC-127', 'CC-128'] as const
+/** Alias local (o centro é o mesmo, nomes alinhados ao motor do comparativo). */
+const CENTROS_INVESTIMENTO = CENTROS_ANALISE
 
 /** Zonas do hidrômetro de percentual sobre o faturamento (mesmo semáforo das telas de despesa). */
 const ZONAS_PERCENTUAL: ZonaHodometro[] = [
@@ -276,6 +285,55 @@ export default function AnaliseInvestimentos() {
 
   const semLancamentos = !loading && !erro && resultados.every((r) => r.quantidade === 0)
 
+  // ----- Comparativo entre anos (mesmo padrão das telas de Rentabilidade/Análise Geral) -----
+  const [modoComparativo, setModoComparativo] = useState(false)
+  const [anosComparados, setAnosComparados] = useState<number[]>([])
+
+  /** Anos com dados reais nos lançamentos carregados (todos os anos vêm do backend). */
+  const anosComDados = useMemo<number[]>(() => {
+    const s = new Set<number>()
+    lancamentos.forEach((l) => {
+      if (l.data) {
+        const a = parseInt(l.data.slice(0, 4), 10)
+        if (!isNaN(a) && a > 2000 && a < 2100) s.add(a)
+      }
+    })
+    s.add(ano)
+    return Array.from(s).sort((a, b) => b - a)
+  }, [lancamentos, ano])
+
+  /** Comparativo multi-ano; a tela só o monta quando o modo está ligado. */
+  const comparativoAnos = useMemo<ComparacaoAnoInvestimento[]>(() => {
+    if (!modoComparativo || anosComparados.length === 0) return []
+    return calcularComparativoInvestimentosAnos({
+      anoBase: ano,
+      anosComparados,
+      lancamentos,
+      contas,
+      planoContas: planos,
+      centros,
+    })
+  }, [modoComparativo, anosComparados, ano, lancamentos, contas, planos, centros])
+
+  const toggleAnoComparado = useCallback((anoComparar: number) => {
+    setAnosComparados((prev) =>
+      prev.includes(anoComparar)
+        ? prev.filter((a) => a !== anoComparar)
+        : [...prev, anoComparar].sort((a, b) => b - a),
+    )
+  }, [])
+
+  /** Rótulos "CC-127 — Nome da Conta" para a seção do comparativo. */
+  const rotulosCentrosComparativo = useMemo<Record<string, string>>(() => {
+    const rotulos: Record<string, string> = {}
+    for (const codigo of CENTROS_INVESTIMENTO) {
+      const r = resultados.find((x) => x.codigo === codigo)
+      rotulos[codigo] = r ? resolverRotuloCentro(r) : codigo
+    }
+    return rotulos
+  }, [resultados])
+  // ----- fim do comparativo entre anos -----
+
   /**
    * Dados por mês para a nova visão "mês a mês": investido nos centros
    * (CC-127 + CC-128) versus faturamento daquele mês (mesma fonte da DRE
@@ -355,6 +413,27 @@ export default function AnaliseInvestimentos() {
           </Select>
         </div>
       </div>
+
+      {ehGrupo ? null : (
+        <BarraComparativoInvestimentos
+          modoComparativo={modoComparativo}
+          onToggleModo={setModoComparativo}
+          anoBase={ano}
+          anosDisponiveis={anosComDados}
+          anosComparados={anosComparados}
+          onToggleAno={toggleAnoComparado}
+        />
+      )}
+
+      {!ehGrupo && modoComparativo && (
+        <SecaoComparativoAnosInvestimentos
+          anoBase={ano}
+          dados={comparativoAnos}
+          rotulosCentros={rotulosCentrosComparativo}
+          formatBrl={formatBrl}
+          formatPct={formatPct}
+        />
+      )}
 
       {ehGrupo && (
         <div
