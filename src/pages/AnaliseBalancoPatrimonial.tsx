@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { Scale } from 'lucide-react'
+import SecaoProjecaoBalancoFuturo from '@/components/SecaoProjecaoBalancoFuturo'
 
 type StatusSemaforo = 'verde' | 'ambar' | 'vermelho' | 'neutro'
 
@@ -363,66 +364,75 @@ export default function AnaliseBalancoPatrimonial() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {indicadores.map((ind) => (
-            <Card
-              key={ind.id}
-              className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md transition-shadow flex flex-col"
-            >
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-300 px-1.5 py-0.5 rounded border border-blue-100 dark:border-blue-900">
-                        {ind.sigla}
-                      </span>
-                      <CardTitle className="text-sm font-bold text-[#0B1F3A] dark:text-slate-100">
-                        {ind.nome}
-                      </CardTitle>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {indicadores.map((ind) => (
+              <Card
+                key={ind.id}
+                className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-xs hover:shadow-md transition-shadow flex flex-col"
+              >
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-50 dark:bg-blue-950/60 dark:text-blue-300 px-1.5 py-0.5 rounded border border-blue-100 dark:border-blue-900">
+                          {ind.sigla}
+                        </span>
+                        <CardTitle className="text-sm font-bold text-[#0B1F3A] dark:text-slate-100">
+                          {ind.nome}
+                        </CardTitle>
+                      </div>
+                      <CardDescription className="text-[11px] mt-1 leading-snug">
+                        {ind.descricao}
+                      </CardDescription>
                     </div>
-                    <CardDescription className="text-[11px] mt-1 leading-snug">
-                      {ind.descricao}
-                    </CardDescription>
-                  </div>
-                  <span
-                    className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeCor(ind.status)}`}
-                  >
-                    {textoStatus(ind.status)}
-                  </span>
-                </div>
-              </CardHeader>
-              <CardContent className="pt-0 flex-1 flex flex-col justify-between gap-3">
-                <div className="flex items-end justify-between gap-3 p-3 rounded-xl bg-gradient-to-r from-slate-50 to-blue-50/40 dark:from-slate-800/60 dark:to-blue-950/30 border border-slate-100 dark:border-slate-800">
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 block">
-                      Valor Apurado
-                    </span>
-                    <span className="text-2xl font-extrabold tracking-tight text-[#0B1F3A] dark:text-slate-100 tabular-nums">
-                      {formatarValor(ind.valor, ind.unidade)}
+                    <span
+                      className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeCor(ind.status)}`}
+                    >
+                      {textoStatus(ind.status)}
                     </span>
                   </div>
-                  <code className="text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 px-2 py-1 rounded border border-slate-200 dark:border-slate-700">
-                    {ind.formula}
-                  </code>
-                </div>
-                <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-800/40 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
-                  {ind.status === 'neutro' ? SEM_DADOS : ind.interpretacao[ind.status]}
-                </p>
-                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
-                  <span className={`px-2 py-0.5 rounded-full border ${badgeCor('verde')}`}>
-                    {ind.faixas.verde}
-                  </span>
-                  <span className={`px-2 py-0.5 rounded-full border ${badgeCor('ambar')}`}>
-                    {ind.faixas.ambar}
-                  </span>
-                  <span className={`px-2 py-0.5 rounded-full border ${badgeCor('vermelho')}`}>
-                    {ind.faixas.vermelha}
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                </CardHeader>
+                <CardContent className="pt-0 flex-1 flex flex-col justify-between gap-3">
+                  <div className="flex items-end justify-between gap-3 p-3 rounded-xl bg-gradient-to-r from-slate-50 to-blue-50/40 dark:from-slate-800/60 dark:to-blue-950/30 border border-slate-100 dark:border-slate-800">
+                    <div>
+                      <span className="text-[10px] font-semibold uppercase text-slate-500 dark:text-slate-400 block">
+                        Valor Apurado
+                      </span>
+                      <span className="text-2xl font-extrabold tracking-tight text-[#0B1F3A] dark:text-slate-100 tabular-nums">
+                        {formatarValor(ind.valor, ind.unidade)}
+                      </span>
+                    </div>
+                    <code className="text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 px-2 py-1 rounded border border-slate-200 dark:border-slate-700">
+                      {ind.formula}
+                    </code>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300 bg-slate-50/70 dark:bg-slate-800/40 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
+                    {ind.status === 'neutro' ? SEM_DADOS : ind.interpretacao[ind.status]}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                    <span className={`px-2 py-0.5 rounded-full border ${badgeCor('verde')}`}>
+                      {ind.faixas.verde}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full border ${badgeCor('ambar')}`}>
+                      {ind.faixas.ambar}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full border ${badgeCor('vermelho')}`}>
+                      {ind.faixas.vermelha}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <SecaoProjecaoBalancoFuturo
+            balancos={balancos}
+            dres={dres}
+            anoAtivo={anoAtivo}
+            nomeEntidade={nomeEntidade}
+          />
+        </>
       )}
     </div>
   )
