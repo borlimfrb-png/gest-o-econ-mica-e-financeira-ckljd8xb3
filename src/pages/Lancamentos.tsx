@@ -12,7 +12,7 @@ import type {
   EmpresaRecord,
   PlanoContaRecord,
 } from '@/types/finance'
-import { useRealtime } from '@/hooks/use-realtime'
+import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import { useToast } from '@/hooks/use-toast'
 import { useFilter } from '@/contexts/FilterContext'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -284,14 +284,17 @@ export default function Lancamentos() {
     loadData()
   }, [selectedEmpresaId, empresasIdsAtivas])
 
-  // Atualização em tempo real para sincronizar múltiplos usuários/abas
-  useRealtime<LancamentoRecord>('lancamentos', () => {
+  // Atualização em tempo real para sincronizar múltiplos usuários/abas.
+  // Debounce (trailing 1,5s): a criação de um lançamento recorrente grava em
+  // lancamentos_recorrentes + lancamentos em rajada — sem debounce, cada evento
+  // disparava um getAll com expand imediatamente e estourava 429 na coleção.
+  useRealtimeDebounced<LancamentoRecord>('lancamentos', () => {
     lancamentosService.getAll({ expandRelations: true }).then((list) => {
       setTodosLancamentos(list)
     })
   })
 
-  useRealtime<LancamentoRecorrenteRecord>('lancamentos_recorrentes', () => {
+  useRealtimeDebounced<LancamentoRecorrenteRecord>('lancamentos_recorrentes', () => {
     lancamentosRecorrentesService.getAll({ expandRelations: true }).then((list) => {
       setRecorrentes(list)
     })

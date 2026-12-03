@@ -13,6 +13,9 @@ routerAdd(
       const role = authUser.getString('role')
       if (role === 'admin') return true
 
+      // Bloqueia contas autenticadas sem papel de negócio (só admin, empresa ou cliente usam o agente)
+      if (role !== 'empresa' && role !== 'cliente') return false
+
       if (!empresaId) return false
       const empIdClean = String(empresaId).trim()
 

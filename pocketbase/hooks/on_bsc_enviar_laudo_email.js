@@ -1,16 +1,41 @@
 /**
  * Hook para Envio do Laudo Balanced Scorecard (BSC) por E-mail ao Cliente
- * Endpoint: POST /api/bsc/enviar-laudo-email
+ * Endpoint: POST /backend/v1/bsc/enviar-laudo-email
  */
 
 routerAdd(
   'POST',
-  '/api/bsc/enviar-laudo-email',
+  '/backend/v1/bsc/enviar-laudo-email',
   (e) => {
     try {
       const authRecord = e.auth
       if (!authRecord) {
         return e.json(401, { success: false, message: 'Usuário não autenticado.' })
+      }
+
+      // Verifica se o usuário está vinculado à empresa do laudo (campo "empresas",
+      // "empresa" legado ou via grupos_empresariais) — declarado inline (pool de VMs)
+      function usuarioVinculado(app, user, empresaId) {
+        if (!user || !empresaId) return false
+        const empIdClean = String(empresaId).trim()
+        if (!empIdClean || empIdClean.startsWith('grupo-')) return false
+
+        const userEmpresas = user.getStringSlice('empresas') || []
+        const legadoEmp = user.getString('empresa')
+        if (legadoEmp && !userEmpresas.includes(legadoEmp)) {
+          userEmpresas.push(legadoEmp)
+        }
+        if (userEmpresas.includes(empIdClean)) return true
+
+        const userGrupos = user.getStringSlice('grupos_empresariais') || []
+        for (let i = 0; i < userGrupos.length; i++) {
+          try {
+            const gRec = app.findRecordById('grupos_empresariais', userGrupos[i])
+            const empresasDoGrupo = gRec.getStringSlice('empresas') || []
+            if (empresasDoGrupo.includes(empIdClean)) return true
+          } catch (_) {}
+        }
+        return false
       }
 
       const body = e.requestInfo().body || {}
@@ -24,6 +49,17 @@ routerAdd(
         score_global,
         html_conteudo,
       } = body
+
+      // Somente admin OU o usuário vinculado à empresa do laudo pode disparar e-mails
+      const role = String(authRecord.getString('role') || '')
+      const isPermitido =
+        role === 'admin' || (empresa_id && usuarioVinculado($app, authRecord, empresa_id))
+      if (!isPermitido) {
+        return e.json(403, {
+          success: false,
+          message: 'Você não tem permissão para enviar laudos por e-mail para esta empresa.',
+        })
+      }
 
       // Validação de destinatário
       if (!destinatario_email || !destinatario_email.includes('@')) {

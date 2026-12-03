@@ -6,6 +6,13 @@ routerAdd(
       const userId = e.auth?.id
       if (!userId) return e.unauthorizedError('auth required')
 
+      // Bloqueia contas autenticadas sem papel de negócio: só admin, empresa ou cliente
+      // participam do fluxo legítimo de importação de lançamentos via Excel
+      const role = e.auth.getString('role')
+      if (role !== 'admin' && role !== 'empresa' && role !== 'cliente') {
+        return e.forbiddenError('Você não tem permissão para acionar o assistente de importação.')
+      }
+
       const body = e.requestInfo().body || {}
       const headers = body.headers || []
       const sampleRows = body.sampleRows || []

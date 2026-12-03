@@ -603,7 +603,7 @@ export const bscService = {
       message: string
       destinatario?: string
       codigo?: string
-    }>('/api/bsc/enviar-laudo-email', {
+    }>('/backend/v1/bsc/enviar-laudo-email', {
       method: 'POST',
       body: payload,
     })

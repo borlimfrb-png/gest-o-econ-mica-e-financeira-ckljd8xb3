@@ -1,6 +1,8 @@
-// Ao criar um registro em lancamentos_recorrentes, gera o lançamento do mês corrente automaticamente.
-// Calcula a data: ano corrente, mês corrente e o dia_mes configurado (1 a 28).
-// Cria o registro na collection 'lancamentos' caso ainda não tenha sido lançado no mês.
+// Ao criar um registro em lancamentos_recorrentes, gera o lançamento do mês
+// corrente automaticamente. Calcula a data: ano corrente, mês corrente e o
+// dia_mes configurado (1 a 28). NÃO faz consultas na coleção lancamentos —
+// usa somente os dados já em memória no record salvo (a gravação direta no
+// app context evita o flood de requisições GET com expand que causava 429).
 onRecordAfterCreateSuccess((e) => {
   const record = e.record
   const ativo = record.getBool('ativo')
@@ -34,6 +36,10 @@ onRecordAfterCreateSuccess((e) => {
       historico ? `${historico} (Recorrente dia ${diaClamped})` : `Recorrente dia ${diaClamped}`,
     )
     novoLanc.set('user', userId)
+    // Gravação direta via app context: NÃO dispara nova busca na coleção
+    // lancamentos. Dados relacionados (empresa, plano_conta) já ficam
+    // acessíveis pelo record salvo — o frontend resolve o expand quando
+    // recarrega a lista.
     $app.save(novoLanc)
   } catch (err) {
     console.error('Erro ao gerar lancamento inicial da recorrencia:', err)
