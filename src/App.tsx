@@ -42,6 +42,7 @@ const DespesasFixasAnalise = lazy(() => import('./pages/DespesasFixasAnalise'))
 const DespesasVariaveisAnalise = lazy(() => import('./pages/DespesasVariaveisAnalise'))
 const EstudoGrupoDespesas = lazy(() => import('./pages/EstudoGrupoDespesas'))
 const AnaliseInvestimentos = lazy(() => import('./pages/AnaliseInvestimentos'))
+const AnaliseBalancoPatrimonial = lazy(() => import('./pages/AnaliseBalancoPatrimonial'))
 const MargemContribuicao = lazy(() => import('./pages/MargemContribuicao'))
 const PontoEquilibrio = lazy(() => import('./pages/PontoEquilibrio'))
 const AnaliseFaturamento = lazy(() => import('./pages/AnaliseFaturamento'))
@@ -477,6 +478,14 @@ const App = () => (
                           element={
                             <ModuloRoute modulo="gerencial_analise_investimentos">
                               <AnaliseInvestimentos />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gerencial/analise-balanco"
+                          element={
+                            <ModuloRoute modulo="gerencial_analise_balanco">
+                              <AnaliseBalancoPatrimonial />
                             </ModuloRoute>
                           }
                         />
