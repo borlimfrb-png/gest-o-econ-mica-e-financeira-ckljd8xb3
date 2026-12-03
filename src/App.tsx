@@ -72,6 +72,7 @@ const CadastroFichaTecnica = lazy(() => import('./pages/CadastroFichaTecnica'))
 const Impostos = lazy(() => import('./pages/Impostos'))
 const SimuladorPrecos = lazy(() => import('./pages/SimuladorPrecos'))
 const FormacaoPrecoServicos = lazy(() => import('./pages/FormacaoPrecoServicos'))
+const FormacaoPrecoTransportes = lazy(() => import('./pages/FormacaoPrecoTransportes'))
 const RelatorioAnual = lazy(() => import('./pages/RelatorioAnual'))
 const IndicadoresApresentacao = lazy(() => import('./pages/IndicadoresApresentacao'))
 const IndicadoresLiquidez = lazy(() => import('./pages/IndicadoresLiquidez'))
@@ -733,6 +734,14 @@ const App = () => (
                           element={
                             <ModuloRoute modulo="formacao_preco">
                               <FormacaoPrecoServicos />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/formacao-preco/transportes"
+                          element={
+                            <ModuloRoute modulo="formacao_preco">
+                              <FormacaoPrecoTransportes />
                             </ModuloRoute>
                           }
                         />
