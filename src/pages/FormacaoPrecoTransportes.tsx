@@ -39,6 +39,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { InputValorBrl } from '@/components/ui/input-valor-brl'
+import { parseNumeroBrl } from '@/lib/inputValorBrl'
 import DialogVeiculoTransporte from '@/components/formacaoPrecoTransportes/DialogVeiculoTransporte'
 import GraficoDecomposicaoPrecoKm from '@/components/formacaoPrecoTransportes/GraficoDecomposicaoPrecoKm'
 import { Info, Pencil, Plus, Save, Trash2, Truck } from 'lucide-react'
@@ -358,8 +359,8 @@ export default function FormacaoPrecoTransportes() {
                         </Label>
                         <InputValorBrl
                           id="sim-margem"
-                          value={margemInput}
-                          onValueChange={setMargemInput}
+                          value={parseNumeroBrl(margemInput)}
+                          onValueChange={(v) => setMargemInput(v === undefined ? '' : String(v))}
                         />
                       </div>
                       <div className="grid gap-1.5">
@@ -368,8 +369,8 @@ export default function FormacaoPrecoTransportes() {
                         </Label>
                         <InputValorBrl
                           id="sim-prazo"
-                          value={prazoInput}
-                          onValueChange={setPrazoInput}
+                          value={parseNumeroBrl(prazoInput)}
+                          onValueChange={(v) => setPrazoInput(v === undefined ? '' : String(v))}
                         />
                       </div>
                       <div className="grid gap-1.5">
@@ -378,8 +379,8 @@ export default function FormacaoPrecoTransportes() {
                         </Label>
                         <InputValorBrl
                           id="sim-taxa"
-                          value={taxaInput}
-                          onValueChange={setTaxaInput}
+                          value={parseNumeroBrl(taxaInput)}
+                          onValueChange={(v) => setTaxaInput(v === undefined ? '' : String(v))}
                         />
                       </div>
                     </div>
@@ -388,12 +389,9 @@ export default function FormacaoPrecoTransportes() {
                         size="sm"
                         onClick={async () => {
                           await persistirParametros({
-                            percentual_margem:
-                              Number(margemInput.replace(/\./g, '').replace(',', '.')) || 0,
-                            prazo_recebimento_dias:
-                              Number(prazoInput.replace(/\./g, '').replace(',', '.')) || 0,
-                            taxa_juros_mensal:
-                              Number(taxaInput.replace(/\./g, '').replace(',', '.')) || 0,
+                            percentual_margem: Number(parseNumeroBrl(margemInput) ?? 0),
+                            prazo_recebimento_dias: Number(parseNumeroBrl(prazoInput) ?? 0),
+                            taxa_juros_mensal: Number(parseNumeroBrl(taxaInput) ?? 0),
                           })
                           await persistirSimulacao()
                           toast({
@@ -564,7 +562,7 @@ export default function FormacaoPrecoTransportes() {
                 <Button
                   size="sm"
                   onClick={async () => {
-                    const n = (s: string) => Number(s.replace(/\./g, '').replace(',', '.')) || 0
+                    const n = (s: string) => Number(parseNumeroBrl(s) ?? 0)
                     await persistirParametros({
                       simples_aliquota_efetiva: n(aliquotasInput.simples_aliquota_efetiva || '0'),
                       icms_debito: n(aliquotasInput.icms_debito || '0'),
@@ -640,7 +638,11 @@ function AliquotaField({
       <Label htmlFor={id} className="text-xs text-muted-foreground">
         {rotulo}
       </Label>
-      <InputValorBrl id={id} value={valor} onValueChange={onChange} />
+      <InputValorBrl
+        id={id}
+        value={parseNumeroBrl(valor)}
+        onValueChange={(v) => onChange(v === undefined ? '' : String(v))}
+      />
       {dica && <p className="text-xs text-muted-foreground">{dica}</p>}
     </div>
   )

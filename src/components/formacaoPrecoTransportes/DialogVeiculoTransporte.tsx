@@ -201,8 +201,8 @@ export default function DialogVeiculoTransporte({ open, veiculo, onSave, onCance
                   </Label>
                   <InputValorBrl
                     id={`vt-${campo}`}
-                    value={form[campo]}
-                    onValueChange={set(campo)}
+                    value={parseNumeroBrl(form[campo])}
+                    onValueChange={(v) => set(campo)(v === undefined ? '' : String(v))}
                   />
                 </div>
               ))}
@@ -225,8 +225,8 @@ export default function DialogVeiculoTransporte({ open, veiculo, onSave, onCance
                 </Label>
                 <InputValorBrl
                   id="vt-consumo"
-                  value={form.consumo_km_l}
-                  onValueChange={set('consumo_km_l')}
+                  value={parseNumeroBrl(form.consumo_km_l)}
+                  onValueChange={(v) => set('consumo_km_l')(v === undefined ? '' : String(v))}
                 />
               </div>
               <div className="grid gap-1.5">
@@ -235,8 +235,8 @@ export default function DialogVeiculoTransporte({ open, veiculo, onSave, onCance
                 </Label>
                 <InputValorBrl
                   id="vt-preco-comb"
-                  value={form.preco_combustivel}
-                  onValueChange={set('preco_combustivel')}
+                  value={parseNumeroBrl(form.preco_combustivel)}
+                  onValueChange={(v) => set('preco_combustivel')(v === undefined ? '' : String(v))}
                 />
               </div>
               <div className="grid gap-1.5">
@@ -245,8 +245,8 @@ export default function DialogVeiculoTransporte({ open, veiculo, onSave, onCance
                 </Label>
                 <InputValorBrl
                   id="vt-pneus"
-                  value={form.custo_pneus_km}
-                  onValueChange={set('custo_pneus_km')}
+                  value={parseNumeroBrl(form.custo_pneus_km)}
+                  onValueChange={(v) => set('custo_pneus_km')(v === undefined ? '' : String(v))}
                 />
               </div>
               <div className="grid gap-1.5">
@@ -255,8 +255,10 @@ export default function DialogVeiculoTransporte({ open, veiculo, onSave, onCance
                 </Label>
                 <InputValorBrl
                   id="vt-manut-km"
-                  value={form.custo_manutencao_km}
-                  onValueChange={set('custo_manutencao_km')}
+                  value={parseNumeroBrl(form.custo_manutencao_km)}
+                  onValueChange={(v) =>
+                    set('custo_manutencao_km')(v === undefined ? '' : String(v))
+                  }
                 />
               </div>
             </div>
@@ -267,16 +269,16 @@ export default function DialogVeiculoTransporte({ open, veiculo, onSave, onCance
               <Label htmlFor="vt-km-mensal">Km médio mensal *</Label>
               <InputValorBrl
                 id="vt-km-mensal"
-                value={form.km_mensal}
-                onValueChange={set('km_mensal')}
+                value={parseNumeroBrl(form.km_mensal)}
+                onValueChange={(v) => set('km_mensal')(v === undefined ? '' : String(v))}
               />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="vt-dias">Dias operacionais no mês</Label>
               <InputValorBrl
                 id="vt-dias"
-                value={form.dias_operacionais}
-                onValueChange={set('dias_operacionais')}
+                value={parseNumeroBrl(form.dias_operacionais)}
+                onValueChange={(v) => set('dias_operacionais')(v === undefined ? '' : String(v))}
               />
             </div>
           </div>

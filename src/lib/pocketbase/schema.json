@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T12:29:56.528Z",
+  "generatedAt": "2026-12-03T13:02:16.784Z",
   "collections": [
     {
       "name": "users",
@@ -6562,6 +6562,314 @@
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_meta_lucro_emp_ano_tipo ON metas_lucro (empresa, ano, tipo)",
         "CREATE INDEX IF NOT EXISTS idx_meta_lucro_empresa ON metas_lucro (empresa)",
         "CREATE INDEX IF NOT EXISTS idx_meta_lucro_ano ON metas_lucro (ano)"
+      ]
+    },
+    {
+      "name": "veiculos_transporte",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.auth.role = 'financeiro' || empresa = @request.auth.empresa)",
+        "view": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.auth.role = 'financeiro' || empresa = @request.auth.empresa)",
+        "create": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.body.empresa = @request.auth.empresa)",
+        "update": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || empresa = @request.auth.empresa)",
+        "delete": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || empresa = @request.auth.empresa)"
+      },
+      "fields": [
+        {
+          "name": "usuario",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "empresa",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "empresas"
+        },
+        {
+          "name": "placa",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["Caminhão", "Carreta", "Van", "Carro", "Outro"]
+        },
+        {
+          "name": "descricao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_depreciacao",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_seguro",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_licenciamento_ipva",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_salario_motorista",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_manutencao_fixa",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_rastreamento",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_outros_fixos",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "consumo_km_l",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "preco_combustivel",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_pneus_km",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "custo_manutencao_km",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "km_mensal",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "dias_operacionais",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "observacoes",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_veiculos_transporte_empresa ON veiculos_transporte (empresa)",
+        "CREATE INDEX idx_veiculos_transporte_empresa_created ON veiculos_transporte (empresa, created)"
+      ]
+    },
+    {
+      "name": "formacao_transporte_parametros",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.auth.role = 'financeiro' || empresa = @request.auth.empresa)",
+        "view": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.auth.role = 'financeiro' || empresa = @request.auth.empresa)",
+        "create": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.body.empresa = @request.auth.empresa)",
+        "update": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || empresa = @request.auth.empresa)",
+        "delete": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || empresa = @request.auth.empresa)"
+      },
+      "fields": [
+        {
+          "name": "usuario",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "empresa",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "empresas"
+        },
+        {
+          "name": "percentual_margem",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "prazo_recebimento_dias",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "taxa_juros_mensal",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "simples_aliquota_efetiva",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "icms_debito",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "icms_credito",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pis_cofins_presumido",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "pis_cofins_real",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "irpj_csll",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_formacao_transporte_parametros_empresa ON formacao_transporte_parametros (empresa)"
+      ]
+    },
+    {
+      "name": "formacao_transporte_simulacoes",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.auth.role = 'financeiro' || empresa = @request.auth.empresa)",
+        "view": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.auth.role = 'financeiro' || empresa = @request.auth.empresa)",
+        "create": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.body.empresa = @request.auth.empresa)",
+        "update": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || empresa = @request.auth.empresa)",
+        "delete": "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || empresa = @request.auth.empresa)"
+      },
+      "fields": [
+        {
+          "name": "usuario",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "users"
+        },
+        {
+          "name": "empresa",
+          "type": "relation",
+          "required": true,
+          "system": false,
+          "collectionRef": "empresas"
+        },
+        {
+          "name": "veiculo_selecionado",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "percentual_margem",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "prazo_recebimento_dias",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": [
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_formacao_transporte_simulacoes_empresa ON formacao_transporte_simulacoes (empresa)"
       ]
     }
   ]

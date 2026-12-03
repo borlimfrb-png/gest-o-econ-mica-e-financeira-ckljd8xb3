@@ -103,9 +103,9 @@ describe('calcularPrecoKm', () => {
   it('custo base/km = fixos/km + variáveis/km', () => {
     const r = calcularPrecoKm(veiculoBase, paramPadrao)
     // Fixos 5500 / 10000 km = 0,55
-    expect(r.custoFixoKm).toBeCloseTo(0.55, 6)
-    expect(r.custoVariavelKm).toBeCloseTo(2.25, 6)
-    expect(r.custoBaseKm).toBeCloseTo(2.8, 6)
+    expect(r.decomposicao.custoFixoKm).toBeCloseTo(0.55, 6)
+    expect(r.decomposicao.custoVariavelKm).toBeCloseTo(2.25, 6)
+    expect(r.decomposicao.custoBaseKm).toBeCloseTo(2.8, 6)
   })
 
   it('km por dia = km mensal ÷ dias operacionais', () => {
@@ -169,8 +169,8 @@ describe('calcularPrecoKm', () => {
 
   it('km mensal zero: sem rateio de fixos, sem divisão por zero', () => {
     const r = calcularPrecoKm({ ...veiculoBase, km_mensal: 0 }, paramPadrao)
-    expect(r.custoFixoKm).toBe(0)
-    expect(r.custoBaseKm).toBeCloseTo(r.custoVariavelKm, 6)
+    expect(r.decomposicao.custoFixoKm).toBe(0)
+    expect(r.decomposicao.custoBaseKm).toBeCloseTo(r.decomposicao.custoVariavelKm, 6)
   })
 })
 

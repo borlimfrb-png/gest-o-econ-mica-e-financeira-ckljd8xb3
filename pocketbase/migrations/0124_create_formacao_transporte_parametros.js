@@ -1,107 +1,118 @@
 /// <reference path="../pb_data/types.d.ts" />
 //
-// Migração 0124 — Formação de Preço - Transportes: parâmetros e simulações.
-// Idempotente (no-op se a coleção já existir).
+// Migração 0124 — Formação de Preço - Transportes.
+// Cria `formacao_transporte_parametros` (parâmetros tributários/financeiros, 1
+// registro por empresa) e `formacao_transporte_simulacoes` (estado do
+// simulador, 1 registro por empresa). Idempotente — cada coleção é criada só
+// se ainda não existir. Regras idênticas às da 0123.
 migrate(
   (app) => {
-    const criar = (nome) => {
-      try {
-        app.findCollectionByNameOrId(nome)
-        return // já existe
-      } catch (_) {
-        // cria abaixo
-      }
-      const usersCol = app.findCollectionByNameOrId('_pb_users_auth_')
-      const empresasCol = app.findCollectionByNameOrId('empresas')
-      const regraLeitura =
-        "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.auth.role = 'financeiro' || empresa = @request.auth.empresa)"
-      const regraEscrita =
-        "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || empresa = @request.auth.empresa)"
-      const regraCriacao =
-        "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.body.empresa = @request.auth.empresa)"
+    const usersCol = app.findCollectionByNameOrId('_pb_users_auth_')
+    const empresasCol = app.findCollectionByNameOrId('empresas')
 
-      const col = new Collection({
-        name: nome,
+    const regraLeitura =
+      "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.auth.role = 'financeiro' || empresa = @request.auth.empresa)"
+    const regraEscritaRegistro =
+      "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || empresa = @request.auth.empresa)"
+    const regraCriacao =
+      "@request.auth.id != '' && @request.auth.role != 'cliente' && (@request.auth.role = 'admin' || @request.body.empresa = @request.auth.empresa)"
+
+    const camposComuns = [
+      {
+        name: 'usuario',
+        type: 'relation',
+        required: false,
+        collectionId: usersCol.id,
+        cascadeDelete: false,
+        maxSelect: 1,
+      },
+      {
+        name: 'empresa',
+        type: 'relation',
+        required: true,
+        collectionId: empresasCol.id,
+        cascadeDelete: true,
+        maxSelect: 1,
+      },
+    ]
+
+    // ---------------- Parâmetros (1 registro por empresa) ----------------
+    let parametrosExiste = true
+    try {
+      app.findCollectionByNameOrId('formacao_transporte_parametros')
+    } catch (_) {
+      parametrosExiste = false
+    }
+    if (!parametrosExiste) {
+      const parametros = new Collection({
+        name: 'formacao_transporte_parametros',
         type: 'base',
         listRule: regraLeitura,
         viewRule: regraLeitura,
         createRule: regraCriacao,
-        updateRule: regraEscrita,
-        deleteRule: regraEscrita,
+        updateRule: regraEscritaRegistro,
+        deleteRule: regraEscritaRegistro,
         fields: [
-          {
-            name: 'usuario',
-            type: 'relation',
-            required: false,
-            collectionId: usersCol.id,
-            cascadeDelete: false,
-            maxSelect: 1,
-          },
-          {
-            name: 'empresa',
-            type: 'relation',
-            required: true,
-            collectionId: empresasCol.id,
-            cascadeDelete: true,
-            maxSelect: 1,
-          },
+          ...camposComuns,
+          { name: 'percentual_margem', type: 'number' },
+          { name: 'prazo_recebimento_dias', type: 'number', onlyInt: true },
+          { name: 'taxa_juros_mensal', type: 'number' },
+          { name: 'simples_aliquota_efetiva', type: 'number' },
+          { name: 'icms_debito', type: 'number' },
+          { name: 'icms_credito', type: 'number' },
+          { name: 'pis_cofins_presumido', type: 'number' },
+          { name: 'pis_cofins_real', type: 'number' },
+          { name: 'irpj_csll', type: 'number' },
+          { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
+          { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
         ],
-        indexes: [ + nome +  + nome + ],
+        indexes: [],
       })
-      app.save(col)
+      app.save(parametros)
     }
 
-    criar('formacao_transporte_parametros')
-    criar('formacao_transporte_simulacoes')
-
-    // Campos das duas coleções (iguais nos dois registros de 1-linha por empresa)
-    const camposComuns = (col) => {
-      const tem = (n) => col.fields && col.fields.some((f) => f.name === n)
-      const addNum = (n) => {
-        if (!tem(n)) col.fields.push({ name: n, type: 'number' })
-      }
-      addNum('percentual_margem')
-      addNum('prazo_recebimento_dias')
-      return col
-    }
-
+    // ---------------- Simulação persistida (1 registro por empresa) ----------------
+    let simulacoesExiste = true
     try {
-      const p = app.findCollectionByNameOrId('formacao_transporte_parametros')
-      const tem = (n) => p.fields.some((f) => f.name === n)
-      const addNum = (n) => {
-        if (!tem(n)) p.fields.push({ name: n, type: 'number' })
-      }
-      camposComuns(p)
-      addNum('taxa_juros_mensal')
-      addNum('simples_aliquota_efetiva')
-      addNum('icms_debito')
-      addNum('icms_credito')
-      addNum('pis_cofins_presumido')
-      addNum('pis_cofins_real')
-      addNum('irpj_csll')
-      app.save(p)
+      app.findCollectionByNameOrId('formacao_transporte_simulacoes')
     } catch (_) {
-      // coleção não existe — nada a fazer
+      simulacoesExiste = false
     }
-
-    try {
-      const s = app.findCollectionByNameOrId('formacao_transporte_simulacoes')
-      if (!s.fields.some((f) => f.name === 'veiculo_selecionado')) {
-        s.fields.push({ name: 'veiculo_selecionado', type: 'text' })
-      }
-      app.save(camposComuns(s))
-    } catch (_) {
-      // coleção não existe — nada a fazer
+    if (!simulacoesExiste) {
+      const simulacoes = new Collection({
+        name: 'formacao_transporte_simulacoes',
+        type: 'base',
+        listRule: regraLeitura,
+        viewRule: regraLeitura,
+        createRule: regraCriacao,
+        updateRule: regraEscritaRegistro,
+        deleteRule: regraEscritaRegistro,
+        fields: [
+          ...camposComuns,
+          { name: 'veiculo_selecionado', type: 'text' },
+          { name: 'percentual_margem', type: 'number' },
+          { name: 'prazo_recebimento_dias', type: 'number', onlyInt: true },
+          { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
+          { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
+        ],
+        indexes: [],
+      })
+      app.save(simulacoes)
     }
   },
   (app) => {
-    ;['formacao_transporte_parametros', 'formacao_transporte_simulacoes'].forEach((nome) => {
-      try {
-        const col = app.findCollectionByNameOrId(nome)
-        app.delete(col)
-      } catch (_) {
-        // não existe — nada a fazer
-      }
-    })
+    // Revert: remove as coleções criadas por esta migração
+    try {
+      const sim = app.findCollectionByNameOrId('formacao_transporte_simulacoes')
+      app.delete(sim)
+    } catch (_) {
+      // não existe — nada a fazer
+    }
+    try {
+      const par = app.findCollectionByNameOrId('formacao_transporte_parametros')
+      app.delete(par)
+    } catch (_) {
+      // não existe — nada a fazer
+    }
   },
 )

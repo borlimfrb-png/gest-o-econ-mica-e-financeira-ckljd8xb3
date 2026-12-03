@@ -7,20 +7,11 @@
 // empresa); perfil cliente sem acesso a nenhuma operação.
 migrate(
   (app) => {
-    if (app.hasTable('veiculos_transporte')) {
-      try {
-        app.findCollectionByNameOrId('veiculos_transporte')
-        return // já existe — nada a fazer
-      } catch (_) {
-        // tabela existe sem coleção registrada: segue para criar a coleção
-      }
-    } else {
-      try {
-        app.findCollectionByNameOrId('veiculos_transporte')
-        return // coleção já registrada — nada a fazer
-      } catch (_) {
-        // nem tabela nem coleção: cria abaixo
-      }
+    try {
+      app.findCollectionByNameOrId('veiculos_transporte')
+      return // já existe — nada a fazer
+    } catch (_) {
+      // não existe: cria abaixo
     }
 
     const usersCol = app.findCollectionByNameOrId('_pb_users_auth_')
@@ -86,7 +77,11 @@ migrate(
         { name: 'created', type: 'autodate', onCreate: true, onUpdate: false },
         { name: 'updated', type: 'autodate', onCreate: true, onUpdate: true },
       ],
-      indexes: ['CREATE INDEX idx_veiculos_transporte_empresa ON veiculos_transporte (empresa)'],
+      // Uma empresa tem vários veículos: índice simples por empresa.
+      indexes: [
+        'CREATE INDEX idx_veiculos_transporte_empresa ON veiculos_transporte (empresa)',
+        'CREATE INDEX idx_veiculos_transporte_empresa_created ON veiculos_transporte (empresa, created)',
+      ],
     })
     app.save(veiculos)
   },
