@@ -1,6 +1,15 @@
 import { useMemo } from 'react'
-import { Link } from 'react-router-dom'
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
+import { Link, useNavigate } from 'react-router-dom'
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  CartesianGrid,
+  Cell,
+} from 'recharts'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -146,6 +155,20 @@ function CardClicavel({
   )
 }
 
+// Drill-down do gráfico de um resumo: navega para a tela completa com o
+// parâmetro do elemento clicado, sem disparar o clique do card (Link pai).
+// Empresa/ano vêm do filtro global (FilterContext), padrão das navegações do app.
+type EventoDrillDown = { stopPropagation?: () => void; preventDefault?: () => void }
+
+function useDrillDown() {
+  const navigate = useNavigate()
+  return (to: string, evento?: EventoDrillDown) => {
+    evento?.stopPropagation?.()
+    evento?.preventDefault?.()
+    navigate(to)
+  }
+}
+
 function AvisoSemDados({ mensagem }: { mensagem: string }) {
   return (
     <div className="flex items-start gap-2 rounded-lg border border-dashed bg-muted/30 p-3 text-xs text-muted-foreground">
@@ -171,11 +194,14 @@ function BlocoDreGerencial({
   ano: number
   empresaSelecionada: boolean
 }) {
+  const drillDown = useDrillDown()
+
   const linhas = useMemo(() => {
     if (!dre) return []
     return GRUPOS_DRE_ORDEM.map((classificacao) => {
       const grupo = dre.grupos.find((g) => g.classificacao === classificacao)
       return {
+        classificacao,
         titulo: TITULOS_GRUPOS_DRE[classificacao],
         valor: (grupo?.totalPeriodo ?? 0) * SINAL_MULTIPLICADOR_GRUPO[classificacao],
       }
@@ -203,15 +229,34 @@ function BlocoDreGerencial({
           ) : (
             <>
               <div className="divide-y rounded-lg border">
-                {linhas.map((l) => (
-                  <div
-                    key={l.titulo}
-                    className="flex items-center justify-between px-3 py-2 text-sm"
-                  >
-                    <span className="text-muted-foreground">{l.titulo}</span>
-                    <span className="font-semibold tabular-nums">{formatCurrency(l.valor)}</span>
-                  </div>
-                ))}
+                {linhas.map((l) => {
+                  const drillAtivo = empresaSelecionada && l.valor !== 0
+                  return (
+                    <button
+                      key={l.titulo}
+                      type="button"
+                      onClick={(e) =>
+                        drillAtivo &&
+                        drillDown(`/gerencial/dre?grupo=${encodeURIComponent(l.classificacao)}`, e)
+                      }
+                      disabled={!drillAtivo}
+                      aria-label={
+                        drillAtivo
+                          ? `Abrir ${l.titulo} na DRE Gerencial`
+                          : `${l.titulo}: sem movimento no período`
+                      }
+                      title={drillAtivo ? 'Abrir na DRE Gerencial' : undefined}
+                      className={`flex w-full items-center justify-between px-3 py-2 text-sm text-left transition-colors ${
+                        drillAtivo
+                          ? 'cursor-pointer hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-inset'
+                          : 'cursor-default'
+                      }`}
+                    >
+                      <span className="text-muted-foreground">{l.titulo}</span>
+                      <span className="font-semibold tabular-nums">{formatCurrency(l.valor)}</span>
+                    </button>
+                  )
+                })}
                 <div className="flex items-center justify-between px-3 py-2 text-sm font-bold">
                   <span>= Lucro / Prejuízo do Exercício</span>
                   <span
@@ -267,13 +312,19 @@ function BlocoFaturamento({
     [faturamento, ano],
   )
 
+  const drillDown = useDrillDown()
+
   const dadosGrafico = useMemo(() => {
     if (!linhaAno) return []
     return MESES_ROTULOS.map((m) => ({
       mes: m.sigla,
+      mesNumero: m.mes,
       valor: linhaAno.valoresPorMes[m.mes] || 0,
     }))
   }, [linhaAno])
+
+  const abreMes = (mesNumero: number) =>
+    `/gerencial/analise-faturamento?mes=${encodeURIComponent(String(mesNumero))}`
 
   return (
     <CardClicavel
@@ -353,7 +404,39 @@ function BlocoFaturamento({
                         formatter={(v: number | string) => formatCurrency(Number(v))}
                         labelFormatter={(l) => `Mês: ${String(l)}`}
                       />
-                      <Bar dataKey="valor" fill="#10b981" radius={[3, 3, 0, 0]} />
+                      <Bar
+                        dataKey="valor"
+                        fill="#10b981"
+                        radius={[3, 3, 0, 0]}
+                        className="cursor-pointer focus-visible:outline-none"
+                        onMouseDown={(_dados: unknown, _indice: number, evento: React.MouseEvent) =>
+                          evento.stopPropagation()
+                        }
+                        onClick={(dados: unknown, _indice: number, evento: React.MouseEvent) => {
+                          // Drill-down: o clique na barra leva ao mês na tela completa;
+                          // stopPropagation no evento real impede que ele bolhe para o
+                          // Link do card (sem duplo direcionamento).
+                          evento.stopPropagation()
+                          evento.preventDefault()
+                          if (!empresaSelecionada) return
+                          const payload =
+                            dados && typeof dados === 'object' && 'payload' in dados
+                              ? (dados as { payload?: { mesNumero?: number } }).payload
+                              : undefined
+                          const mesNumero = payload?.mesNumero
+                          if (typeof mesNumero === 'number' && mesNumero >= 1 && mesNumero <= 12) {
+                            drillDown(abreMes(mesNumero))
+                          }
+                        }}
+                      >
+                        {dadosGrafico.map((entrada) => (
+                          <Cell
+                            key={entrada.mes}
+                            fill={entrada.valor > 0 ? '#10b981' : '#cbd5e1'}
+                            aria-label={`Abrir mês ${entrada.mes} na Análise de Faturamento`}
+                          />
+                        ))}
+                      </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

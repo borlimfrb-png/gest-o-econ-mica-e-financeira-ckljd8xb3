@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useFilter } from '@/contexts/FilterContext'
 import { useToast } from '@/hooks/use-toast'
@@ -113,6 +113,26 @@ export default function AnaliseFaturamento() {
   const [tipoGrafico, setTipoGrafico] = useState<'evolucao_anual' | 'perfil_mensal'>(
     'evolucao_anual',
   )
+
+  // Drill-down vindo da Apresentação: ?mes=N destaca o mês (perfil mensal abre direto).
+  // Removível pelo próprio banner; não altera nada quando ausente.
+  const [parametros, setParametros] = useSearchParams()
+  const mesParamRaw = parametros.get('mes')
+  const mesParam = mesParamRaw && /^[1-9]$|^1[0-2]$/.test(mesParamRaw) ? Number(mesParamRaw) : null
+  const [mesEmFoco, setMesEmFoco] = useState<number | null>(mesParam)
+  useEffect(() => {
+    if (mesParam !== null) setMesEmFoco(mesParam)
+  }, [mesParam])
+  useEffect(() => {
+    if (mesEmFoco !== null) setTipoGrafico('perfil_mensal')
+  }, [mesEmFoco])
+  const limparFocoMes = () => {
+    setMesEmFoco(null)
+    if (mesParam !== null) {
+      parametros.delete('mes')
+      setParametros(parametros, { replace: true })
+    }
+  }
 
   // Carregar dados respeitando empresa ativa OU grupo de empresas
   const carregarDados = async () => {
@@ -262,6 +282,28 @@ export default function AnaliseFaturamento() {
 
   return (
     <div className="space-y-4 animate-fadeIn pb-8 print:p-0 print:m-0">
+      {/* Drill-down vindo da Apresentação: mês em foco */}
+      {mesEmFoco !== null && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+        >
+          <span className="flex items-center gap-1.5 font-semibold">
+            <CalendarDays className="h-3.5 w-3.5" />
+            Mês em foco: {MESES_ROTULOS.find((m) => m.mes === mesEmFoco)?.nome ?? mesEmFoco} de{' '}
+            {selectedAno} — confira o perfil mensal no gráfico abaixo.
+          </span>
+          <button
+            type="button"
+            onClick={limparFocoMes}
+            aria-label="Remover destaque do mês"
+            className="rounded-md px-2 py-0.5 font-semibold text-emerald-700 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
+          >
+            Limpar foco
+          </button>
+        </div>
+      )}
+
       {/* Cabeçalho da Tela */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>

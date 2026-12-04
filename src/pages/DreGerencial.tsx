@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useFilter } from '@/contexts/FilterContext'
 import { useToast } from '@/hooks/use-toast'
@@ -14,7 +14,12 @@ import {
 import { DreSelecionarCentro } from '@/components/DreSelecionarCentro'
 import { GraficoEvolucaoCentroCusto } from '@/components/GraficoEvolucaoCentroCusto'
 import type { CentroRecord, ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
-import { gerarListaMeses, type ClassificacaoDre } from '@/lib/dreGerencialTypes'
+import {
+  gerarListaMeses,
+  GRUPOS_DRE_ORDEM,
+  TITULOS_GRUPOS_DRE,
+  type ClassificacaoDre,
+} from '@/lib/dreGerencialTypes'
 import { calcularDreGerencialMatriz, calcularComparativoDre } from '@/lib/dreGerencialCalculo'
 import {
   exportarDreGerencialExcel,
@@ -153,6 +158,35 @@ export default function DreGerencial() {
     'Receita Financeira': true,
     naoClassificados: true,
   })
+
+  // Drill-down vindo da Apresentação: ?grupo=<ClassificacaoDre> expande somente o
+  // grupo alvo (visão executiva: recolhe os demais). Removível pela própria UI.
+  const [parametros, setParametros] = useSearchParams()
+  const grupoParam = parametros.get('grupo') as ClassificacaoDre | null
+  const [grupoEmFoco, setGrupoEmFoco] = useState<ClassificacaoDre | null>(
+    grupoParam && GRUPOS_DRE_ORDEM.includes(grupoParam) ? grupoParam : null,
+  )
+  useEffect(() => {
+    if (grupoParam && GRUPOS_DRE_ORDEM.includes(grupoParam)) {
+      setGrupoEmFoco(grupoParam)
+      setGruposExpandidos({
+        Receita: false,
+        'Despesa Variável': false,
+        'Despesa Fixa': false,
+        'Despesa Financeira': false,
+        'Receita Financeira': false,
+        naoClassificados: false,
+        [grupoParam]: true,
+      })
+    }
+  }, [grupoParam])
+  const limparFocoGrupo = () => {
+    setGrupoEmFoco(null)
+    if (grupoParam) {
+      parametros.delete('grupo')
+      setParametros(parametros, { replace: true })
+    }
+  }
 
   // Modal para corrigir classificações
   const [modalClassificacaoOpen, setModalClassificacaoOpen] = useState(false)
@@ -644,6 +678,28 @@ export default function DreGerencial() {
 
   return (
     <div className="space-y-4 animate-fadeIn pb-6 print:p-0 print:m-0 w-full min-w-0 max-w-full overflow-hidden">
+      {/* Drill-down vindo da Apresentação: grupo em foco */}
+      {grupoEmFoco && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800"
+        >
+          <span className="flex items-center gap-1.5 font-semibold">
+            <Tag className="h-3.5 w-3.5" />
+            Grupo em foco: {TITULOS_GRUPOS_DRE[grupoEmFoco] ?? grupoEmFoco} — demais grupos
+            recolhidos para facilitar a leitura.
+          </span>
+          <button
+            type="button"
+            onClick={limparFocoGrupo}
+            aria-label="Remover destaque do grupo"
+            className="rounded-md px-2 py-0.5 font-semibold text-blue-700 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            Limpar foco
+          </button>
+        </div>
+      )}
+
       {/* Cabeçalho da tela */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
