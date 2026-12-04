@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { AlertTriangle, ArrowRight } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/card'
@@ -65,20 +65,6 @@ export function CardClicavel({
       {children}
     </Link>
   )
-}
-
-// Drill-down do gráfico de um resumo: navega para a tela completa com o
-// parâmetro do elemento clicado, sem disparar o clique do card (Link pai).
-// Empresa/ano vêm do filtro global (FilterContext), padrão das navegações do app.
-export type EventoDrillDown = { stopPropagation?: () => void; preventDefault?: () => void }
-
-export function useDrillDown() {
-  const navigate = useNavigate()
-  return (to: string, evento?: EventoDrillDown) => {
-    evento?.stopPropagation?.()
-    evento?.preventDefault?.()
-    navigate(to)
-  }
 }
 
 export function AvisoSemDados({ mensagem }: { mensagem: string }) {

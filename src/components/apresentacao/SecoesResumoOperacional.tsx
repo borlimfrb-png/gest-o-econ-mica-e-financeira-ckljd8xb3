@@ -28,7 +28,7 @@ import {
 import type { MesItem } from '@/lib/dreGerencialTypes'
 import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
 import { formatCurrency, formatPercent } from '@/lib/financeCalculations'
-import { AvisoSemDados, CabecalhoSecao, CardClicavel, useDrillDown } from './resumoBase'
+import { AvisoSemDados, CabecalhoSecao, CardClicavel } from './resumoBase'
 
 const VERDE_BARRA = '#10b981'
 const VERDE_CLARO_BARRA = '#a7f3d0'
@@ -60,15 +60,11 @@ function graficoMensalCompacto({
   dados,
   cor,
   ariaSerie,
-  onAbrirMes,
 }: {
   dados: { mes: string; mesNumero: number; valor: number }[]
   cor: string
   ariaSerie: string
-  onAbrirMes?: (mesNumero: number) => string
 }) {
-  const drillDown = useDrillDown()
-  const drillAtivo = typeof onAbrirMes === 'function'
   return (
     <div className="rounded-lg border p-3">
       <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -84,32 +80,7 @@ function graficoMensalCompacto({
               formatter={(v: number | string) => formatCurrency(Number(v))}
               labelFormatter={(l) => `Mês: ${String(l)}`}
             />
-            <Bar
-              dataKey="valor"
-              fill={cor}
-              radius={[3, 3, 0, 0]}
-              className={drillAtivo ? 'cursor-pointer focus-visible:outline-none' : ''}
-              onMouseDown={(_dados: unknown, _indice: number, evento: React.MouseEvent) =>
-                evento.stopPropagation()
-              }
-              onClick={
-                drillAtivo
-                  ? (dados: unknown, _indice: number, evento: React.MouseEvent) => {
-                      evento.stopPropagation()
-                      evento.preventDefault()
-                      const payload =
-                        dados && typeof dados === 'object' && 'payload' in dados
-                          ? (dados as { payload?: { mesNumero?: number } }).payload
-                          : undefined
-                      const mesNumero = payload?.mesNumero
-                      if (typeof mesNumero === 'number' && mesNumero >= 1 && mesNumero <= 12) {
-                        drillDown(onAbrirMes!(mesNumero), evento)
-                      }
-                    }
-                  : undefined
-              }
-              aria-label={ariaSerie}
-            >
+            <Bar dataKey="valor" fill={cor} radius={[3, 3, 0, 0]} aria-label={ariaSerie}>
               {dados.map((entrada) => (
                 <Cell
                   key={entrada.mes}

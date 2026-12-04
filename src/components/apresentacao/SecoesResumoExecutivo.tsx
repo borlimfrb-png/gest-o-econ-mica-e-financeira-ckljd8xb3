@@ -161,9 +161,9 @@ function CardClicavel({
   )
 }
 
-// Drill-down do gráfico de um resumo: navega para a tela completa com o
-// parâmetro do elemento clicado, sem disparar o clique do card (Link pai).
-// Empresa/ano vêm do filtro global (FilterContext), padrão das navegações do app.
+// Drill-down de um elemento do resumo (linha/gráfico): navega para a tela
+// completa com o parâmetro do elemento clicado, sem disparar o clique do
+// card (Link pai). Empresa/ano vêm do filtro global (FilterContext).
 type EventoDrillDown = { stopPropagation?: () => void; preventDefault?: () => void }
 
 function useDrillDown() {
@@ -313,12 +313,12 @@ function BlocoFaturamento({
   ano: number
   empresaSelecionada: boolean
 }) {
+  const drillDown = useDrillDown()
+
   const linhaAno = useMemo(
     () => faturamento?.linhasPorAno.find((l) => l.ano === ano) ?? null,
     [faturamento, ano],
   )
-
-  const drillDown = useDrillDown()
 
   const dadosGrafico = useMemo(() => {
     if (!linhaAno) return []
