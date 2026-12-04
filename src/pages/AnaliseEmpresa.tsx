@@ -30,7 +30,7 @@ import {
   formatCnpj,
 } from '@/lib/financeCalculations'
 import { useAuth } from '@/contexts/AuthContext'
-import { useRealtime } from '@/hooks/use-realtime'
+import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import { useFilter } from '@/contexts/FilterContext'
 import { useToast } from '@/hooks/use-toast'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -173,10 +173,13 @@ export default function AnaliseEmpresa() {
   // Contas cadastradas pelo usuário (para vínculo com campos do balanço)
   const [contas, setContas] = useState<ContaRecord[]>([])
 
-  const loadData = async () => {
+  const loadData = async (opcoes?: { silencioso?: boolean }) => {
     if (!id) return
+    // Modo silencioso (pós-gravação e realtime): NÃO mostra o spinner de tela
+    // cheia nem remonta os cards — apenas atualiza os dados embaixo, mantendo
+    // a gravação instantânea na percepção do usuário.
+    if (!opcoes?.silencioso) setLoading(true)
     try {
-      setLoading(true)
       const [emp, bList, dList, contasList] = await Promise.all([
         empresasService.getById(id),
         balancosService.getByEmpresa(id),
@@ -190,17 +193,12 @@ export default function AnaliseEmpresa() {
       setSelectedEmpresaId(emp.id)
 
       const anos = Array.from(new Set(bList.map((b) => b.ano))).sort((a, b) => b - a)
-      if (anos.length > 0 && !anos.includes(selectedAno)) {
-        setSelectedAno(anos[0])
+      if (anos.length > 0) {
+        setSelectedAno((anoAtual) => (anos.includes(anoAtual) ? anoAtual : anos[0]))
       }
     } catch (err) {
-      console.error('Erro ao carregar análise da empresa:', err)
-      toast({
-        variant: 'destructive',
-        title: 'Empresa não encontrada',
-        description: 'Não foi possível encontrar a empresa informada.',
-      })
-      navigate('/empresas')
+      // Consulta de dados apenas: 404 da empresa NÃO desloga nem navega fora —
+      // sem efeito (a tela já renderiza vazio).
     } finally {
       setLoading(false)
     }
@@ -210,14 +208,16 @@ export default function AnaliseEmpresa() {
     loadData()
   }, [id])
 
-  useRealtime<BalancoRecord>('balancos', () => {
-    if (id) loadData()
+  // Realtime com debounce (1,5s): um evento único dispara UMA recarga silenciosa
+  // depois de 1,5s — sem cascata de consultas e sem spinner de tela cheia.
+  useRealtimeDebounced<BalancoRecord>('balancos', () => {
+    if (id) loadData({ silencioso: true })
   })
-  useRealtime<DreRecord>('dre', () => {
-    if (id) loadData()
+  useRealtimeDebounced<DreRecord>('dre', () => {
+    if (id) loadData({ silencioso: true })
   })
-  useRealtime<ContaRecord>('contas', () => {
-    if (id) loadData()
+  useRealtimeDebounced<ContaRecord>('contas', () => {
+    if (id) loadData({ silencioso: true })
   })
 
   const anosDisponiveis = Array.from(new Set(balancos.map((b) => b.ano))).sort((a, b) => b - a)
@@ -460,7 +460,7 @@ export default function AnaliseEmpresa() {
         description: `Os dados do Balanço Patrimonial (${NOMES_MESES[modalBalancoMes - 1]}/${selectedAno}) foram atualizados.`,
       })
       setModalBalancoOpen(false)
-      loadData()
+      loadData({ silencioso: true })
     } catch (err: any) {
       console.error('Erro ao salvar balanço:', err)
       toast({
@@ -521,7 +521,7 @@ export default function AnaliseEmpresa() {
         description: `O Demonstrativo de Resultado (${NOMES_MESES[modalDreMes - 1]}/${selectedAno}) foi atualizado.`,
       })
       setModalDreOpen(false)
-      loadData()
+      loadData({ silencioso: true })
     } catch (err: any) {
       console.error('Erro ao salvar DRE:', err)
       toast({
@@ -600,7 +600,7 @@ export default function AnaliseEmpresa() {
       })
       setSelectedAno(novoAno)
       setModalNovoLancamentoOpen(false)
-      loadData()
+      loadData({ silencioso: true })
     } catch (err: any) {
       console.error('Erro ao registrar novo lançamento:', err)
       toast({
@@ -1228,7 +1228,7 @@ export default function AnaliseEmpresa() {
               setActiveTab('balanco')
             }}
             onOpenNovoLancamento={openNovoLancamentoModal}
-            onDataChange={loadData}
+            onDataChange={() => loadData({ silencioso: true })}
           />
         </TabsContent>
         {/* =========================================================================

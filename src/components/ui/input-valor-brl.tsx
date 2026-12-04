@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react'
 import type { KeyboardEvent, FocusEvent } from 'react'
 import { Input } from '@/components/ui/input'
-import { parseNumeroBrl, formatarNumeroBrl } from '@/lib/inputValorBrl'
+import { formatarDigitosComoMoeda, formatarMoedaBrl, parseNumeroBrl } from '@/lib/inputValorBrl'
 
 /**
- * Input de valores monetários com experiência de digitação pt-BR:
+ * Input de valores monetários com experiência de digitação em moeda real (BRL):
  *
- * - Digitação fluida: enquanto o usuário digita, o campo mostra exatamente o
- *   que foi digitado (estado bruto local, sem reformatar a cada tecla).
- * - Aceita "1.234,56" (padrão pt-BR), "1234.56" (ponto como decimal) e "1,234.56"
- *   (padrão EN com milhar) sem ambiguidade.
- * - Ao sair do campo (blur), formata em pt-BR (1.234,56).
+ * - Enquanto o usuário digita, o campo mostra "R$ 1.234,56" em tempo real:
+ *   cada dígito entra como centavo (padrão dos gateways de pagamento),
+ *   sempre com ponto de milhar e vírgula decimal.
+ * - Colar "1234,56", "1.234,56" ou "R$ 1.234,56" funciona igual.
  * - `onValueChange(number | undefined)` — o estado da tela continua numérico,
- *   igual ao contrato anterior (`Number(e.target.value)`), então nenhuma fórmula
- *   ou tela externa muda de comportamento.
+ *   igual ao contrato anterior, então nenhuma fórmula muda de comportamento.
+ * - Números negativos: digite o sinal "-" antes ou depois dos dígitos.
  *
  * Sem persistência a cada tecla: o valor só sobe para o estado da tela (que só
- * grava no backend no submit do formulário).
+ * grava no backend no submit do formulário). O parse é sempre numérico —
+ * nunca texto — então o risco antigo de campo guardando texto e multiplicando
+ * por 100 ao salvar não existe aqui.
  */
 
 interface InputValorBrlProps extends Omit<
@@ -36,29 +37,30 @@ export function InputValorBrl({
   onKeyDown,
   ...props
 }: InputValorBrlProps) {
-  // Texto bruto enquanto o usuário digita (nunca reformatado embaixo dele).
-  const [texto, setTexto] = useState<string>(() => (value != null ? String(value) : ''))
+  // Texto formatado exibido no campo (sempre "R$ 1.234,56" quando há valor).
+  const [texto, setTexto] = useState<string>(() =>
+    value != null && value !== 0 ? formatarMoedaBrl(value) : '',
+  )
 
   // Quando o valor muda por fora (ex.: troca de mês/registro no modal),
-  // sincroniza o texto bruto com o novo valor — mas não atrapalha a digitação.
+  // sincroniza o texto formatado — mas não atrapalha a digitação.
   useEffect(() => {
     setTexto((anterior) => {
       const parseado = parseNumeroBrl(anterior)
       const igual =
         (value == null && (anterior === '' || parseado === undefined)) ||
         (value != null && parseado !== undefined && Math.abs(parseado - value) < 1e-9)
-      return igual ? anterior : value != null ? String(value) : ''
+      return igual ? anterior : value != null && value !== 0 ? formatarMoedaBrl(value) : ''
     })
   }, [value])
 
   const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
     const num = parseNumeroBrl(texto)
-    if (texto.trim() === '' || num === undefined) {
+    if (num === undefined || num === 0) {
       setTexto('')
       onValueChange?.(undefined)
     } else {
-      // Formatação pt-BR só no blur: a digitação nunca é interrompida.
-      setTexto(formatarNumeroBrl(num))
+      setTexto(formatarMoedaBrl(num))
       onValueChange?.(num)
     }
     onBlur?.(e)
@@ -72,14 +74,16 @@ export function InputValorBrl({
     <Input
       {...props}
       type="text"
-      inputMode="decimal"
+      inputMode="numeric"
       value={texto}
+      placeholder="R$ 0,00"
       onChange={(e) => {
         const bruto = e.target.value
-        // Aceita dígitos, separadores pt-BR/EN e sinal negativo.
-        if (!/^-?[\d.,]*$/.test(bruto)) return
-        setTexto(bruto)
-        onValueChange?.(parseNumeroBrl(bruto))
+        // Aceita o que vier da digitação/colagem com prefixo R$ e separadores.
+        if (!/^-?[\d.,\sR$]*$/.test(bruto)) return
+        const formatado = formatarDigitosComoMoeda(bruto)
+        setTexto(formatado)
+        onValueChange?.(formatado === '' ? undefined : parseNumeroBrl(formatado))
       }}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}

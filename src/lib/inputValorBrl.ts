@@ -7,8 +7,12 @@
 
 /** Interpreta o texto digitado como número, aceitando pt-BR e EN sem ambiguidade. */
 export function parseNumeroBrl(texto: string): number | undefined {
-  const bruto = texto.trim()
-  if (!bruto) return undefined
+  // Remove prefixo de moeda, espaços e símbolos que podem vir de colar/autocomplete.
+  const bruto = texto
+    .replace(/[R$\s\u00A0]/g, '')
+    .replace(/[^\d.,+-]/g, '')
+    .trim()
+  if (!bruto || bruto === '-' || bruto === '+') return undefined
 
   const temVirgula = bruto.includes(',')
   const temPonto = bruto.includes('.')
@@ -59,4 +63,23 @@ export function formatarNumeroBrl(valor: number | undefined | null): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(valor)
+}
+
+/** Formata como moeda pt-BR com prefixo R$ (e sinal antes do prefixo se negativo). */
+export function formatarMoedaBrl(valor: number | undefined | null): string {
+  if (valor === undefined || valor === null || Number.isNaN(valor)) return ''
+  return `${valor < 0 ? '-' : ''}R$ ${formatarNumeroBrl(Math.abs(valor))}`
+}
+
+/**
+ * Formata os DÍGITOS digitados até agora como moeda em tempo real:
+ * extrai só dígitos (e sinal) do texto bruto e interpreta os 2 últimos como
+ * centavos — o padrão dos gateways de pagamento ("12345" => R$ 123,45).
+ */
+export function formatarDigitosComoMoeda(texto: string): string {
+  const negativo = texto.trim().startsWith('-')
+  const digitos = texto.replace(/\D/g, '')
+  if (!digitos) return ''
+  const valor = Number(digitos) / 100
+  return `${negativo ? '-' : ''}R$ ${formatarNumeroBrl(valor)}`
 }
