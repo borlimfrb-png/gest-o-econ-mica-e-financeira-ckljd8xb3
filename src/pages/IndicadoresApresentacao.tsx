@@ -15,6 +15,7 @@ import { GraficoRadarCategorias } from '@/components/GraficoRadarCategorias'
 import { calcularDiagnosticoRadar } from '@/lib/diagnosticoRadarApresentacao'
 import type { BalancoRecord, DreRecord, BscKpiRecord, EmpresaRecord } from '@/types/finance'
 import { SecaoMetricasAvancadas } from '@/components/indicadores/SecaoMetricasAvancadas'
+import { SecoesResumoExecutivo } from '@/components/apresentacao/SecoesResumoExecutivo'
 import { SecaoComparativoIndicadoresAnuais } from '@/components/analises/SecaoComparativoIndicadoresAnuais'
 import { calcularComparativoIndicadoresDeRegistros } from '@/lib/comparativoIndicadoresDeRegistros'
 import { calcularZScoreAltman } from '@/lib/termometroInsolvenciaCalculo'
@@ -557,6 +558,13 @@ export function IndicadoresApresentacao() {
           <div className="text-[11px] text-slate-500 mt-0.5">Aguardando lançamentos</div>
         </Card>
       </div>
+
+      {/* SEÇÃO: RESUMO EXECUTIVO (1º DRE Gerencial · 2º Faturamento · 3º Rentabilidade) */}
+      <SecoesResumoExecutivo
+        balancos={balancos}
+        dres={dres}
+        empresaNome={empresaAtiva?.razao_social || undefined}
+      />
 
       {/* SEÇÃO: MÉTRICAS AVANÇADAS (Z-Score, EVA, DuPont, CCC, Cobertura, Endividamento) */}
       <SecaoMetricasAvancadas
