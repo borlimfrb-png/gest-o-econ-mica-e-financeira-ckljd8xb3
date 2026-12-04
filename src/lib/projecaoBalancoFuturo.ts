@@ -8,29 +8,50 @@ import {
 } from './financeCalculations'
 
 /**
- * Projeção de Balanço Futuro — motor plurianual (exercícios futuros).
+ * Projeção de Balanço Futuro — motor plurianual (exercícios futuros), com 3
+ * cenários: BASE, OTIMISTA e PESSIMISTA.
  *
  * Princípios de honestidade de dados:
  * - A projeção parte EXCLUSIVAMENTE do histórico real de balanços/DRE
  *   cadastrados da empresa ativa (consolidação anual já usada na tela).
  * - Mínimo de 2 exercícios históricos com balanço com dados (soma
- *   patrimonial > 0). Com menos que isso, NÃO há projeção: a tela exibe
- *   aviso claro e nenhum número inventado. Nunca zero como projeção.
+ *   patrimonial > 0). Com menos que isso, NÃO há projeção em NENHUM
+ *   cenário: a tela exibe aviso claro e nenhum número inventado. Nunca
+ *   zero como projeção.
  * - Método: tendência média de crescimento — CAGR quando todos os saldos da
  *   linha são positivos; média aritmética das variações anuais quando há
  *   saldos zerados ou com sinal invertido. O método usado é exibido na tela.
- * - Patrimônio Líquido projeta a tendência da própria linha; o lucro líquido
- *   projetado (margem líquida histórica × receita projetada) é apresentado
- *   na tabela de indicadores (ROE/ROA/Margem).
+ * - Cenários: o OTIMISTA e o PESSIMISTA aplicam um ajuste de ±2 pontos
+ *   percentuais (AJUSTE_CENARIOS_PP) sobre a taxa base da linha. O ajuste é
+ *   limitado para nunca inverter o sinal da taxa base (ex.: taxa base −1%
+ *   vira no máximo −3% no pessimista e 0% no otimista) e para nunca levar a
+ *   taxa a menos que zero quando ela é não negativa (taxas de linhas que
+ *   crescem não se tornam retração no cenário pessimista). O cenário BASE é
+ *   exatamente o motor anterior, sem ajuste.
+ * - Patrimônio Líquido projeta a tendência da própria linha em TODOS os
+ *   cenários (nunca é recalculado por diferença); o lucro líquido projetado
+ *   (margem líquida histórica × receita projetada do respectivo cenário) é
+ *   apresentado na tabela de indicadores (ROE/ROA/Margem).
  * - As contas de detalhe do balanço projetado são rateadas proporcionalmente
  *   ao último balanço real (preserva caixa/estoques/realizável), de modo que
  *   os 9 indicadores sejam recalculados pela MESMA função da tela
- *   (calcularIndicadores) — um único motor, sem fórmulas duplicadas.
+ *   (calcularIndicadores) — um único motor, sem fórmulas duplicadas. O
+ *   balanço projetado fecha por construção: as 5 componentes vêm de taxas
+ *   compostas coerentes e o PL absorve via lucros acumulados —
+ *   Ativo Total ≡ Passivo Total + PL para qualquer cenário.
  * - A projeção é calculada em memória na tela; nunca é persistida.
  */
 
 export const MINIMO_ANOS_HISTORICO = 2
 export const MAXIMO_PERIODOS_PROJECAO = 3
+
+/**
+ * Ajuste percentual (em pontos percentuais) aplicado sobre a taxa base da
+ * linha nos cenários OTIMISTA (+) e PESSIMISTA (−). Escolha documentada:
+ * ±2 p.p./ano é um desvio significativo porém plausível frente a uma taxa
+ * histórica média, sem distorcer a trajetória para fantasia.
+ */
+export const AJUSTE_CENARIOS_PP = 2
 
 /** Componentes do balanço projetados pela seção. */
 export type ChaveComponenteBalanço =
@@ -41,15 +62,27 @@ export type ChaveComponenteBalanço =
   | 'patrimonio_liquido'
 
 export type MetodoTaxa = 'cagr' | 'media_simples' | 'manteve_ultimo'
+export type CenarioProjecao = 'base' | 'otimista' | 'pessimista'
+
+export const ROTULOS_CENARIOS: Record<CenarioProjecao, string> = {
+  base: 'Base',
+  otimista: 'Otimista',
+  pessimista: 'Pessimista',
+}
+
+export const DESCRICAO_AJUSTE_CENARIOS =
+  `Cenários: Base segue a tendência histórica; Otimista aplica +${AJUSTE_CENARIOS_PP} p.p./ano ` +
+  `e Pessimista −${AJUSTE_CENARIOS_PP} p.p./ano sobre a taxa de cada linha, sem inverter o sinal ` +
+  'da tendência e sem transformar crescimento em retração (taxa nunca fica abaixo de zero quando é não negativa).'
 
 export interface ComponenteProjetado {
   chave: ChaveComponenteBalanço
   rotulo: string
-  /** taxa média de crescimento ao ano em % (positiva = crescimento) */
+  /** taxa média de crescimento ao ano em % (positiva = crescimento) — cenário BASE */
   taxaMediaAno: number | null
   /** método de taxa aplicado a esta linha */
   metodo: MetodoTaxa
-  /** valores absolutos por período projetado (índice 0 = primeiro ano futuro) */
+  /** valores absolutos por período projetado (índice 0 = primeiro ano futuro) — cenário BASE */
   valores: number[]
   /** valor do último exercício histórico real (base da projeção) */
   baseHistorica: number
@@ -80,14 +113,25 @@ export interface AnoProjetado {
   dre: { receitaLiquida: number; lucroLiquido: number }
 }
 
+export interface CenarioProjetado {
+  id: CenarioProjecao
+  rotulo: string
+  /** taxa efetivamente usada por componente neste cenário (ajuste já aplicado) */
+  taxas: Record<ChaveComponenteBalanço, number | null>
+  anosProjetados: AnoProjetado[]
+}
+
 export interface ProjecaoBalancoFuturoResultado {
   /** false quando há menos de 2 anos de histórico com dados — sem projeção */
   podeProjetar: boolean
   /** motivo legível quando podeProjetar = false */
   motivoInsuficiencia: string | null
   anosHistorico: AnoHistorico[]
+  /** cenário BASE — compatibilidade direta com o consumo atual da tela */
   anosProjetados: AnoProjetado[]
   componentes: ComponenteProjetado[]
+  /** os 3 cenários, na ordem base → otimista → pessimista */
+  cenarios: CenarioProjetado[]
   /** método predominante exibido na tela */
   metodo: 'cagr' | 'media_simples'
   descricaoMetodo: string
@@ -139,6 +183,29 @@ export function taxaCrescimento(valores: number[]): {
   const media = soma / contador
   if (!Number.isFinite(media)) return { taxa: null, metodo: 'manteve_ultimo' }
   return { taxa: media, metodo: 'media_simples' }
+}
+
+/**
+ * Ajusta a taxa base para um cenário, com guardas de sinal:
+ * - taxa nula (linha sem taxa calculável) mantém-se nula em qualquer cenário;
+ * - o ajuste nunca inverte o sinal da taxa base;
+ * - uma taxa não negativa nunca fica negativa (crescer não vira retração no
+ *   pessimista); uma taxa negativa fica no máximo em zero no otimista.
+ */
+export function ajustarTaxaCenario(
+  taxaBase: number | null,
+  cenario: CenarioProjecao,
+): number | null {
+  if (taxaBase === null) return null
+  if (cenario === 'base') return taxaBase
+  const ajuste = cenario === 'otimista' ? AJUSTE_CENARIOS_PP : -AJUSTE_CENARIOS_PP
+  let ajustada = taxaBase + ajuste
+  if (taxaBase >= 0) {
+    ajustada = Math.max(0, ajustada)
+  } else {
+    ajustada = Math.min(0, ajustada)
+  }
+  return Number.isFinite(ajustada) ? ajustada : taxaBase
 }
 
 /** Valor projetado = último real × (1 + taxa/100)^n. Taxa nula mantém o saldo. */
@@ -240,6 +307,79 @@ function montarDreProjetada(receitaLiquida: number, lucroLiquido: number): Parti
   }
 }
 
+/**
+ * Projeta um cenário inteiro (todos os períodos) a partir das taxas
+ * ajustadas daquele cenário. PL fecha sempre pela própria linha; DRE usa a
+ * margem líquida histórica × receita projetada do cenário respectivo.
+ */
+function projetarCenario(params: {
+  id: CenarioProjecao
+  rotulo: string
+  taxas: Record<ChaveComponenteBalanço, number | null>
+  seriesBase: Record<ChaveComponenteBalanço, number>
+  nPeriodos: number
+  ultimoAnoHistorico: number
+  ultimoReal: BalancoRecord
+  temDre: boolean
+  taxaReceita: number | null
+  ultimaReceita: number
+  ultimaMargem: number | null
+}): CenarioProjetado {
+  const {
+    id,
+    rotulo,
+    taxas,
+    seriesBase,
+    nPeriodos,
+    ultimoAnoHistorico,
+    ultimoReal,
+    temDre,
+    taxaReceita,
+    ultimaReceita,
+    ultimaMargem,
+  } = params
+
+  const valoresPorComponente = {} as Record<ChaveComponenteBalanço, number[]>
+  for (const chave of Object.keys(seriesBase) as ChaveComponenteBalanço[]) {
+    const base = seriesBase[chave]
+    valoresPorComponente[chave] = Array.from({ length: nPeriodos }, (_, i) =>
+      aplicarTaxa(base, taxas[chave], i + 1),
+    )
+  }
+
+  const anosProjetados: AnoProjetado[] = []
+  for (let i = 1; i <= nPeriodos; i++) {
+    const ano = ultimoAnoHistorico + i
+    const comps = {} as Record<ChaveComponenteBalanço, number>
+    for (const chave of Object.keys(valoresPorComponente) as ChaveComponenteBalanço[]) {
+      comps[chave] = valoresPorComponente[chave][i - 1]
+    }
+
+    let receitaProj = 0
+    let lucroProj = 0
+    if (temDre) {
+      const anterior = i === 1 ? ultimaReceita : anosProjetados[i - 2].dre.receitaLiquida
+      receitaProj = aplicarTaxa(anterior, taxaReceita, 1)
+      lucroProj = ultimaMargem !== null ? receitaProj * ultimaMargem : 0
+    }
+
+    const balancoParcial = montarBalancoProjetado(comps, ultimoReal)
+    const dreParcial = temDre ? montarDreProjetada(receitaProj, lucroProj) : null
+    const indicadores = calcularIndicadores(balancoParcial, dreParcial)
+    const indicadoresDisponiveis = Object.values(indicadores).some((v) => v !== null)
+
+    anosProjetados.push({
+      ano,
+      componentes: comps,
+      indicadores,
+      indicadoresDisponiveis,
+      dre: { receitaLiquida: receitaProj, lucroLiquido: lucroProj },
+    })
+  }
+
+  return { id, rotulo, taxas, anosProjetados }
+}
+
 export function projetarBalancoFuturo(params: {
   balancos: BalancoRecord[]
   dres: DreRecord[]
@@ -290,6 +430,7 @@ export function projetarBalancoFuturo(params: {
       anosHistorico,
       anosProjetados: [],
       componentes: [],
+      cenarios: [],
       metodo: 'media_simples',
       descricaoMetodo: '',
       ultimoAnoHistorico: qtde > 0 ? anosHistorico[qtde - 1].ano : null,
@@ -316,9 +457,9 @@ export function projetarBalancoFuturo(params: {
   const ultimoAnoHistorico = anosHistorico[anosHistorico.length - 1].ano
   const descricaoMetodo =
     `Tendência histórica (${metodoGeral === 'cagr' ? 'CAGR — taxa composta de crescimento' : 'média aritmética das variações anuais'}) ` +
-    `calculada sobre ${anosHistorico.length} exercícios reais de balanço (${anosHistorico[0].ano}–${ultimoAnoHistorico}).`
+    `calculada sobre ${anosHistorico.length} exercícios reais de balanço (${anosHistorico[0].ano}–${ultimoAnoHistorico}). ${DESCRICAO_AJUSTE_CENARIOS}`
 
-  // ---- Componentes projetadas pela taxa histórica da própria linha ----
+  // ---- Componentes projetadas (cenário BASE, inalterado) ----
   const componentes: ComponenteProjetado[] = chaves.map((chave) => {
     const t = taxas[chave]
     const base = series[chave][series[chave].length - 1]
@@ -346,41 +487,39 @@ export function projetarBalancoFuturo(params: {
 
   const ultimoReal = consolidarBalancoAnual(balancos, ultimoAnoHistorico) as BalancoRecord
 
-  // ---- Projeção período a período (indicadores pela função da tela) ----
-  const anosProjetados: AnoProjetado[] = []
-  for (let i = 1; i <= nPeriodos; i++) {
-    const ano = ultimoAnoHistorico + i
-    const comps = {} as Record<ChaveComponenteBalanço, number>
-    for (const c of componentes) comps[c.chave] = c.valores[i - 1]
-
-    let receitaProj = 0
-    let lucroProj = 0
-    if (temDre) {
-      const anterior = i === 1 ? ultimaReceita : anosProjetados[i - 2].dre.receitaLiquida
-      receitaProj = aplicarTaxa(anterior, taxaReceita ? taxaReceita.taxa : null, 1)
-      lucroProj = ultimaMargem !== null ? receitaProj * ultimaMargem : 0
-    }
-
-    const balancoParcial = montarBalancoProjetado(comps, ultimoReal)
-    const dreParcial = temDre ? montarDreProjetada(receitaProj, lucroProj) : null
-    const indicadores = calcularIndicadores(balancoParcial, dreParcial)
-    const indicadoresDisponiveis = Object.values(indicadores).some((v) => v !== null)
-
-    anosProjetados.push({
-      ano,
-      componentes: comps,
-      indicadores,
-      indicadoresDisponiveis,
-      dre: { receitaLiquida: receitaProj, lucroLiquido: lucroProj },
-    })
+  // ---- Os 3 cenários: mesmas taxas base ± o ajuste documentado ----
+  const seriesBase = {} as Record<ChaveComponenteBalanço, number>
+  for (const chave of chaves) {
+    seriesBase[chave] = series[chave][series[chave].length - 1]
   }
+
+  const cenarios: CenarioProjetado[] = (['base', 'otimista', 'pessimista'] as const).map((id) => {
+    const taxasCenario = {} as Record<ChaveComponenteBalanço, number | null>
+    for (const chave of chaves) {
+      taxasCenario[chave] = ajustarTaxaCenario(taxas[chave].taxa, id)
+    }
+    return projetarCenario({
+      id,
+      rotulo: ROTULOS_CENARIOS[id],
+      taxas: taxasCenario,
+      seriesBase,
+      nPeriodos,
+      ultimoAnoHistorico,
+      ultimoReal,
+      temDre,
+      taxaReceita: taxaReceita ? ajustarTaxaCenario(taxaReceita.taxa, id) : null,
+      ultimaReceita,
+      ultimaMargem,
+    })
+  })
 
   return {
     podeProjetar: true,
     motivoInsuficiencia: null,
     anosHistorico,
-    anosProjetados,
+    anosProjetados: cenarios[0].anosProjetados,
     componentes,
+    cenarios,
     metodo: metodoGeral,
     descricaoMetodo,
     ultimoAnoHistorico,

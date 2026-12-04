@@ -3,7 +3,9 @@ import type { BalancoRecord, DreRecord } from '@/types/finance'
 import {
   projetarBalancoFuturo,
   taxaCrescimento,
+  ajustarTaxaCenario,
   MINIMO_ANOS_HISTORICO,
+  AJUSTE_CENARIOS_PP,
 } from './projecaoBalancoFuturo'
 
 function balanco(ano: number, over: Partial<BalancoRecord> = {}): BalancoRecord {
@@ -77,6 +79,31 @@ describe('taxaCrescimento', () => {
   })
 })
 
+describe('ajustarTaxaCenario', () => {
+  it('aplica o ajuste documentado nos dois sentidos', () => {
+    expect(ajustarTaxaCenario(10, 'base')).toBeCloseTo(10, 10)
+    expect(ajustarTaxaCenario(10, 'otimista')).toBeCloseTo(10 + AJUSTE_CENARIOS_PP, 10)
+    expect(ajustarTaxaCenario(10, 'pessimista')).toBeCloseTo(10 - AJUSTE_CENARIOS_PP, 10)
+  })
+
+  it('nunca inverte o sinal da taxa base', () => {
+    // taxa base 1% → otimista não pode ir a −1%
+    expect(ajustarTaxaCenario(1, 'otimista')).toBeGreaterThanOrEqual(0)
+    // taxa base −1% → pessimista não pode ir a +1%
+    expect(ajustarTaxaCenario(-1, 'pessimista')).toBeLessThanOrEqual(0)
+  })
+
+  it('taxa não negativa nunca vira negativa; taxa negativa fica no máximo em zero', () => {
+    expect(ajustarTaxaCenario(1.5, 'pessimista')).toBe(0)
+    expect(ajustarTaxaCenario(-1.5, 'otimista')).toBe(0)
+  })
+
+  it('taxa nula permanece nula em qualquer cenário (linha sem taxa calculável)', () => {
+    expect(ajustarTaxaCenario(null, 'otimista')).toBeNull()
+    expect(ajustarTaxaCenario(null, 'pessimista')).toBeNull()
+  })
+})
+
 describe('projetarBalancoFuturo', () => {
   it('não projeta com menos de 2 anos de histórico (honestidade de dados)', () => {
     const res = projetarBalancoFuturo({
@@ -89,6 +116,7 @@ describe('projetarBalancoFuturo', () => {
     expect(res.motivoInsuficiencia).toBeTruthy()
     expect(res.anosProjetados).toHaveLength(0)
     expect(res.componentes).toHaveLength(0)
+    expect(res.cenarios).toHaveLength(0)
   })
 
   it('não projeta com nenhum histórico', () => {
@@ -198,6 +226,125 @@ describe('projetarBalancoFuturo', () => {
     // 2022 virou balanço zerado → descartado; 2030 > anoReferencia → fora
     expect(res.podeProjetar).toBe(true)
     expect(res.anosHistorico.map((a) => a.ano)).toEqual([2023, 2024])
+  })
+})
+
+describe('cenários (base / otimista / pessimista)', () => {
+  const cenarioParams = {
+    balancos: [
+      balanco(2023, { caixa_equivalentes: 200, imobilizado: 1200 }),
+      balanco(2024, { caixa_equivalentes: 100, imobilizado: 600 }),
+    ],
+    dres: [dre(2023), dre(2024)],
+    anoReferencia: 2024,
+    periodos: 2,
+  }
+
+  it('sempre retorna os 3 cenários, na ordem base → otimista → pessimista', () => {
+    const res = projetarBalancoFuturo(cenarioParams)
+    expect(res.cenarios.map((c) => c.id)).toEqual(['base', 'otimista', 'pessimista'])
+    for (const c of res.cenarios) {
+      expect(c.anosProjetados).toHaveLength(2)
+    }
+  })
+
+  it('cenário base é idêntico às componentes da tela (compatibilidade)', () => {
+    const res = projetarBalancoFuturo(cenarioParams)
+    const base = res.cenarios[0]
+    expect(res.anosProjetados).toBe(base.anosProjetados)
+    for (const c of res.componentes) {
+      for (let i = 0; i < c.valores.length; i++) {
+        expect(base.anosProjetados[i].componentes[c.chave]).toBeCloseTo(c.valores[i], 6)
+      }
+    }
+  })
+
+  it('otimista >= base >= pessimista para componente com taxa positiva', () => {
+    // receita cresce 1000 → 1100 no histórico? não: receita igual nos 2 anos.
+    // usa componente com taxa claramente positiva: PL constante aqui, então
+    // monta AC crescente com histórico dedicado
+    const res = projetarBalancoFuturo({
+      balancos: [
+        balanco(2022, { caixa_equivalentes: 200 }),
+        balanco(2023, { caixa_equivalentes: 300 }),
+        balanco(2024, { caixa_equivalentes: 400 }),
+      ],
+      dres: [],
+      anoReferencia: 2024,
+      periodos: 1,
+    })
+    // AC 2022 = 200+200+100+600 = 1100; 2023 = 1200; 2024 = 1300 → CAGR ≈ 8,6%
+    const base = res.cenarios.find((c) => c.id === 'base')!
+    const otimista = res.cenarios.find((c) => c.id === 'otimista')!
+    const pessimista = res.cenarios.find((c) => c.id === 'pessimista')!
+    const acB = base.anosProjetados[0].componentes.ativo_circulante
+    const acO = otimista.anosProjetados[0].componentes.ativo_circulante
+    const acP = pessimista.anosProjetados[0].componentes.ativo_circulante
+    expect(acO).toBeGreaterThan(acB)
+    expect(acP).toBeLessThan(acB)
+  })
+
+  it('taxas do cenário base são as históricas; as dos outros recebem o ajuste com guardas', () => {
+    const res = projetarBalancoFuturo(cenarioParams)
+    const base = res.cenarios.find((c) => c.id === 'base')!
+    const otimista = res.cenarios.find((c) => c.id === 'otimista')!
+    const pessimista = res.cenarios.find((c) => c.id === 'pessimista')!
+    for (const chave of Object.keys(base.taxas) as (keyof typeof base.taxas)[]) {
+      const taxaBase = base.taxas[chave]
+      if (taxaBase === null) {
+        expect(otimista.taxas[chave]).toBeNull()
+        expect(pessimista.taxas[chave]).toBeNull()
+        continue
+      }
+      if (taxaBase >= 0) {
+        expect(otimista.taxas[chave]!).toBeGreaterThanOrEqual(0)
+        expect(pessimista.taxas[chave]!).toBeGreaterThanOrEqual(0)
+      } else {
+        expect(pessimista.taxas[chave]!).toBeLessThanOrEqual(0)
+        expect(otimista.taxas[chave]!).toBeLessThanOrEqual(0)
+      }
+      expect(otimista.taxas[chave]!).toBeGreaterThan(pessimista.taxas[chave]!)
+    }
+  })
+
+  it('o balanço projetado fecha: Ativo Total = Passivo Total + PL em todos os cenários', () => {
+    const res = projetarBalancoFuturo(cenarioParams)
+    for (const c of res.cenarios) {
+      for (const a of c.anosProjetados) {
+        const ativo = a.componentes.ativo_circulante + a.componentes.ativo_nao_circulante
+        const passivo = a.componentes.passivo_circulante + a.componentes.passivo_nao_circulante
+        const pl = a.componentes.patrimonio_liquido
+        expect(ativo).toBeCloseTo(passivo + pl, 4)
+      }
+    }
+  })
+
+  it('DRE projetada usa a margem líquida histórica × receita do cenário respectivo', () => {
+    const res = projetarBalancoFuturo(cenarioParams)
+    // margem histórica = 200/1000 = 20%
+    for (const c of res.cenarios) {
+      for (const a of c.anosProjetados) {
+        expect(a.dre.lucroLiquido).toBeCloseTo(a.dre.receitaLiquida * 0.2, 4)
+      }
+    }
+    // receita otimista > receita base > receita pessimista (taxa base = 0%)
+    const base = res.cenarios.find((c) => c.id === 'base')!
+    const otimista = res.cenarios.find((c) => c.id === 'otimista')!
+    const pessimista = res.cenarios.find((c) => c.id === 'pessimista')!
+    expect(otimista.anosProjetados[0].dre.receitaLiquida).toBeGreaterThan(
+      base.anosProjetados[0].dre.receitaLiquida,
+    )
+    expect(pessimista.anosProjetados[0].dre.receitaLiquida).toBeLessThan(
+      base.anosProjetados[0].dre.receitaLiquida,
+    )
+  })
+
+  it('cenários respeitam o seletor de períodos (1 ano)', () => {
+    const res = projetarBalancoFuturo({ ...cenarioParams, periodos: 1 })
+    for (const c of res.cenarios) {
+      expect(c.anosProjetados).toHaveLength(1)
+      expect(c.anosProjetados[0].ano).toBe(2025)
+    }
   })
 })
 
