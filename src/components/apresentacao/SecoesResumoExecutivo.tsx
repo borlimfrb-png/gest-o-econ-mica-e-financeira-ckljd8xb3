@@ -33,6 +33,12 @@ import {
 } from '@/lib/financeCalculations'
 import type { BalancoRecord, DreRecord } from '@/types/finance'
 import { AlertTriangle, ArrowRight, BarChart3, Percent, TrendingUp } from 'lucide-react'
+import {
+  BlocoDespesasFixas,
+  BlocoDespesasVariaveis,
+  BlocoFluxoCaixaDre,
+  BlocoMargemContribuicao,
+} from './SecoesResumoOperacional'
 
 interface SecoesResumoExecutivoProps {
   balancos: BalancoRecord[]
@@ -650,7 +656,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
       </div>
 
       {!resumos.temEmpresa ? (
-        <AvisoSemDados mensagem="Selecione uma empresa no filtro global para exibir os resumos de DRE Gerencial, Faturamento e Rentabilidade." />
+        <AvisoSemDados mensagem="Selecione uma empresa no filtro global para exibir os resumos executivos." />
       ) : (
         <div className="space-y-4">
           <BlocoDreGerencial
@@ -675,6 +681,41 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             carregando={resumos.carregando}
             ano={resumos.ano}
             empresaId={selectedEmpresaId}
+            empresaSelecionada={!!selectedEmpresaId}
+          />
+          <BlocoDespesasFixas
+            lancamentos={resumos.lancamentos}
+            contas={resumos.contas}
+            planoContas={resumos.planoContas}
+            meses={resumos.meses}
+            ano={resumos.ano}
+            carregando={resumos.carregando}
+            empresaSelecionada={!!selectedEmpresaId}
+          />
+          <BlocoDespesasVariaveis
+            lancamentos={resumos.lancamentos}
+            contas={resumos.contas}
+            planoContas={resumos.planoContas}
+            meses={resumos.meses}
+            ano={resumos.ano}
+            carregando={resumos.carregando}
+            empresaSelecionada={!!selectedEmpresaId}
+          />
+          <BlocoMargemContribuicao
+            lancamentos={resumos.lancamentos}
+            contas={resumos.contas}
+            planoContas={resumos.planoContas}
+            ano={resumos.ano}
+            carregando={resumos.carregando}
+            empresaSelecionada={!!selectedEmpresaId}
+          />
+          <BlocoFluxoCaixaDre
+            lancamentos={resumos.lancamentos}
+            contas={resumos.contas}
+            planoContas={resumos.planoContas}
+            meses={resumos.meses}
+            ano={resumos.ano}
+            carregando={resumos.carregando}
             empresaSelecionada={!!selectedEmpresaId}
           />
         </div>

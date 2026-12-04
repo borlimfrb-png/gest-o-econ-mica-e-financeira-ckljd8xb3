@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import { contasService, lancamentosService, planoContasService } from '@/services/financeService'
 import { calcularDreGerencialMatriz } from '@/lib/dreGerencialCalculo'
-import { gerarListaMeses, type DreMatrizResultado } from '@/lib/dreGerencialTypes'
+import { gerarListaMeses, type DreMatrizResultado, type MesItem } from '@/lib/dreGerencialTypes'
 import {
   calcularAnaliseFaturamento,
   type AnaliseFaturamentoResultado,
@@ -13,15 +13,31 @@ import {
   calcularAnaliseRentabilidade,
   type AnaliseRentabilidadeResultado,
 } from '@/lib/analiseRentabilidadeCalculo'
+import {
+  calcularAnaliseDespesasFixas,
+  type DespesasFixasAnaliseResultado,
+} from '@/lib/despesasFixasCalculo'
+import {
+  calcularAnaliseDespesasVariaveis,
+  type DespesasVariaveisAnaliseResultado,
+} from '@/lib/despesasVariaveisCalculo'
+import {
+  calcularMargemContribuicao,
+  type MargemContribuicaoResultado,
+} from '@/lib/margemContribuicaoCalculo'
+import { calcularFluxoCaixaDre, type FluxoCaixaDreResultado } from '@/lib/fluxoCaixaDreCalculo'
 import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
 
 /**
  * Carrega lançamentos, contas e plano de contas da empresa ativa (filtro global)
- * e calcula os três resumos executivos da tela Apresentação com os MESMOS motores
+ * e calcula os resumos executivos da tela Apresentação com os MESMOS motores
  * das telas completas: DRE Gerencial (calcularDreGerencialMatriz),
- * Análise de Faturamento (calcularAnaliseFaturamento) e
- * Análise de Rentabilidade (calcularAnaliseRentabilidade, que por sua vez reusa
- * a DRE Gerencial). Nenhum cálculo paralelo é inventado aqui.
+ * Análise de Faturamento (calcularAnaliseFaturamento),
+ * Análise de Rentabilidade (calcularAnaliseRentabilidade),
+ * Despesas Fixas (calcularAnaliseDespesasFixas),
+ * Despesas Variáveis (calcularAnaliseDespesasVariaveis),
+ * Margem de Contribuição (calcularMargemContribuicao) e
+ * Fluxo de Caixa DRE (calcularFluxoCaixaDre). Nenhum cálculo paralelo é inventado aqui.
  */
 export function useResumosApresentacao(empresaId: string | null, ano: number) {
   const [lancamentos, setLancamentos] = useState<LancamentoRecord[]>([])
@@ -104,16 +120,61 @@ export function useResumosApresentacao(empresaId: string | null, ano: number) {
 
   const rentabilidadeTemDados = anoTemMovimento(rentabilidade ?? undefined)
 
+  // ==========================================================
+  // Despesas Fixas (mesmo motor da tela /gerencial/despesas-fixas)
+  // ==========================================================
+  const despesasFixas = useMemo<DespesasFixasAnaliseResultado | null>(
+    () =>
+      empresaId ? calcularAnaliseDespesasFixas(lancamentos, contas, meses, planoContas) : null,
+    [empresaId, lancamentos, contas, meses, planoContas],
+  )
+
+  // ==========================================================
+  // Despesas Variáveis (mesmo motor da tela /gerencial/despesas-variaveis)
+  // ==========================================================
+  const despesasVariaveis = useMemo<DespesasVariaveisAnaliseResultado | null>(
+    () =>
+      empresaId ? calcularAnaliseDespesasVariaveis(lancamentos, contas, meses, planoContas) : null,
+    [empresaId, lancamentos, contas, meses, planoContas],
+  )
+
+  // ==========================================================
+  // Margem de Contribuição (mesmo motor da tela /gerencial/margem-contribuicao)
+  // ==========================================================
+  const margemContribuicao = useMemo<MargemContribuicaoResultado | null>(
+    () =>
+      empresaId
+        ? calcularMargemContribuicao({ lancamentos, contas, planoContas, anoAtual: ano })
+        : null,
+    [empresaId, lancamentos, contas, planoContas, ano],
+  )
+
+  // ==========================================================
+  // Fluxo de Caixa DRE (mesmo motor da tela /gerencial/fluxo-caixa)
+  // ==========================================================
+  const fluxoCaixa = useMemo<FluxoCaixaDreResultado | null>(
+    () => (empresaId ? calcularFluxoCaixaDre(lancamentos, contas, meses, planoContas) : null),
+    [empresaId, lancamentos, contas, meses, planoContas],
+  )
+
   return {
     carregando,
     temEmpresa: !!empresaId,
     ano,
+    lancamentos,
+    contas,
+    planoContas,
+    meses: meses as MesItem[],
     dre,
     dreTemDados,
     faturamento,
     faturamentoTemDados,
     rentabilidade,
     rentabilidadeTemDados,
+    despesasFixas,
+    despesasVariaveis,
+    margemContribuicao,
+    fluxoCaixa,
   }
 }
 
