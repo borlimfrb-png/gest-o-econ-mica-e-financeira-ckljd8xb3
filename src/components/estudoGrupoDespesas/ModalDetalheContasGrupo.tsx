@@ -10,7 +10,6 @@ import {
 } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Table,
   TableBody,
@@ -72,7 +71,7 @@ export function ModalDetalheContasGrupo({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         id="estudo-grupo-despesas-document"
-        className="max-h-[90dvh] w-[95vw] max-w-4xl overflow-hidden flex flex-col print:max-w-none print:max-h-none"
+        className="max-h-[90dvh] w-[95vw] max-w-4xl overflow-y-auto overscroll-contain print:max-w-none print:max-h-none"
       >
         <DialogHeader>
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -106,86 +105,84 @@ export function ModalDetalheContasGrupo({
             conta fica disponível quando houver lançamentos do exercício com contas deste grupo.
           </div>
         ) : (
-          <ScrollArea className="flex-1 min-h-0 pr-2">
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Total do grupo no período:{' '}
-                <span className="font-semibold text-foreground">
-                  {formatarMoedaBrl(grupo.totalPeriodo)}
-                </span>
-                {grupo.percentualPeriodo !== null && (
-                  <> · {formatarPercentualExport(grupo.percentualPeriodo)} do faturamento</>
-                )}
-              </p>
+          <div className="space-y-3 pr-2">
+            <p className="text-sm text-muted-foreground">
+              Total do grupo no período:{' '}
+              <span className="font-semibold text-foreground">
+                {formatarMoedaBrl(grupo.totalPeriodo)}
+              </span>
+              {grupo.percentualPeriodo !== null && (
+                <> · {formatarPercentualExport(grupo.percentualPeriodo)} do faturamento</>
+              )}
+            </p>
 
-              <Table>
-                <TableCaption>
-                  Soma das contas confere com o total do grupo exibido na tela.
-                </TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Conta</TableHead>
-                    {meses.map((m) => (
-                      <TableHead key={m.chave} className="text-right">
-                        {m.rotuloCurto}
-                      </TableHead>
-                    ))}
-                    <TableHead className="text-right">Total do período</TableHead>
-                    <TableHead className="text-right">% do grupo</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {contas.map((c) => (
-                    <TableRow key={c.id}>
-                      <TableCell className="align-top">
-                        <div className="font-medium">
-                          {c.codigo ? (
-                            <span className="text-muted-foreground">{c.codigo} — </span>
-                          ) : null}
-                          {c.nome}
-                        </div>
-                        <Badge variant="secondary" className="mt-1">
-                          {c.classificacao}
-                        </Badge>
-                      </TableCell>
-                      {meses.map((m) => {
-                        const valor = c.valoresPorMes[m.chave] || 0
-                        return (
-                          <TableCell key={m.chave} className="text-right align-top">
-                            {valor !== 0 ? formatarMoedaBrl(valor) : '—'}
-                          </TableCell>
-                        )
-                      })}
-                      <TableCell className="text-right align-top font-semibold">
-                        {formatarMoedaBrl(c.totalPeriodo)}
-                      </TableCell>
-                      <TableCell className="text-right align-top">
-                        {formatarPercentualExport(c.participacaoPercentual)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              {/* Linha de total do grupo — confere com o valor exibido na tela */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-3">
-                <span className="font-semibold">Total do grupo</span>
-                <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <Table>
+              <TableCaption>
+                Soma das contas confere com o total do grupo exibido na tela.
+              </TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Conta</TableHead>
                   {meses.map((m) => (
-                    <span key={m.chave} className="text-xs text-muted-foreground">
-                      {m.rotuloCurto}:{' '}
-                      <span className="font-medium text-foreground">
-                        {formatarMoedaBrl(grupo.valoresPorMes[m.chave] || 0)}
-                      </span>
-                    </span>
+                    <TableHead key={m.chave} className="text-right">
+                      {m.rotuloCurto}
+                    </TableHead>
                   ))}
-                  <span className="text-base font-bold text-foreground">
-                    {formatarMoedaBrl(grupo.totalPeriodo)} · 100%
+                  <TableHead className="text-right">Total do período</TableHead>
+                  <TableHead className="text-right">% do grupo</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {contas.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell className="align-top">
+                      <div className="font-medium">
+                        {c.codigo ? (
+                          <span className="text-muted-foreground">{c.codigo} — </span>
+                        ) : null}
+                        {c.nome}
+                      </div>
+                      <Badge variant="secondary" className="mt-1">
+                        {c.classificacao}
+                      </Badge>
+                    </TableCell>
+                    {meses.map((m) => {
+                      const valor = c.valoresPorMes[m.chave] || 0
+                      return (
+                        <TableCell key={m.chave} className="text-right align-top">
+                          {valor !== 0 ? formatarMoedaBrl(valor) : '—'}
+                        </TableCell>
+                      )
+                    })}
+                    <TableCell className="text-right align-top font-semibold">
+                      {formatarMoedaBrl(c.totalPeriodo)}
+                    </TableCell>
+                    <TableCell className="text-right align-top">
+                      {formatarPercentualExport(c.participacaoPercentual)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+
+            {/* Linha de total do grupo — confere com o valor exibido na tela */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-3">
+              <span className="font-semibold">Total do grupo</span>
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {meses.map((m) => (
+                  <span key={m.chave} className="text-xs text-muted-foreground">
+                    {m.rotuloCurto}:{' '}
+                    <span className="font-medium text-foreground">
+                      {formatarMoedaBrl(grupo.valoresPorMes[m.chave] || 0)}
+                    </span>
                   </span>
+                ))}
+                <span className="text-base font-bold text-foreground">
+                  {formatarMoedaBrl(grupo.totalPeriodo)} · 100%
                 </span>
-              </div>
+              </span>
             </div>
-          </ScrollArea>
+          </div>
         )}
       </DialogContent>
     </Dialog>
