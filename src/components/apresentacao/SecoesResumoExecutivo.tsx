@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -22,7 +23,7 @@ import {
   formatPercent,
 } from '@/lib/financeCalculations'
 import type { BalancoRecord, DreRecord } from '@/types/finance'
-import { AlertTriangle, BarChart3, Percent, TrendingUp } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BarChart3, Percent, TrendingUp } from 'lucide-react'
 
 interface SecoesResumoExecutivoProps {
   balancos: BalancoRecord[]
@@ -106,11 +107,42 @@ function CabecalhoSecao({
           </span>
           {ordem} — {titulo}
         </CardTitle>
-        <Badge variant="outline" className="bg-muted/40 text-[10px] font-semibold">
-          {destaque}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-700 transition-colors group-hover:text-emerald-800 dark:text-emerald-300 dark:group-hover:text-emerald-200">
+            Ver detalhes
+            <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
+          </span>
+          <Badge variant="outline" className="bg-muted/40 text-[10px] font-semibold">
+            {destaque}
+          </Badge>
+        </div>
       </div>
     </CardHeader>
+  )
+}
+
+// Envolve o card do resumo num link real (acessível por teclado) para a tela completa.
+// A empresa/ano vêm do filtro global (FilterContext), padrão das navegações do app.
+function CardClicavel({
+  to,
+  rotulo,
+  habilitado = true,
+  children,
+}: {
+  to: string
+  rotulo: string
+  habilitado?: boolean
+  children: React.ReactNode
+}) {
+  if (!habilitado) return <>{children}</>
+  return (
+    <Link
+      to={to}
+      aria-label={rotulo}
+      className="group block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+    >
+      {children}
+    </Link>
   )
 }
 
@@ -131,11 +163,13 @@ function BlocoDreGerencial({
   temDados,
   carregando,
   ano,
+  empresaSelecionada,
 }: {
   dre: import('@/lib/dreGerencialTypes').DreMatrizResultado | null
   temDados: boolean
   carregando: boolean
   ano: number
+  empresaSelecionada: boolean
 }) {
   const linhas = useMemo(() => {
     if (!dre) return []
@@ -149,57 +183,66 @@ function BlocoDreGerencial({
   }, [dre])
 
   return (
-    <Card>
-      <CabecalhoSecao
-        ordem="1º"
-        titulo="DRE Gerencial"
-        icone={BarChart3}
-        destaque={`Exercício ${ano}`}
-      />
-      <CardContent className="space-y-3">
-        {carregando ? (
-          <Skeleton className="h-24 w-full rounded-lg" />
-        ) : !dre || !temDados ? (
-          <AvisoSemDados mensagem="Sem lançamentos apurados para a empresa e exercício selecionados no filtro global. Registre lançamentos na DRE Gerencial para exibir este resumo." />
-        ) : (
-          <>
-            <div className="divide-y rounded-lg border">
-              {linhas.map((l) => (
-                <div key={l.titulo} className="flex items-center justify-between px-3 py-2 text-sm">
-                  <span className="text-muted-foreground">{l.titulo}</span>
-                  <span className="font-semibold tabular-nums">{formatCurrency(l.valor)}</span>
+    <CardClicavel
+      to="/gerencial/dre"
+      rotulo="Ver detalhes da DRE Gerencial"
+      habilitado={empresaSelecionada}
+    >
+      <Card className="cursor-pointer transition-shadow hover:shadow-md motion-reduce:transition-none">
+        <CabecalhoSecao
+          ordem="1º"
+          titulo="DRE Gerencial"
+          icone={BarChart3}
+          destaque={`Exercício ${ano}`}
+        />
+        <CardContent className="space-y-3">
+          {carregando ? (
+            <Skeleton className="h-24 w-full rounded-lg" />
+          ) : !dre || !temDados ? (
+            <AvisoSemDados mensagem="Sem lançamentos apurados para a empresa e exercício selecionados no filtro global. Registre lançamentos na DRE Gerencial para exibir este resumo." />
+          ) : (
+            <>
+              <div className="divide-y rounded-lg border">
+                {linhas.map((l) => (
+                  <div
+                    key={l.titulo}
+                    className="flex items-center justify-between px-3 py-2 text-sm"
+                  >
+                    <span className="text-muted-foreground">{l.titulo}</span>
+                    <span className="font-semibold tabular-nums">{formatCurrency(l.valor)}</span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between px-3 py-2 text-sm font-bold">
+                  <span>= Lucro / Prejuízo do Exercício</span>
+                  <span
+                    className={`tabular-nums ${
+                      dre.lucroPrejuizo.totalPeriodo >= 0
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-red-600 dark:text-red-400'
+                    }`}
+                  >
+                    {formatCurrency(dre.lucroPrejuizo.totalPeriodo)}
+                  </span>
                 </div>
-              ))}
-              <div className="flex items-center justify-between px-3 py-2 text-sm font-bold">
-                <span>= Lucro / Prejuízo do Exercício</span>
-                <span
-                  className={`tabular-nums ${
-                    dre.lucroPrejuizo.totalPeriodo >= 0
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-red-600 dark:text-red-400'
-                  }`}
-                >
-                  {formatCurrency(dre.lucroPrejuizo.totalPeriodo)}
-                </span>
               </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <Badge
-                variant="outline"
-                className={
-                  (dre.margemLiquidaTotal ?? 0) >= 0
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
-                    : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-800'
-                }
-              >
-                Margem Líquida: {formatPercent(dre.margemLiquidaTotal, 2)}
-              </Badge>
-              <span>Receitas do período: {formatCurrency(dre.totalReceitasPeriodo)}</span>
-            </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <Badge
+                  variant="outline"
+                  className={
+                    (dre.margemLiquidaTotal ?? 0) >= 0
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                      : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-800'
+                  }
+                >
+                  Margem Líquida: {formatPercent(dre.margemLiquidaTotal, 2)}
+                </Badge>
+                <span>Receitas do período: {formatCurrency(dre.totalReceitasPeriodo)}</span>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </CardClicavel>
   )
 }
 
@@ -211,11 +254,13 @@ function BlocoFaturamento({
   temDados,
   carregando,
   ano,
+  empresaSelecionada,
 }: {
   faturamento: import('@/lib/analiseFaturamentoCalculo').AnaliseFaturamentoResultado | null
   temDados: boolean
   carregando: boolean
   ano: number
+  empresaSelecionada: boolean
 }) {
   const linhaAno = useMemo(
     () => faturamento?.linhasPorAno.find((l) => l.ano === ano) ?? null,
@@ -231,87 +276,93 @@ function BlocoFaturamento({
   }, [linhaAno])
 
   return (
-    <Card>
-      <CabecalhoSecao
-        ordem="2º"
-        titulo="Análise de Faturamento"
-        icone={TrendingUp}
-        destaque={`Exercício ${ano}`}
-      />
-      <CardContent className="space-y-3">
-        {carregando ? (
-          <Skeleton className="h-24 w-full rounded-lg" />
-        ) : !faturamento || !temDados || !linhaAno ? (
-          <AvisoSemDados mensagem="Sem receitas lançadas para a empresa e exercício selecionados no filtro global. Registre lançamentos de receita para exibir este resumo." />
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <div className="rounded-lg border p-3">
-                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Faturamento {ano}
+    <CardClicavel
+      to="/gerencial/analise-faturamento"
+      rotulo="Ver detalhes da Análise de Faturamento"
+      habilitado={empresaSelecionada}
+    >
+      <Card className="cursor-pointer transition-shadow hover:shadow-md motion-reduce:transition-none">
+        <CabecalhoSecao
+          ordem="2º"
+          titulo="Análise de Faturamento"
+          icone={TrendingUp}
+          destaque={`Exercício ${ano}`}
+        />
+        <CardContent className="space-y-3">
+          {carregando ? (
+            <Skeleton className="h-24 w-full rounded-lg" />
+          ) : !faturamento || !temDados || !linhaAno ? (
+            <AvisoSemDados mensagem="Sem receitas lançadas para a empresa e exercício selecionados no filtro global. Registre lançamentos de receita para exibir este resumo." />
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <div className="rounded-lg border p-3">
+                  <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Faturamento {ano}
+                  </div>
+                  <div className="mt-1 text-lg font-bold tabular-nums">
+                    {formatCurrency(linhaAno.totalAno)}
+                  </div>
                 </div>
-                <div className="mt-1 text-lg font-bold tabular-nums">
-                  {formatCurrency(linhaAno.totalAno)}
+                <div className="rounded-lg border p-3">
+                  <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Variação YoY
+                  </div>
+                  <div
+                    className={`mt-1 text-lg font-bold tabular-nums ${
+                      (linhaAno.variacaoYoY ?? 0) >= 0
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-red-600 dark:text-red-400'
+                    }`}
+                  >
+                    {linhaAno.variacaoYoY === null
+                      ? '—'
+                      : `${linhaAno.variacaoYoY > 0 ? '+' : ''}${formatNumber(linhaAno.variacaoYoY, 2)}%`}
+                  </div>
+                </div>
+                <div className="rounded-lg border p-3">
+                  <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Acumulado (todos os anos)
+                  </div>
+                  <div className="mt-1 text-lg font-bold tabular-nums">
+                    {formatCurrency(faturamento.totalGeralTodosAnos)}
+                  </div>
+                </div>
+                <div className="rounded-lg border p-3">
+                  <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Melhor ano
+                  </div>
+                  <div className="mt-1 text-lg font-bold tabular-nums">
+                    {faturamento.melhorAno
+                      ? `${faturamento.melhorAno.ano} · ${formatCurrency(faturamento.melhorAno.valor)}`
+                      : '—'}
+                  </div>
                 </div>
               </div>
               <div className="rounded-lg border p-3">
-                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Variação YoY
+                <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Faturamento mensal {ano}
                 </div>
-                <div
-                  className={`mt-1 text-lg font-bold tabular-nums ${
-                    (linhaAno.variacaoYoY ?? 0) >= 0
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-red-600 dark:text-red-400'
-                  }`}
-                >
-                  {linhaAno.variacaoYoY === null
-                    ? '—'
-                    : `${linhaAno.variacaoYoY > 0 ? '+' : ''}${formatNumber(linhaAno.variacaoYoY, 2)}%`}
-                </div>
-              </div>
-              <div className="rounded-lg border p-3">
-                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Acumulado (todos os anos)
-                </div>
-                <div className="mt-1 text-lg font-bold tabular-nums">
-                  {formatCurrency(faturamento.totalGeralTodosAnos)}
+                <div className="h-28 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={dadosGrafico} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="mes" tick={{ fontSize: 10 }} interval={0} />
+                      <YAxis tick={{ fontSize: 10 }} width={62} hide />
+                      <Tooltip
+                        formatter={(v: number | string) => formatCurrency(Number(v))}
+                        labelFormatter={(l) => `Mês: ${String(l)}`}
+                      />
+                      <Bar dataKey="valor" fill="#10b981" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
                 </div>
               </div>
-              <div className="rounded-lg border p-3">
-                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  Melhor ano
-                </div>
-                <div className="mt-1 text-lg font-bold tabular-nums">
-                  {faturamento.melhorAno
-                    ? `${faturamento.melhorAno.ano} · ${formatCurrency(faturamento.melhorAno.valor)}`
-                    : '—'}
-                </div>
-              </div>
-            </div>
-            <div className="rounded-lg border p-3">
-              <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                Faturamento mensal {ano}
-              </div>
-              <div className="h-28 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={dadosGrafico} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="mes" tick={{ fontSize: 10 }} interval={0} />
-                    <YAxis tick={{ fontSize: 10 }} width={62} hide />
-                    <Tooltip
-                      formatter={(v: number | string) => formatCurrency(Number(v))}
-                      labelFormatter={(l) => `Mês: ${String(l)}`}
-                    />
-                    <Bar dataKey="valor" fill="#10b981" radius={[3, 3, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </CardClicavel>
   )
 }
 
@@ -326,6 +377,7 @@ function BlocoRentabilidade({
   carregando,
   ano,
   empresaId,
+  empresaSelecionada,
 }: {
   balancos: import('@/types/finance').BalancoRecord[]
   dres: DreRecord[]
@@ -334,6 +386,7 @@ function BlocoRentabilidade({
   carregando: boolean
   ano: number
   empresaId: string | null
+  empresaSelecionada: boolean
 }) {
   const cards = useMemo(() => {
     const bAtivo = consolidarBalancoAnual(balancos, ano)
@@ -432,57 +485,65 @@ function BlocoRentabilidade({
   }, [balancos, dres, ano, empresaId, rentabilidade, temMovimento])
 
   return (
-    <Card>
-      <CabecalhoSecao
-        ordem="3º"
-        titulo="Análise de Rentabilidade"
-        icone={Percent}
-        destaque={`Exercício ${ano}`}
-      />
-      <CardContent className="space-y-3">
-        {carregando ? (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-20 rounded-lg" />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-            {cards.map((card) => {
-              const faixa = getStatus(card.valor, LIMIARES_RENTABILIDADE[card.id])
-              const cores = CORES_FAIXA[faixa]
-              return (
-                <div
-                  key={card.id}
-                  className="relative overflow-hidden rounded-xl border bg-white p-3 shadow-sm dark:bg-slate-900"
-                >
-                  <div className={`absolute top-0 left-0 right-0 h-1 ${cores.strip} opacity-80`} />
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {card.nome} ({card.sigla})
-                  </div>
+    <CardClicavel
+      to="/gerencial/rentabilidade"
+      rotulo="Ver detalhes da Análise de Rentabilidade"
+      habilitado={empresaSelecionada}
+    >
+      <Card className="cursor-pointer transition-shadow hover:shadow-md motion-reduce:transition-none">
+        <CabecalhoSecao
+          ordem="3º"
+          titulo="Análise de Rentabilidade"
+          icone={Percent}
+          destaque={`Exercício ${ano}`}
+        />
+        <CardContent className="space-y-3">
+          {carregando ? (
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <Skeleton key={i} className="h-20 rounded-lg" />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+              {cards.map((card) => {
+                const faixa = getStatus(card.valor, LIMIARES_RENTABILIDADE[card.id])
+                const cores = CORES_FAIXA[faixa]
+                return (
                   <div
-                    className={`mt-1 text-xl font-black tabular-nums tracking-tight ${cores.valor}`}
+                    key={card.id}
+                    className="relative overflow-hidden rounded-xl border bg-white p-3 shadow-sm dark:bg-slate-900"
                   >
-                    {card.valor === null ? '—' : `${formatNumber(card.valor, 2)}${card.sufixo}`}
-                  </div>
-                  <div className="mt-1 pt-1 text-[10px] text-slate-500 dark:text-slate-400">
-                    <Badge
-                      variant="outline"
-                      className={`${cores.badge} text-[9px] font-semibold whitespace-nowrap`}
+                    <div
+                      className={`absolute top-0 left-0 right-0 h-1 ${cores.strip} opacity-80`}
+                    />
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      {card.nome} ({card.sigla})
+                    </div>
+                    <div
+                      className={`mt-1 text-xl font-black tabular-nums tracking-tight ${cores.valor}`}
                     >
-                      {faixa === 'indefinido' ? ROTULO_SEM_DADOS : `Faixa ${faixa}`}
-                    </Badge>
+                      {card.valor === null ? '—' : `${formatNumber(card.valor, 2)}${card.sufixo}`}
+                    </div>
+                    <div className="mt-1 pt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                      <Badge
+                        variant="outline"
+                        className={`${cores.badge} text-[9px] font-semibold whitespace-nowrap`}
+                      >
+                        {faixa === 'indefinido' ? ROTULO_SEM_DADOS : `Faixa ${faixa}`}
+                      </Badge>
+                    </div>
                   </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-        {!carregando && !temMovimento && (
-          <AvisoSemDados mensagem="Sem DRE registrada e sem lançamentos suficientes para apurar a rentabilidade do exercício selecionado. Os indicadores ficam como '—' até que haja apuração." />
-        )}
-      </CardContent>
-    </Card>
+                )
+              })}
+            </div>
+          )}
+          {!carregando && !temMovimento && (
+            <AvisoSemDados mensagem="Sem DRE registrada e sem lançamentos suficientes para apurar a rentabilidade do exercício selecionado. Os indicadores ficam como '—' até que haja apuração." />
+          )}
+        </CardContent>
+      </Card>
+    </CardClicavel>
   )
 }
 
@@ -514,12 +575,14 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             temDados={resumos.dreTemDados}
             carregando={resumos.carregando}
             ano={resumos.ano}
+            empresaSelecionada={!!selectedEmpresaId}
           />
           <BlocoFaturamento
             faturamento={resumos.faturamento}
             temDados={resumos.faturamentoTemDados}
             carregando={resumos.carregando}
             ano={resumos.ano}
+            empresaSelecionada={!!selectedEmpresaId}
           />
           <BlocoRentabilidade
             balancos={balancos}
@@ -529,6 +592,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             carregando={resumos.carregando}
             ano={resumos.ano}
             empresaId={selectedEmpresaId}
+            empresaSelecionada={!!selectedEmpresaId}
           />
         </div>
       )}
