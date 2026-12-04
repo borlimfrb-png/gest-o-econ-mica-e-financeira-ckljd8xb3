@@ -21,6 +21,26 @@ export interface GrupoDespesaLinha {
   contas: { id: string; nome: string; codigo?: string }[]
   /** Composição do grupo por categoria (fixa vs variável) — para exibição na tela. */
   composicao: { fixas: number; variaveis: number }
+  /**
+   * Detalhamento por conta (drill-down): mesma lista de `contas`, mas com os
+   * valores do período e o percentual de participação dentro do grupo.
+   */
+  contasDetalhe: ContaComposicaoGrupo[]
+}
+
+/** Conta dentro de um grupo, com os valores que compõem o total do grupo. */
+export interface ContaComposicaoGrupo {
+  id: string
+  nome: string
+  codigo?: string
+  /** Classificação DRE da conta dentro do grupo (Fixa ou Variável). */
+  classificacao: 'Despesa Fixa' | 'Despesa Variável'
+  /** Valor líquido por mês (chave 'AAAA-MM') dentro do período da tela. */
+  valoresPorMes: Record<string, number>
+  /** Soma do período — a soma das contas confere com o totalPeriodo do grupo. */
+  totalPeriodo: number
+  /** Percentual da conta dentro do grupo (soma = 100%). */
+  participacaoPercentual: number
 }
 
 export interface EstudoGrupoDespesasResultado {
@@ -69,6 +89,7 @@ function agregarClassificacaoPorGrupo(
         percentuaisPorMes: {},
         percentualPeriodo: null,
         contas: [],
+        contasDetalhe: [],
         composicao: { fixas: 0, variaveis: 0 },
       }
       for (const m of meses) linha.valoresPorMes[m.chave] = 0
@@ -82,6 +103,15 @@ function agregarClassificacaoPorGrupo(
         (linha.valoresPorMes[m.chave] || 0) + (conta.valoresPorMes[m.chave] || 0)
     }
     linha.contas.push({ id: conta.id, nome: conta.nome, codigo: conta.codigo })
+    linha.contasDetalhe.push({
+      id: conta.id,
+      nome: conta.nome,
+      codigo: conta.codigo,
+      classificacao,
+      valoresPorMes: { ...conta.valoresPorMes },
+      totalPeriodo: conta.totalPeriodo,
+      participacaoPercentual: 0, // preenchido após a consolidação dos grupos
+    })
   }
 
   return grupoDre
@@ -189,6 +219,11 @@ export function calcularEstudoGrupoDespesas(
       linha.totalPeriodo,
       faturamentoTotalPeriodo,
     )
+    // Percentual de participação de cada conta dentro do próprio grupo (soma = 100%)
+    for (const detalhe of linha.contasDetalhe) {
+      detalhe.participacaoPercentual =
+        linha.totalPeriodo !== 0 ? (detalhe.totalPeriodo / linha.totalPeriodo) * 100 : 0
+    }
   }
 
   const temDados =

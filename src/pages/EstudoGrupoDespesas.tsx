@@ -59,6 +59,7 @@ import {
   calcularEstudoGrupoDespesas,
   GRUPO_DESPESA_FALLBACK,
   type EstudoGrupoDespesasResultado,
+  type GrupoDespesaLinha,
 } from '@/lib/estudoGrupoDespesasCalculo'
 import {
   exportarEstudoGrupoDespesasExcel,
@@ -71,6 +72,7 @@ import { contasService, planoContasService } from '@/services/financeService'
 import { useRealtime } from '@/hooks/use-realtime'
 import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
 import { EstadoVazioClienteCard } from '@/components/EstadoVazioClienteCard'
+import { ModalDetalheContasGrupo } from '@/components/estudoGrupoDespesas/ModalDetalheContasGrupo'
 
 const MESES_OPCOES = [
   { valor: 1, nome: 'Janeiro' },
@@ -122,6 +124,9 @@ export default function EstudoGrupoDespesas() {
 
   // Grupo em foco no gráfico de evolução (null = todos os grupos)
   const [grupoFoco, setGrupoFoco] = useState<string | null>(null)
+
+  // Drill-down: composição por conta do grupo selecionado (Dialog) — null = fechado
+  const [grupoDetalhe, setGrupoDetalhe] = useState<GrupoDespesaLinha | null>(null)
 
   useEffect(() => {
     if (selectedAno) setAnoInicial(selectedAno)
@@ -820,9 +825,15 @@ export default function EstudoGrupoDespesas() {
                               ),
                             }}
                           />
-                          <span className="truncate" title={g.contas.map((c) => c.nome).join(', ')}>
+                          <button
+                            type="button"
+                            onClick={() => setGrupoDetalhe(g)}
+                            className="truncate text-left underline decoration-dotted underline-offset-2 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm cursor-pointer"
+                            title={`Ver contas que compõem o grupo ${g.grupo}`}
+                            aria-label={`Ver composição por conta do grupo ${g.grupo}`}
+                          >
                             {g.grupo}
-                          </span>
+                          </button>
                           <span className="text-[9.5px] font-medium text-slate-400">
                             ({g.contas.length} conta{g.contas.length !== 1 ? 's' : ''})
                           </span>
@@ -953,6 +964,23 @@ export default function EstudoGrupoDespesas() {
           )}
         </CardContent>
       </Card>
+
+      {/* Drill-down: composição do grupo por conta (Dialog) */}
+      <ModalDetalheContasGrupo
+        open={grupoDetalhe !== null}
+        onOpenChange={(aberto) => {
+          if (!aberto) setGrupoDetalhe(null)
+        }}
+        grupo={grupoDetalhe}
+        meses={estudo.meses}
+        nomeEmpresa={
+          isGrupoAtivo && grupoAtivo
+            ? `Grupo ${grupoAtivo.nome}`
+            : selectedEmpresa?.nome || 'Consolidado Geral'
+        }
+        ano={anoInicial}
+        carregando={loading}
+      />
     </div>
   )
 }
