@@ -304,6 +304,13 @@ function BlocoDreGerencial({
                 </Badge>
                 <span>Receitas do período: {formatCurrency(dre.totalReceitasPeriodo)}</span>
               </div>
+              {comparativo && (
+                <BlocoComparativoResumo
+                  dadosPorAno={comparativo.dadosPorAno}
+                  anoBase={comparativo.anoBase}
+                  colunas={COLUNAS_DRE}
+                />
+              )}
             </>
           )}
         </CardContent>
@@ -321,12 +328,14 @@ function BlocoFaturamento({
   carregando,
   ano,
   empresaSelecionada,
+  comparativo,
 }: {
   faturamento: import('@/lib/analiseFaturamentoCalculo').AnaliseFaturamentoResultado | null
   temDados: boolean
   carregando: boolean
   ano: number
   empresaSelecionada: boolean
+  comparativo?: ComparativoResumoProps['comparativo']
 }) {
   const drillDown = useDrillDown()
 
@@ -411,6 +420,13 @@ function BlocoFaturamento({
                   </div>
                 </div>
               </div>
+              {comparativo && (
+                <BlocoComparativoResumo
+                  dadosPorAno={comparativo.dadosPorAno}
+                  anoBase={comparativo.anoBase}
+                  colunas={COLUNAS_FATURAMENTO}
+                />
+              )}
               <div className="rounded-lg border p-3">
                 <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                   Faturamento mensal {ano}
@@ -482,6 +498,7 @@ function BlocoRentabilidade({
   ano,
   empresaId,
   empresaSelecionada,
+  comparativo,
 }: {
   balancos: import('@/types/finance').BalancoRecord[]
   dres: DreRecord[]
@@ -491,6 +508,7 @@ function BlocoRentabilidade({
   ano: number
   empresaId: string | null
   empresaSelecionada: boolean
+  comparativo?: ComparativoResumoProps['comparativo']
 }) {
   const cards = useMemo(() => {
     const bAtivo = consolidarBalancoAnual(balancos, ano)
@@ -642,6 +660,13 @@ function BlocoRentabilidade({
               })}
             </div>
           )}
+          {comparativo && (
+            <BlocoComparativoResumo
+              dadosPorAno={comparativo.dadosPorAno}
+              anoBase={comparativo.anoBase}
+              colunas={COLUNAS_RENTABILIDADE}
+            />
+          )}
           {!carregando && !temMovimento && (
             <AvisoSemDados mensagem="Sem DRE registrada e sem lançamentos suficientes para apurar a rentabilidade do exercício selecionado. Os indicadores ficam como '—' até que haja apuração." />
           )}
@@ -658,6 +683,37 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
   const { selectedEmpresaId, selectedAno } = useFilter()
   const resumos = useResumosApresentacao(selectedEmpresaId, selectedAno)
 
+  // Comparativo entre anos (switch + chips na barra do cabeçalho)
+  const [comparativoAtivo, setComparativoAtivo] = useState(false)
+  const [anosSelecionados, setAnosSelecionados] = useState<number[]>([])
+
+  const comparativo = useMemo<{ dadosPorAno: AnoResumoComparado[]; anoBase: number } | null>(() => {
+    if (!comparativoAtivo || !resumos.temEmpresa || resumos.carregando) return null
+    const anosComparados = Array.from(new Set(anosSelecionados.filter((a) => a !== selectedAno)))
+    if (anosComparados.length === 0) return null
+    const dadosPorAno = calcularComparativoResumosAnos({
+      anoBase: selectedAno,
+      anosComparados,
+      lancamentos: resumos.lancamentos,
+      contas: resumos.contas,
+      planoContas: resumos.planoContas,
+      balancos,
+      dres,
+    })
+    return { dadosPorAno, anoBase: selectedAno }
+  }, [
+    comparativoAtivo,
+    resumos.temEmpresa,
+    resumos.carregando,
+    resumos.lancamentos,
+    resumos.contas,
+    resumos.planoContas,
+    anosSelecionados,
+    selectedAno,
+    balancos,
+    dres,
+  ])
+
   return (
     <section aria-label="Resumo Executivo" className="space-y-4">
       <div className="flex items-center gap-2">
@@ -669,6 +725,16 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
           {empresaNome ? `${empresaNome} · ${selectedAno}` : `Exercício ${selectedAno}`}
         </span>
       </div>
+      <BarraComparativoAnosResumos
+        ativo={comparativoAtivo}
+        onAtivoChange={setComparativoAtivo}
+        anosDisponiveis={extrairAnosDisponiveisResumos(resumos.lancamentos, selectedAno)}
+        anosSelecionados={anosSelecionados}
+        onAnosSelecionadosChange={setAnosSelecionados}
+        anoBase={selectedAno}
+        dadosPorAno={comparativo?.dadosPorAno}
+        disabled={!resumos.temEmpresa}
+      />
 
       {!resumos.temEmpresa ? (
         <AvisoSemDados mensagem="Selecione uma empresa no filtro global para exibir os resumos executivos." />
@@ -678,6 +744,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             dre={resumos.dre}
             temDados={resumos.dreTemDados}
             carregando={resumos.carregando}
+            comparativo={comparativo}
             ano={resumos.ano}
             empresaSelecionada={!!selectedEmpresaId}
           />
@@ -685,6 +752,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             faturamento={resumos.faturamento}
             temDados={resumos.faturamentoTemDados}
             carregando={resumos.carregando}
+            comparativo={comparativo}
             ano={resumos.ano}
             empresaSelecionada={!!selectedEmpresaId}
           />
@@ -694,6 +762,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             rentabilidade={resumos.rentabilidade}
             temMovimento={resumos.rentabilidadeTemDados}
             carregando={resumos.carregando}
+            comparativo={comparativo}
             ano={resumos.ano}
             empresaId={selectedEmpresaId}
             empresaSelecionada={!!selectedEmpresaId}
@@ -706,6 +775,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             ano={resumos.ano}
             carregando={resumos.carregando}
             empresaSelecionada={!!selectedEmpresaId}
+            comparativo={comparativo}
           />
           <BlocoDespesasVariaveis
             lancamentos={resumos.lancamentos}
@@ -715,6 +785,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             ano={resumos.ano}
             carregando={resumos.carregando}
             empresaSelecionada={!!selectedEmpresaId}
+            comparativo={comparativo}
           />
           <BlocoMargemContribuicao
             lancamentos={resumos.lancamentos}
@@ -723,6 +794,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             ano={resumos.ano}
             carregando={resumos.carregando}
             empresaSelecionada={!!selectedEmpresaId}
+            comparativo={comparativo}
           />
           <BlocoFluxoCaixaDre
             lancamentos={resumos.lancamentos}
@@ -732,6 +804,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             ano={resumos.ano}
             carregando={resumos.carregando}
             empresaSelecionada={!!selectedEmpresaId}
+            comparativo={comparativo}
           />
         </div>
       )}

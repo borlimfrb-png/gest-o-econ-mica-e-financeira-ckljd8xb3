@@ -56,6 +56,7 @@ interface PropsBlocoBase {
   ano: number
   carregando: boolean
   empresaSelecionada: boolean
+  comparativo?: ComparativoResumoProps['comparativo']
 }
 
 function cabecalhoKpi(label: string, valor: string, corValor = '') {
