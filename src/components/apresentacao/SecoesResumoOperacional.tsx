@@ -29,6 +29,19 @@ import type { MesItem } from '@/lib/dreGerencialTypes'
 import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
 import { formatCurrency, formatPercent } from '@/lib/financeCalculations'
 import { AvisoSemDados, CabecalhoSecao, CardClicavel } from './resumoBase'
+import {
+  BlocoComparativoResumo,
+  COLUNAS_DESPESAS_FIXAS,
+  COLUNAS_DESPESAS_VARIAVEIS,
+  COLUNAS_FLUXO_CAIXA,
+  COLUNAS_MARGEM_CONTRIBUICAO,
+} from './BlocoComparativoResumo'
+import type { AnoResumoComparado } from '@/lib/comparativoResumosApresentacao'
+
+/** Dados do comparativo entre anos, calculados na seção (SecoesResumoExecutivo). */
+export interface ComparativoResumoProps {
+  comparativo?: { dadosPorAno: AnoResumoComparado[]; anoBase: number } | null
+}
 
 const VERDE_BARRA = '#10b981'
 const VERDE_CLARO_BARRA = '#a7f3d0'
@@ -107,6 +120,7 @@ export function BlocoDespesasFixas({
   ano,
   carregando,
   empresaSelecionada,
+  comparativo,
 }: PropsBlocoBase) {
   const analise = useMemo<DespesasFixasAnaliseResultado | null>(
     () => calcularAnaliseDespesasFixas(lancamentos, contas, meses, planoContas),
@@ -205,6 +219,13 @@ export function BlocoDespesasFixas({
                       : 'text-emerald-700 dark:text-emerald-400',
                 )}
               </div>
+              {comparativo && (
+                <BlocoComparativoResumo
+                  dadosPorAno={comparativo.dadosPorAno}
+                  anoBase={comparativo.anoBase}
+                  colunas={COLUNAS_DESPESAS_FIXAS}
+                />
+              )}
               {graficoMensalCompacto({
                 dados: dadosGrafico,
                 cor: VERDE_BARRA,
@@ -229,6 +250,7 @@ export function BlocoDespesasVariaveis({
   ano,
   carregando,
   empresaSelecionada,
+  comparativo,
 }: PropsBlocoBase) {
   const analise = useMemo<DespesasVariaveisAnaliseResultado | null>(
     () => calcularAnaliseDespesasVariaveis(lancamentos, contas, meses, planoContas),
@@ -282,6 +304,13 @@ export function BlocoDespesasVariaveis({
                   formatCurrency(analise!.faturamentoTotalPeriodo),
                 )}
               </div>
+              {comparativo && (
+                <BlocoComparativoResumo
+                  dadosPorAno={comparativo.dadosPorAno}
+                  anoBase={comparativo.anoBase}
+                  colunas={COLUNAS_DESPESAS_VARIAVEIS}
+                />
+              )}
               {graficoMensalCompacto({
                 dados: dadosGrafico,
                 cor: AZUL_BARRA,
@@ -305,6 +334,7 @@ export function BlocoMargemContribuicao({
   ano,
   carregando,
   empresaSelecionada,
+  comparativo,
 }: Omit<PropsBlocoBase, 'meses'>) {
   const resultado = useMemo<MargemContribuicaoResultado | null>(
     () => calcularMargemContribuicao({ lancamentos, contas, planoContas, anoAtual: ano }),
@@ -348,6 +378,13 @@ export function BlocoMargemContribuicao({
                   formatCurrency(anoAtivo.totalDespesasVariaveis),
                 )}
               </div>
+              {comparativo && (
+                <BlocoComparativoResumo
+                  dadosPorAno={comparativo.dadosPorAno}
+                  anoBase={comparativo.anoBase}
+                  colunas={COLUNAS_MARGEM_CONTRIBUICAO}
+                />
+              )}
               <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
                 A margem de contribuição da tela oficial parte de: Receita − despesas variáveis,
                 conta a conta do plano, igual ao cálculo matricial da DRE Gerencial. A tela completa
@@ -373,6 +410,7 @@ export function BlocoFluxoCaixaDre({
   ano,
   carregando,
   empresaSelecionada,
+  comparativo,
 }: PropsBlocoBase) {
   const fluxo = useMemo<FluxoCaixaDreResultado | null>(
     () => calcularFluxoCaixaDre(lancamentos, contas, meses, planoContas),
@@ -445,6 +483,13 @@ export function BlocoFluxoCaixaDre({
                   formatCurrency(fluxo.saldoAcumulado.saldoFinal),
                 )}
               </div>
+              {comparativo && (
+                <BlocoComparativoResumo
+                  dadosPorAno={comparativo.dadosPorAno}
+                  anoBase={comparativo.anoBase}
+                  colunas={COLUNAS_FLUXO_CAIXA}
+                />
+              )}
               {graficoMensalCompacto({
                 dados: dadosGrafico,
                 cor: VERDE_CLARO_BARRA,

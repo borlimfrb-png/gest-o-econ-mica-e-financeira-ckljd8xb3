@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   BarChart,
@@ -38,7 +38,20 @@ import {
   BlocoDespesasVariaveis,
   BlocoFluxoCaixaDre,
   BlocoMargemContribuicao,
+  ComparativoResumoProps,
 } from './SecoesResumoOperacional'
+import {
+  BlocoComparativoResumo,
+  COLUNAS_DRE,
+  COLUNAS_FATURAMENTO,
+  COLUNAS_RENTABILIDADE,
+} from './BlocoComparativoResumo'
+import { BarraComparativoAnosResumos } from './BarraComparativoAnosResumos'
+import {
+  calcularComparativoResumosAnos,
+  extrairAnosDisponiveisResumos,
+  type AnoResumoComparado,
+} from '@/lib/comparativoResumosApresentacao'
 
 interface SecoesResumoExecutivoProps {
   balancos: BalancoRecord[]
@@ -191,12 +204,14 @@ function BlocoDreGerencial({
   dre,
   temDados,
   carregando,
+  comparativo,
   ano,
   empresaSelecionada,
 }: {
   dre: import('@/lib/dreGerencialTypes').DreMatrizResultado | null
   temDados: boolean
   carregando: boolean
+  comparativo?: ComparativoResumoProps['comparativo']
   ano: number
   empresaSelecionada: boolean
 }) {
