@@ -48,6 +48,12 @@ import {
 } from './BlocoComparativoResumo'
 import { BarraComparativoAnosResumos } from './BarraComparativoAnosResumos'
 import {
+  GraficoDreMensal,
+  GraficoMargemMensal,
+  useDadosGraficoDreMensal,
+  useDadosGraficoMargemMensal,
+} from './GraficosResumoMensal'
+import {
   calcularComparativoResumosAnos,
   extrairAnosDisponiveisResumos,
   type AnoResumoComparado,
@@ -216,6 +222,7 @@ function BlocoDreGerencial({
   empresaSelecionada: boolean
 }) {
   const drillDown = useDrillDown()
+  const dadosGraficoDre = useDadosGraficoDreMensal(dre, ano)
 
   const linhas = useMemo(() => {
     if (!dre) return []
@@ -291,6 +298,7 @@ function BlocoDreGerencial({
                   </span>
                 </div>
               </div>
+              <GraficoDreMensal dados={dadosGraficoDre} titulo={`DRE Gerencial mensal ${ano}`} />
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <Badge
                   variant="outline"
@@ -492,6 +500,7 @@ function BlocoFaturamento({
 function BlocoRentabilidade({
   balancos,
   dres,
+  dre,
   rentabilidade,
   temMovimento,
   carregando,
@@ -502,6 +511,7 @@ function BlocoRentabilidade({
 }: {
   balancos: import('@/types/finance').BalancoRecord[]
   dres: DreRecord[]
+  dre: import('@/lib/dreGerencialTypes').DreMatrizResultado | null
   rentabilidade: import('@/lib/analiseRentabilidadeCalculo').AnaliseRentabilidadeResultado | null
   temMovimento: boolean
   carregando: boolean
@@ -510,6 +520,10 @@ function BlocoRentabilidade({
   empresaSelecionada: boolean
   comparativo?: ComparativoResumoProps['comparativo']
 }) {
+  // Série mensal da margem líquida: derivada dos lançamentos já carregados
+  // (calcularDreGerencialMatriz, mesmo motor do bloco DRE) — sem nova consulta.
+  const dadosGraficoMargem = useDadosGraficoMargemMensal(dre, ano)
+
   const cards = useMemo(() => {
     const bAtivo = consolidarBalancoAnual(balancos, ano)
     // Mesmo fallback do HUB: DRE registrada; sem dados, sintética por lançamentos
@@ -660,6 +674,12 @@ function BlocoRentabilidade({
               })}
             </div>
           )}
+          {!carregando && temMovimento && (
+            <GraficoMargemMensal
+              dados={dadosGraficoMargem}
+              titulo={`Margem líquida mensal ${ano}`}
+            />
+          )}
           {comparativo && (
             <BlocoComparativoResumo
               dadosPorAno={comparativo.dadosPorAno}
@@ -759,6 +779,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
           <BlocoRentabilidade
             balancos={balancos}
             dres={dres}
+            dre={resumos.dre}
             rentabilidade={resumos.rentabilidade}
             temMovimento={resumos.rentabilidadeTemDados}
             carregando={resumos.carregando}

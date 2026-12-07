@@ -37,6 +37,12 @@ import {
   COLUNAS_MARGEM_CONTRIBUICAO,
 } from './BlocoComparativoResumo'
 import type { AnoResumoComparado } from '@/lib/comparativoResumosApresentacao'
+import {
+  GraficoFluxoCaixaMensal,
+  GraficoMargemContribuicaoMensal,
+  useDadosGraficoFluxoMensal,
+  useDadosGraficoMargemContribuicao,
+} from './GraficosResumoMensal'
 
 /** Dados do comparativo entre anos, calculados na seção (SecoesResumoExecutivo). */
 export interface ComparativoResumoProps {
@@ -345,6 +351,10 @@ export function BlocoMargemContribuicao({
   const anoAtivo = resultado?.anoAtivo ?? null
   const temDados = !!anoAtivo?.temDados
 
+  // Série mensal da MC (receita − variáveis), derivada da matriz DRE
+  // (lancamentos já carregados — sem nova consulta ao banco).
+  const dadosGraficoMc = useDadosGraficoMargemContribuicao(anoAtivo, ano)
+
   return (
     <CardClicavel
       to="/gerencial/margem-contribuicao"
@@ -386,6 +396,10 @@ export function BlocoMargemContribuicao({
                   colunas={COLUNAS_MARGEM_CONTRIBUICAO}
                 />
               )}
+              <GraficoMargemContribuicaoMensal
+                dados={dadosGraficoMc}
+                titulo={`Margem de contribuição mensal ${ano}`}
+              />
               <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
                 A margem de contribuição da tela oficial parte de: Receita − despesas variáveis,
                 conta a conta do plano, igual ao cálculo matricial da DRE Gerencial. A tela completa
@@ -427,14 +441,7 @@ export function BlocoFluxoCaixaDre({
     )
   }, [fluxo])
 
-  const dadosGrafico = useMemo(() => {
-    if (!fluxo) return []
-    return fluxo.meses.map((m) => ({
-      mes: m.chave.slice(5),
-      mesNumero: m.mes,
-      valor: fluxo.fluxoCaixaTotal.valoresPorMes[m.chave] || 0,
-    }))
-  }, [fluxo])
+  const dadosGrafico = useDadosGraficoFluxoMensal(fluxo, ano)
 
   return (
     <CardClicavel
@@ -491,11 +498,10 @@ export function BlocoFluxoCaixaDre({
                   colunas={COLUNAS_FLUXO_CAIXA}
                 />
               )}
-              {graficoMensalCompacto({
-                dados: dadosGrafico,
-                cor: VERDE_CLARO_BARRA,
-                ariaSerie: `Fluxo de caixa mensal ${ano}`,
-              })}
+              <GraficoFluxoCaixaMensal
+                dados={dadosGrafico}
+                titulo={`Fluxo de caixa mensal ${ano}`}
+              />
             </>
           )}
         </CardContent>
