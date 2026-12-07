@@ -21,6 +21,9 @@ export const FERRAMENTAS_HUB_CLIENTE: Record<string, ModuloSistema> = {
   indicadores: 'cliente_indicadores',
   'agente-ia': 'cliente_agente_ia',
   'fluxo-caixa': 'gerencial_fluxo_caixa',
+  // Apresentação de Indicadores: 1º card do hub (cliente e gerencial) aponta
+  // para /indicadores/apresentacao, guardada pelo módulo 'indicadores'.
+  'apresentacao-indicadores': 'indicadores',
 }
 
 /** Retorna true quando o card do hub pode ser exibido para o usuário. */

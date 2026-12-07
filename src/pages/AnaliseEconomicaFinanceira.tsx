@@ -22,6 +22,7 @@ import {
   Cpu,
   LineChart,
   Wallet,
+  Presentation,
 } from 'lucide-react'
 import { useFilter } from '@/contexts/FilterContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -386,6 +387,25 @@ export default function AnaliseEconomicaFinanceira() {
 
   const atalhos: HubShortcut[] = useMemo(() => {
     const lista: HubShortcut[] = [
+      {
+        // Apresentação de Indicadores: SEMPRE em primeiro lugar no hub (cliente e
+        // gerencial). A tela /indicadores/apresentacao lê empresa/grupo e ano do
+        // FilterContext global — não usa useParams de empresa.
+        id: 'apresentacao-indicadores',
+        titulo: 'Apresentação de Indicadores',
+        subtitulo: 'Resumos Executivos & Comparativo entre Anos',
+        descricao:
+          'Sete resumos executivos prontos para apresentação: DRE Gerencial, Faturamento, Rentabilidade, Despesas Fixas, Despesas Variáveis, Margem de Contribuição e Fluxo de Caixa, com comparativo entre anos.',
+        badge: 'Apresentação',
+        badgeVariant: 'emerald',
+        icon: Presentation,
+        gradient: 'from-[#0B1F3A] via-[#0E3534] to-[#124B40]',
+        borderGlow: 'hover:border-emerald-400/70 hover:shadow-emerald-500/15',
+        iconBg:
+          'bg-gradient-to-tr from-emerald-500/25 to-teal-600/20 text-emerald-300 border-emerald-400/40',
+        rota: () => '/indicadores/apresentacao',
+        metricasTexto: 'DRE, Faturamento, Rentabilidade, Despesas, MC e Fluxo de Caixa',
+      },
       {
         id: 'balanco',
         titulo: 'Balanço Patrimonial',
