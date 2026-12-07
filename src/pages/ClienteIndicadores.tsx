@@ -76,6 +76,7 @@ export default function ClienteIndicadores() {
   const [contas, setContas] = useState<ContaRecord[]>([])
   const [planoContas, setPlanoContas] = useState<PlanoContaRecord[]>([])
   const [balanco, setBalanco] = useState<BalancoRecord | null>(null)
+  const [semDadosNoExercicio, setSemDadosNoExercicio] = useState(false)
 
   const currentYear = selectedAno || new Date().getFullYear()
   const [anoInicial, setAnoInicial] = useState<number>(currentYear)
@@ -142,7 +143,12 @@ export default function ClienteIndicadores() {
       let balancoPromise: Promise<BalancoRecord | null>
 
       if (isGrupoSelecionado && selectedEmpresaId) {
-        lancsPromise = lancamentosService.getAll({ expandRelations: true })
+        // Padrão do hub: com grupo ativo, desagregar via empresasIdsAtivas —
+        // NUNCA consultar lancamentos por 'grupo-XXX' (nenhum lançamento tem esse id).
+        lancsPromise =
+          empresasIdsAtivas.length > 0
+            ? lancamentosService.getAll({ empresasIds: empresasIdsAtivas, expandRelations: true })
+            : lancamentosService.getAll({ expandRelations: true })
         contasPromise = contasService.getAll(
           empresasIdsAtivas.length > 0 ? { empresasIds: empresasIdsAtivas } : undefined,
         )
@@ -189,6 +195,12 @@ export default function ClienteIndicadores() {
         planosPromise,
         balancoPromise,
       ])
+
+      // Aviso honesto: exercício sem lançamentos não pode parecer tela quebrada
+      // (nem mostrar zeros enganosos) — a tela usa esse estado para o banner.
+      setSemDadosNoExercicio(
+        lancamentosList.length === 0 && !balancoItem && contasList.length === 0,
+      )
 
       setContas(Array.from(new Map(contasList.map((i) => [i.id, i])).values()))
       setLancamentos(lancamentosList)
@@ -309,8 +321,22 @@ export default function ClienteIndicadores() {
         </div>
       </div>
 
+      {/* Aviso honesto: exercício/empresa sem NENHUM dado financeiro */}
+      {semDadosNoExercicio && !loading && (
+        <Card className="bg-slate-50 dark:bg-slate-900/40 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 shadow-sm">
+          <CardContent className="p-4 flex items-center gap-3">
+            <Info className="w-5 h-5 text-slate-500 shrink-0" />
+            <div className="text-xs sm:text-sm">
+              <strong>Sem dados para o exercício {anoInicial}.</strong> Não há lançamentos, contas
+              nem balanço no período para a empresa/grupo selecionado — os indicadores mostram "Sem
+              dados" até que existam lançamentos nesse exercício.
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Alerta quando NÃO houver balanço no período */}
-      {!painelResultado.temBalancoNoPeriodo && (
+      {!painelResultado.temBalancoNoPeriodo && !semDadosNoExercicio && (
         <Card className="bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 shadow-sm">
           <CardContent className="p-4 flex items-center gap-3">
             <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
