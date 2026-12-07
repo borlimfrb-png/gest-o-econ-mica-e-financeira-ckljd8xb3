@@ -1340,13 +1340,18 @@ export const planoContasService = {
 export const lancamentosService = {
   async getAll(options?: {
     empresaId?: string
+    empresasIds?: string[]
     data?: string
     dataInicio?: string
     dataFim?: string
     expandRelations?: boolean
   }): Promise<LancamentoRecord[]> {
     const filters: string[] = []
-    if (options?.empresaId) {
+    // Grupo: uma consulta cobrindo todas as empresas informadas (mesmo critério de buildEmpresasFilter)
+    const idsGrupo = (options?.empresasIds || []).filter(Boolean)
+    if (idsGrupo.length > 0) {
+      filters.push('(' + idsGrupo.map((id) => `empresa = '${id}'`).join(' || ') + ')')
+    } else if (options?.empresaId) {
       filters.push(`empresa = '${options.empresaId}'`)
     }
     if (options?.data) {
