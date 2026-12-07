@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useFilter } from '@/contexts/FilterContext'
@@ -22,6 +22,11 @@ import {
   type PainelIndicadoresResultado,
   type ItemIndicadorFinanceiro,
 } from '@/lib/indicadoresFinanceirosCalculo'
+import {
+  calcularComparativoKpisAnoAnterior,
+  formatValorKpiAnoAnterior,
+  variacaoSetaETextoKpi,
+} from '@/lib/comparativoIndicadoresCliente'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { BorlimLogo } from '@/components/BorlimLogo'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -76,7 +81,13 @@ export default function ClienteIndicadores() {
   const [contas, setContas] = useState<ContaRecord[]>([])
   const [planoContas, setPlanoContas] = useState<PlanoContaRecord[]>([])
   const [balanco, setBalanco] = useState<BalancoRecord | null>(null)
+  const [balancos, setBalancos] = useState<BalancoRecord[]>([])
   const [semDadosNoExercicio, setSemDadosNoExercicio] = useState(false)
+  // Regra de escolha do melhor balanço do ANO ANTERIOR, capturada pela carga —
+  // o memo do comparativo YoY a usa para escolher o balanço de comparação.
+  const selecionarMelhorBalancoMem = useRef<(list: BalancoRecord[]) => BalancoRecord | null>(
+    () => null,
+  )
 
   const currentYear = selectedAno || new Date().getFullYear()
   const [anoInicial, setAnoInicial] = useState<number>(currentYear)
@@ -129,18 +140,25 @@ export default function ClienteIndicadores() {
         )
       }
 
-      const selecionarMelhorBalanco = (list: BalancoRecord[]): BalancoRecord | null => {
-        const doAno = list.filter((b) => Number(b.ano) === Number(anoInicial))
+      const selecionarMelhorBalanco = (
+        list: BalancoRecord[],
+        ano: number,
+      ): BalancoRecord | null => {
+        const doAno = list.filter((b) => Number(b.ano) === Number(ano))
         const comDados = doAno.filter((b) => extrairSomaBalanco(b) > 0)
         if (comDados.length === 0) return null
         comDados.sort((a, b) => Number(b.mes ?? 12) - Number(a.mes ?? 12))
         return comDados[0]
       }
+      // Regra de escolha de balanço do ANO ANTERIOR para o comparativo YoY:
+      // mesma função que escolhe o balanço do exercício selecionado, outro ano.
+      selecionarMelhorBalancoMem.current = (list: BalancoRecord[]) =>
+        selecionarMelhorBalanco(list, anoInicial - 1)
 
       let lancsPromise: Promise<LancamentoRecord[]>
       let contasPromise: Promise<ContaRecord[]>
       let planosPromise: Promise<PlanoContaRecord[]>
-      let balancoPromise: Promise<BalancoRecord | null>
+      let balancosPromise: Promise<BalancoRecord[]>
 
       if (isGrupoSelecionado && selectedEmpresaId) {
         // Padrão do hub: com grupo ativo, desagregar via empresasIdsAtivas —
@@ -155,10 +173,7 @@ export default function ClienteIndicadores() {
         planosPromise = planoContasService.getAll(
           empresasIdsAtivas.length > 0 ? { empresasIds: empresasIdsAtivas } : undefined,
         )
-        balancoPromise = balancosService
-          .getByEmpresa(selectedEmpresaId)
-          .then((list) => selecionarMelhorBalanco(list))
-          .catch(() => null)
+        balancosPromise = balancosService.getByEmpresa(selectedEmpresaId).catch(() => [])
       } else if (empresaIdAlvo) {
         lancsPromise = lancamentosService.getAll({
           empresaId: empresaIdAlvo,
@@ -166,38 +181,33 @@ export default function ClienteIndicadores() {
         })
         contasPromise = contasService.getAll({ empresaId: empresaIdAlvo })
         planosPromise = planoContasService.getAll({ empresaId: empresaIdAlvo })
-        balancoPromise = balancosService
-          .getByEmpresa(empresaIdAlvo)
-          .then((list) => selecionarMelhorBalanco(list))
-          .catch(() => null)
+        balancosPromise = balancosService.getByEmpresa(empresaIdAlvo).catch(() => [])
       } else if (empresasIdsAtivas.length > 0) {
         const empOpts = { empresasIds: empresasIdsAtivas }
         lancsPromise = lancamentosService.getAll({ expandRelations: true })
         contasPromise = contasService.getAll(empOpts)
         planosPromise = planoContasService.getAll(empOpts)
-        balancoPromise = balancosService
+        balancosPromise = balancosService
           .getAll()
-          .then((allList) => {
-            const listAtivas = allList.filter((b) => empresasIdsAtivas.includes(b.empresa))
-            return selecionarMelhorBalanco(listAtivas)
-          })
-          .catch(() => null)
+          .then((allList) => allList.filter((b) => empresasIdsAtivas.includes(b.empresa)))
+          .catch(() => [])
       } else {
         lancsPromise = Promise.resolve([])
         contasPromise = Promise.resolve([])
         planosPromise = Promise.resolve([])
-        balancoPromise = Promise.resolve(null)
+        balancosPromise = Promise.resolve([])
       }
 
-      const [contasList, lancamentosList, planosList, balancoItem] = await Promise.all([
+      const [contasList, lancamentosList, planosList, balancosList] = await Promise.all([
         contasPromise,
         lancsPromise,
         planosPromise,
-        balancoPromise,
+        balancosPromise,
       ])
 
       // Aviso honesto: exercício sem lançamentos não pode parecer tela quebrada
       // (nem mostrar zeros enganosos) — a tela usa esse estado para o banner.
+      const balancoItem = selecionarMelhorBalanco(balancosList, anoInicial)
       setSemDadosNoExercicio(
         lancamentosList.length === 0 && !balancoItem && contasList.length === 0,
       )
@@ -205,6 +215,7 @@ export default function ClienteIndicadores() {
       setContas(Array.from(new Map(contasList.map((i) => [i.id, i])).values()))
       setLancamentos(lancamentosList)
       setPlanoContas(Array.from(new Map(planosList.map((i) => [i.id, i])).values()))
+      setBalancos(balancosList)
       setBalanco(balancoItem)
     } catch (err) {
       console.error('Erro ao carregar dados dos Indicadores Cliente:', err)
@@ -248,6 +259,53 @@ export default function ClienteIndicadores() {
     }
     return painelResultado.indicadores.filter((ind) => ind.categoria === categoriaAtiva)
   }, [painelResultado.indicadores, categoriaAtiva])
+
+  const anoAnterior = anoInicial - 1
+
+  // Comparações YoY: MESMOS dados (mesma consulta da tela, incluindo o grupo
+  // desagregado via empresasIdsAtivas) e MESMO motor de cálculo, só trocando o
+  // exercício para o ano anterior. Balanço do ano anterior vem da MESMA lista
+  // já carregada (mesma regra de escolha do melhor balanço, outro ano).
+  const painelResultadoAnoAnterior = useMemo<PainelIndicadoresResultado>(() => {
+    if (anoAnterior < 1990) {
+      return {
+        temBalancoNoPeriodo: false,
+        ano: anoAnterior,
+        indicadores: [],
+        resumoCategorias: [],
+        totaisDRE: {
+          receitaTotal: 0,
+          despesasVariaveisTotal: 0,
+          despesasFixasTotal: 0,
+          despesasFinanceirasTotal: 0,
+          lucroLiquidoTotal: 0,
+        },
+        totaisBalanco: {
+          ativoCirculante: 0,
+          realizavelLongoPrazo: 0,
+          ativoTotal: 0,
+          passivoCirculante: 0,
+          passivoNaoCirculante: 0,
+          patrimonioLiquido: 0,
+          estoques: 0,
+          contasReceber: 0,
+          fornecedores: 0,
+        },
+      }
+    }
+    return calcularPainelIndicadoresFinanceiros({
+      balanco: selecionarMelhorBalancoMem.current(balancos),
+      lancamentos,
+      contas,
+      meses: gerarListaMeses(anoAnterior, mesInicial, qtdMeses),
+      planoContas,
+      ano: anoAnterior,
+    })
+  }, [anoAnterior, balancos, lancamentos, contas, planoContas, mesInicial, qtdMeses])
+
+  const comparacoesKpi = useMemo(() => {
+    return calcularComparativoKpisAnoAnterior(painelResultado, painelResultadoAnoAnterior)
+  }, [painelResultado, painelResultadoAnoAnterior])
 
   return (
     <div className="space-y-6 pb-10 animate-fadeIn print:p-0 print:m-0 print:bg-white print:text-black">
@@ -372,6 +430,8 @@ export default function ClienteIndicadores() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {indicadoresFiltrados.map((ind) => {
           const badgeClass = getBadgeStatusStyle(ind.badgeVariant)
+          const comp = comparacoesKpi.get(ind.id)
+          const setaVariacao = variacaoSetaETextoKpi(comp)
 
           return (
             <Card
@@ -399,7 +459,7 @@ export default function ClienteIndicadores() {
               <CardContent className="pt-4 space-y-4">
                 <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 border border-slate-100 dark:border-slate-800">
                   <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold block">
-                    Valor Apurado
+                    Valor Apurado {anoInicial}
                   </span>
                   <span
                     className={`text-2xl font-black mt-0.5 block ${
@@ -413,6 +473,33 @@ export default function ClienteIndicadores() {
                       : 'sem dados de balanço para o período'}
                   </span>
                 </div>
+
+                {comp && (comp.valorAnoAnterior !== null || comp.deltaPercentual !== null) && (
+                  <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 border border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                        Ano Anterior ({anoAnterior})
+                      </span>
+                      {setaVariacao && (
+                        <span
+                          className={`text-[11px] font-bold ${setaVariacao.classeCor}`}
+                          title={`Δ% vs. ${anoAnterior}`}
+                        >
+                          {setaVariacao.seta} {setaVariacao.texto}
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`text-lg font-bold mt-0.5 block ${
+                        comp.valorAnoAnterior !== null
+                          ? 'text-slate-700 dark:text-slate-200'
+                          : 'text-slate-400 italic text-sm font-semibold'
+                      }`}
+                    >
+                      {formatValorKpiAnoAnterior(comp.valorAnoAnterior, ind.unidade)}
+                    </span>
+                  </div>
+                )}
 
                 <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed bg-blue-50/40 dark:bg-blue-950/20 p-2.5 rounded-lg border border-blue-100 dark:border-blue-900/30">
                   <div className="flex items-start gap-1.5">
