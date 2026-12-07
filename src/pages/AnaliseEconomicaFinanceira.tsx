@@ -1,5 +1,6 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import {
   Scale,
   BarChart3,
@@ -100,6 +101,8 @@ export default function AnaliseEconomicaFinanceira() {
     selectedAno,
     anosDisponiveis,
     userEmpresasIds,
+    isGrupoAtivo,
+    empresasIdsAtivas,
   } = useFilter()
   const isCliente = user?.role === 'cliente'
   const temMultiplosVinculos =
@@ -122,27 +125,36 @@ export default function AnaliseEconomicaFinanceira() {
   const [planoCad, setPlanoCad] = useState<PlanoContaRecord[]>([])
   const [tiposDespesasCad, setTiposDespesasCad] = useState<TipoDespesaRecord[]>([])
 
-  const empresaAtivaId =
-    selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-')
-      ? selectedEmpresaId
-      : selectedEmpresa?.id || null
+  // IDs efetivos para consultas de lançamentos/contas/plano: com GRUPO ativo, o
+  // id 'grupo-XXX' não existe na coleção lancamentos — consultar pela lista
+  // desagregada de empresas do grupo (mesmo critério do useResumosApresentacao).
+  // Empresa única segue igual a antes.
+  const idsConsulta: string[] = isGrupoAtivo
+    ? empresasIdsAtivas
+    : selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-')
+      ? [selectedEmpresaId]
+      : []
+  const filtroConsulta =
+    idsConsulta.length > 1 ? { empresasIds: idsConsulta } : { empresaId: idsConsulta[0] }
+  // Identificador da entidade ativa (pode ser 'grupo-XXX'): balancosService e
+  // dreService já consolidam ids de grupo; nunca usar como filtro de lancamentos.
+  const empresaAtivaId: string | null = selectedEmpresaId || null
 
   const empresaNome = selectedEmpresa?.nome || 'Empresa Ativa'
   const anoAtivo = selectedAno || new Date().getFullYear()
 
-  useEffect(() => {
-    let cancelado = false
-
-    const carregarDadosHub = async () => {
-      if (!empresaAtivaId) {
-        if (!cancelado) {
-          setTemDadosCliente(false)
-          setTodosBalancosEmpresa([])
-          setTodasDresEmpresa([])
-          setBalancosAno([])
-          setDresAno([])
-          setLancamentosAno([])
-        }
+  const carregarDadosHub = useCallback(
+    async (canceladoRef: { valor: boolean }) => {
+      if (idsConsulta.length === 0) {
+        setTemDadosCliente(false)
+        setTodosBalancosEmpresa([])
+        setTodasDresEmpresa([])
+        setBalancosAno([])
+        setDresAno([])
+        setLancamentosAno([])
+        setContasCad([])
+        setPlanoCad([])
+        setTiposDespesasCad([])
         return
       }
 
@@ -156,58 +168,72 @@ export default function AnaliseEconomicaFinanceira() {
           Promise<PlanoContaRecord[]>,
           Promise<TipoDespesaRecord[]>,
         ] = [
-          balancosService.getByEmpresa(empresaAtivaId).catch(() => [] as BalancoRecord[]),
-          dreService.getByEmpresa(empresaAtivaId).catch(() => [] as DreRecord[]),
-          lancamentosService
-            .getAll({ empresaId: empresaAtivaId })
-            .catch(() => [] as LancamentoRecord[]),
-          contasService.getAll().catch(() => [] as ContaRecord[]),
-          planoContasService.getAll().catch(() => [] as PlanoContaRecord[]),
-          tiposDespesaService.getAll().catch(() => [] as TipoDespesaRecord[]),
+          // Balanços e DREs registrados: empresa única direto; com grupo ativo
+          // os serviços consolidam automaticamente o id 'grupo-XXX'.
+          balancosService.getByEmpresa(empresaAtivaId || '').catch(() => [] as BalancoRecord[]),
+          dreService.getByEmpresa(empresaAtivaId || '').catch(() => [] as DreRecord[]),
+          lancamentosService.getAll(filtroConsulta).catch(() => [] as LancamentoRecord[]),
+          contasService.getAll(filtroConsulta).catch(() => [] as ContaRecord[]),
+          planoContasService.getAll(filtroConsulta).catch(() => [] as PlanoContaRecord[]),
+          tiposDespesaService.getAll(filtroConsulta).catch(() => [] as TipoDespesaRecord[]),
         ]
 
         const [allBalancos, allDres, allLancs, cList, pList, tdList] = await Promise.all(promises)
+        if (canceladoRef.valor) return
 
-        if (!cancelado) {
-          const bListAno = allBalancos.filter((b) => b.ano === anoAtivo)
-          const dListAno = allDres.filter((d) => d.ano === anoAtivo)
-          const lListAno = allLancs.filter((l) => {
-            const dataStr = l.data_competencia || l.data_pagamento || l.data_lancamento
-            if (!dataStr) return false
-            return new Date(dataStr).getFullYear() === anoAtivo
-          })
+        const bListAno = allBalancos.filter((b) => b.ano === anoAtivo)
+        const dListAno = allDres.filter((d) => d.ano === anoAtivo)
+        const lListAno = allLancs.filter((l) => {
+          // Campo de competência real do lançamento é `data` (mesmo critério
+          // slice(0,4) do motor de faturamento) — nunca new Date(), que lê UTC.
+          return !!l.data && l.data.slice(0, 4) === String(anoAtivo)
+        })
 
-          setTodosBalancosEmpresa(allBalancos)
-          setTodasDresEmpresa(allDres)
-          setBalancosAno(bListAno)
-          setDresAno(dListAno)
-          setTodosLancamentosEmpresa(allLancs)
-          setLancamentosAno(lListAno)
-          setContasCad(cList)
-          setPlanoCad(pList)
-          setTiposDespesasCad(tdList)
+        setTodosBalancosEmpresa(allBalancos)
+        setTodasDresEmpresa(allDres)
+        setBalancosAno(bListAno)
+        setDresAno(dListAno)
+        setTodosLancamentosEmpresa(allLancs)
+        setLancamentosAno(lListAno)
+        setContasCad(cList)
+        setPlanoCad(pList)
+        setTiposDespesasCad(tdList)
 
-          const temAlgumDado = bListAno.length > 0 || dListAno.length > 0 || lListAno.length > 0
-          setTemDadosCliente(temAlgumDado)
-        }
+        const temAlgumDado = bListAno.length > 0 || dListAno.length > 0 || lListAno.length > 0
+        setTemDadosCliente(temAlgumDado)
       } catch (err) {
         console.error('Erro ao verificar dados da empresa para o hub:', err)
-        if (!cancelado) {
+        if (!canceladoRef.valor) {
           setTemDadosCliente(true)
         }
       } finally {
-        if (!cancelado) {
+        if (!canceladoRef.valor) {
           setVerificandoDados(false)
         }
       }
-    }
+    },
+    [empresaAtivaId, anoAtivo, isGrupoAtivo, filtroConsulta, idsConsulta],
+  )
 
-    carregarDadosHub()
-
+  useEffect(() => {
+    const canceladoRef = { valor: false }
+    carregarDadosHub(canceladoRef)
     return () => {
-      cancelado = true
+      canceladoRef.valor = true
     }
-  }, [empresaAtivaId, anoAtivo, isCliente])
+  }, [carregarDadosHub])
+
+  // Realtime com debounce (padrão do projeto): recarrega os KPIs quando um
+  // lançamento/conta/plano muda, inclusive com grupo ativo.
+  const carregarRef = useRef(carregarDadosHub)
+  carregarRef.current = carregarDadosHub
+  useRealtimeDebounced(
+    ['lancamentos', 'contas', 'plano_contas'],
+    () => {
+      void carregarRef.current({ valor: false })
+    },
+    idsConsulta.length > 0,
+  )
 
   // Consolidação DRE e Balanço do exercício ativo (com fallback sintético por lançamentos idêntico ao Dashboard BI)
   const { ebitdaAtivo, valuationAtivo, dreConsolidadaAtivo } = useMemo(() => {
@@ -303,6 +329,7 @@ export default function AnaliseEconomicaFinanceira() {
     const linhaAno = res.linhasPorAno.find((l) => l.ano === anoAtivo)
 
     if (!linhaAno || linhaAno.totalAno === 0) {
+      // Sem dados no exercício: temMovimento=false — o card exibe "—", nunca zero.
       return {
         faturamentoTotal: 0,
         mesesComMovimento: 0,
@@ -656,7 +683,7 @@ export default function AnaliseEconomicaFinanceira() {
     })
 
     return lista
-  }, [isCliente, ebitdaAtivo, valuationAtivo, anoAtivo])
+  }, [isCliente, ebitdaAtivo, valuationAtivo, anoAtivo, dadosVendasHub])
 
   // Card do hub some quando a ferramenta correspondente foi desabilitada
   // para o usuário (coleção ferramentas_usuarios; cliente sem registro vê tudo).
@@ -833,10 +860,16 @@ export default function AnaliseEconomicaFinanceira() {
                     </Badge>
                   </div>
                   <div className="text-2xl font-black text-[#0B1F3A] dark:text-white tabular-nums tracking-tight">
-                    {formatCurrency(dadosVendasHub.faturamentoTotal)}
+                    {dadosVendasHub.temMovimento
+                      ? formatCurrency(dadosVendasHub.faturamentoTotal)
+                      : '—'}
                   </div>
                   <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>Média: {formatCurrency(dadosVendasHub.mediaMensal)}/mês</span>
+                    <span>
+                      {dadosVendasHub.temMovimento
+                        ? `Média: ${formatCurrency(dadosVendasHub.mediaMensal)}/mês`
+                        : 'Sem dados no exercício'}
+                    </span>
                     <span className="text-blue-600 dark:text-blue-400 font-semibold group-hover:translate-x-0.5 transition-transform flex items-center">
                       Ver vendas →
                     </span>
@@ -931,9 +964,7 @@ export default function AnaliseEconomicaFinanceira() {
                     </Badge>
                   </div>
                   <div className="text-2xl font-black text-[#0B1F3A] dark:text-white tabular-nums tracking-tight">
-                    {dadosVendasHub.mesPico
-                      ? formatCurrency(dadosVendasHub.mesPico.valor)
-                      : 'R$ 0,00'}
+                    {dadosVendasHub.mesPico ? formatCurrency(dadosVendasHub.mesPico.valor) : '—'}
                   </div>
                   <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                     <span>
