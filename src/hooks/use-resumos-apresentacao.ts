@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
+import { useFilter } from '@/contexts/FilterContext'
 import { contasService, lancamentosService, planoContasService } from '@/services/financeService'
 import { calcularDreGerencialMatriz } from '@/lib/dreGerencialCalculo'
 import { gerarListaMeses, type DreMatrizResultado, type MesItem } from '@/lib/dreGerencialTypes'
@@ -39,25 +40,40 @@ import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/fi
  * Margem de Contribuição (calcularMargemContribuicao) e
  * Fluxo de Caixa DRE (calcularFluxoCaixaDre). Nenhum cálculo paralelo é inventado aqui.
  */
-export function useResumosApresentacao(empresaId: string | null, ano: number) {
+export function useResumosApresentacao(empresaIdUnica: string | null, ano: number) {
+  const { isGrupoAtivo, empresasIdsAtivas } = useFilter()
+
+  // Filtro de GRUPO: consolida as empresas do grupo; empresa única segue igual.
+  const idsEfetivos: string[] = isGrupoAtivo
+    ? empresasIdsAtivas
+    : empresaIdUnica
+      ? [empresaIdUnica]
+      : []
+  const idsKey = idsEfetivos.join(',')
+  const empresaId = idsKey || null
+  const idsRef = useMemo(() => (idsKey ? idsKey.split(',') : []), [idsKey])
+
   const [lancamentos, setLancamentos] = useState<LancamentoRecord[]>([])
   const [contas, setContas] = useState<ContaRecord[]>([])
   const [planoContas, setPlanoContas] = useState<PlanoContaRecord[]>([])
   const [carregando, setCarregando] = useState(false)
 
   const carregar = useCallback(async () => {
-    if (!empresaId) {
+    if (idsRef.length === 0) {
       setLancamentos([])
       setContas([])
       setPlanoContas([])
       return
     }
     setCarregando(true)
+    // Empresa única: mesma consulta de antes. Grupo: consulta por todas as empresas do grupo.
+    const filtro =
+      isGrupoAtivo && idsRef.length > 1 ? { empresasIds: idsRef } : { empresaId: idsRef[0] }
     try {
       const [lRes, cRes, pRes] = await Promise.allSettled([
-        lancamentosService.getAll({ empresaId }),
-        contasService.getAll({ empresaId }),
-        planoContasService.getAll({ empresaId }),
+        lancamentosService.getAll(filtro),
+        contasService.getAll(filtro),
+        planoContasService.getAll(filtro),
       ])
       setLancamentos(lRes.status === 'fulfilled' ? lRes.value : [])
       setContas(cRes.status === 'fulfilled' ? cRes.value : [])
@@ -65,7 +81,7 @@ export function useResumosApresentacao(empresaId: string | null, ano: number) {
     } finally {
       setCarregando(false)
     }
-  }, [empresaId])
+  }, [idsRef, isGrupoAtivo])
 
   useEffect(() => {
     carregar()
