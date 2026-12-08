@@ -764,7 +764,7 @@ export default function DespesasVariaveisAnalise() {
           ) : (
             <DoubleHorizontalScroll>
               <table
-                className="text-xs border-collapse w-full"
+                className="text-xs border-collapse w-full tabela-impressao-completa"
                 style={{
                   minWidth: `${Math.max(900, 320 + meses.length * 135 + 160)}px`,
                 }}

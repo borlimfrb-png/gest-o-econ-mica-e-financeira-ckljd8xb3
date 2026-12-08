@@ -1651,7 +1651,7 @@ export default function AnaliseRentabilidade() {
             <CardContent className="p-0">
               <DoubleHorizontalScroll>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left border-collapse">
+                  <table className="w-full text-xs text-left border-collapse tabela-impressao-completa">
                     <thead>
                       <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
                         <th className="py-3 px-4 text-left">Mês</th>
@@ -1822,7 +1822,7 @@ export default function AnaliseRentabilidade() {
         <CardContent className="p-0">
           <DoubleHorizontalScroll>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse">
+              <table className="w-full text-xs text-left border-collapse tabela-impressao-completa">
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
                     <th className="py-3 px-4 text-left">Mês</th>

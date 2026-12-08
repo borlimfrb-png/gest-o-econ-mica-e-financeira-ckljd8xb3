@@ -169,7 +169,10 @@ export const DoubleHorizontalScroll = React.forwardRef<HTMLDivElement, DoubleHor
         <div
           ref={bottomContainerRef}
           onScroll={handleBottomScroll}
-          className={cn('overflow-x-auto w-full max-w-full touch-pan-x', scrollClassName)}
+          className={cn(
+            'overflow-x-auto w-full max-w-full touch-pan-x impressao-scroll-container',
+            scrollClassName,
+          )}
         >
           {children}
         </div>

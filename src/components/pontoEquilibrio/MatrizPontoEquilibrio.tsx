@@ -68,7 +68,7 @@ export function MatrizPontoEquilibrio({ ano }: { ano: PontoEquilibrioAnoComMetaD
       </CardHeader>
       <CardContent className="px-2 py-0">
         <div className="overflow-x-auto">
-          <Table>
+          <Table className="tabela-impressao-completa">
             <TableHeader>
               <TableRow className="bg-slate-50/80 hover:bg-slate-50/80">
                 <TableHead className="sticky left-0 z-10 bg-slate-50 text-[11px] font-semibold text-slate-600 min-w-[190px]">

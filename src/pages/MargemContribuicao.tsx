@@ -528,7 +528,7 @@ export default function MargemContribuicao() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="tabela-impressao-completa">
                 <TableHeader>
                   <TableRow className="bg-slate-50 hover:bg-slate-50">
                     <TableHead className="text-[10.5px] font-bold text-slate-600 uppercase tracking-wider min-w-[200px]">
@@ -648,7 +648,7 @@ export default function MargemContribuicao() {
             <p className="text-xs text-slate-500 text-center py-10">Sem dados para comparar.</p>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="tabela-impressao-completa">
                 <TableHeader>
                   <TableRow className="bg-slate-50 hover:bg-slate-50">
                     <TableHead className="text-[10.5px] font-bold text-slate-600 uppercase tracking-wider">

@@ -649,7 +649,7 @@ export default function AnaliseFaturamento() {
           ) : (
             <DoubleHorizontalScroll>
               <table
-                className="text-xs border-collapse w-full"
+                className="text-xs border-collapse w-full tabela-impressao-completa"
                 style={{
                   minWidth: '1180px',
                 }}
