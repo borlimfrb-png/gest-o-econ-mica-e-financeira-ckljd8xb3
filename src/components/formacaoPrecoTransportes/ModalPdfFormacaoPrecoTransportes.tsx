@@ -9,6 +9,7 @@ import { Separator } from '@/components/ui/separator'
 import { useToast } from '@/hooks/use-toast'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import {
   REGIMES_ROTULOS,
   type ResultadoCalculoVeiculo,
@@ -103,6 +104,12 @@ export function ModalPdfFormacaoPrecoTransportes({
           </div>
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="formacao-preco-transportes-document"
+              tituloRelatorio="Relatório de Formação de Preço — Transportes"
+              nomeBaseArquivo="formacao-preco-transportes"
+              desabilitado={!veiculo}
+            />
             <Button variant="outline" size="sm" onClick={handleCopyText}>
               <Copy className="h-4 w-4" aria-hidden="true" />
               Copiar texto

@@ -10,6 +10,7 @@ import { formatBrl, formatPct } from '@/lib/analiseGeralCalculo'
 import type { AcaoPlano } from '@/lib/analiseGeralCalculo'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 
 /**
  * Modal A4 do Plano de Ação da Análise Geral (/planejamento/analise-geral):
@@ -137,6 +138,13 @@ export function ModalPdfPlanoAcaoGeral({
           </div>
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="plano-acao-analise-geral-document"
+              tituloRelatorio="Plano de Ação — Análise Geral"
+              nomeBaseArquivo="plano-acao-analise-geral"
+              exercicio={ano}
+              desabilitado={plano.length === 0}
+            />
             <Button variant="outline" size="sm" onClick={handleCopyText}>
               <Copy className="h-4 w-4" aria-hidden="true" />
               Copiar texto

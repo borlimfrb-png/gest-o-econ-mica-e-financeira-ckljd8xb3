@@ -38,6 +38,7 @@ import { useToast } from '@/hooks/use-toast'
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { BorlimLogo } from '@/components/BorlimLogo'
 import type { EmpresaRecord, MinhaEmpresaRecord, BalancoRecord, DreRecord } from '@/types/finance'
 import type { GrupoRadarItem, BenchmarkSetorValores } from '@/lib/benchmarks'
@@ -283,6 +284,13 @@ export function ModalPdfDashboardA4({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="dashboard-executivo-document"
+              tituloRelatorio="Relatório Executivo do Dashboard"
+              nomeBaseArquivo="dashboard-executivo"
+              exercicio={selectedAno}
+              desabilitado={!selectedEmpresa}
+            />
             <Button
               variant="outline"
               size="sm"

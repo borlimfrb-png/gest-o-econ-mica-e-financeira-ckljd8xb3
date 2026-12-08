@@ -26,6 +26,7 @@ import { Link } from 'react-router-dom'
 import { formatCnpj } from '@/lib/financeCalculations'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { SeletorPlanoContaCombobox } from '@/components/SeletorPlanoContaCombobox'
 import type {
   EmpresaRecord,
@@ -428,12 +429,18 @@ export function ModalRelatorioContasCentrosA4({
             </div>
 
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="relatorio-contas-centros-a4"
+              tituloRelatorio="Relatório de Contas x Centros de Custo"
+              nomeBaseArquivo="relatorio-contas-centros"
+              exercicio={selectedAno}
+            />
             <Button
               variant="outline"
               size="sm"
               onClick={handleExportCsv}
               className="h-8 text-xs font-semibold gap-1 text-slate-700 hover:bg-slate-100"
-              title="Exportar planilha CSV formatada em PT-BR para Excel"
+              title="Exportar planilha CSV já existente mantido"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
               Exportar CSV

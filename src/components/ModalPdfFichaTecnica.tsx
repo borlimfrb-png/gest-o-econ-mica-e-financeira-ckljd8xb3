@@ -26,6 +26,7 @@ import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import { useFilter } from '@/contexts/FilterContext'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import type { FichaTecnicaRecord, ProdutoRecord, MateriaPrimaRecord } from '@/types/finance'
 
 interface ModalPdfFichaTecnicaProps {
@@ -509,6 +510,13 @@ export function ModalPdfFichaTecnica({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="ficha-tecnica-document"
+              tituloRelatorio="Ficha Técnica de Produto"
+              nomeBaseArquivo="ficha-tecnica"
+              exercicio={selectedAno}
+              desabilitado={!selectedEmpresa}
+            />
             <Button
               variant="outline"
               size="sm"

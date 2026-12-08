@@ -30,6 +30,7 @@ import {
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import type { EmpresaRecord } from '@/types/finance'
 import type {
@@ -201,6 +202,13 @@ export function ModalPdfImpostos({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="relatorio-tributario-document"
+              tituloRelatorio="Laudo Executivo Tributário"
+              nomeBaseArquivo="relatorio-tributario"
+              exercicio={anoBase}
+              desabilitado={!empresa}
+            />
             <Button
               variant="outline"
               size="sm"

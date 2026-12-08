@@ -10,6 +10,7 @@ import { calcularFluxoCaixaDre, type FluxoCaixaDreResultado } from '@/lib/fluxoC
 import { exportarFluxoCaixaDreExcel, exportarFluxoCaixaDreCsv } from '@/lib/fluxoCaixaDreExport'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -335,6 +336,13 @@ export default function FluxoCaixaDre() {
 
           <ControleOrientacaoImpressao />
 
+          <BotaoExportarExcel
+            documentId="fluxo-caixa-document"
+            tituloRelatorio="Fluxo de Caixa (DRE Gerencial)"
+            nomeBaseArquivo="fluxo-caixa"
+            exercicio={selectedAno || anoInicial}
+          />
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -613,746 +621,748 @@ export default function FluxoCaixaDre() {
               </p>
             </div>
           ) : (
-            <DoubleHorizontalScroll>
-              <table
-                className="text-xs border-collapse w-full"
-                style={{ minWidth: `${Math.max(820, 280 + meses.length * 105 + 130)}px` }}
-              >
-                <thead>
-                  <tr className="bg-slate-100/90 text-[#0B1F3A] border-b border-slate-200 font-bold text-left">
-                    <th className="py-2 px-3 w-[260px] min-w-[220px] sticky left-0 bg-slate-100 z-10 border-r border-slate-200 text-xs">
-                      Estrutura do Fluxo de Caixa
-                    </th>
-                    {meses.map((m) => (
-                      <th
-                        key={m.chave}
-                        className="py-2 px-2 min-w-[96px] text-right border-r border-slate-200 font-semibold text-[11px] whitespace-nowrap"
-                      >
-                        {m.rotuloCurto}
+            <div id="fluxo-caixa-document">
+              <DoubleHorizontalScroll>
+                <table
+                  className="text-xs border-collapse w-full"
+                  style={{ minWidth: `${Math.max(820, 280 + meses.length * 105 + 130)}px` }}
+                >
+                  <thead>
+                    <tr className="bg-slate-100/90 text-[#0B1F3A] border-b border-slate-200 font-bold text-left">
+                      <th className="py-2 px-3 w-[260px] min-w-[220px] sticky left-0 bg-slate-100 z-10 border-r border-slate-200 text-xs">
+                        Estrutura do Fluxo de Caixa
                       </th>
-                    ))}
-                    <th className="py-2 px-3 min-w-[115px] text-right bg-slate-200/80 font-bold text-[#0B1F3A] text-xs whitespace-nowrap">
-                      Total Período
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-slate-100">
-                  {/* ================= 1. ENTRADAS OPERACIONAIS ================= */}
-                  <tr className="bg-emerald-50/50 hover:bg-emerald-50/70 transition-colors font-bold text-emerald-950">
-                    <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => toggleGrupo('entradasOperacionais')}
-                        className="flex items-center gap-2 text-left w-full font-bold focus:outline-none"
-                      >
-                        {gruposExpandidos.entradasOperacionais ? (
-                          <ChevronDown className="w-4 h-4 text-emerald-600 shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-emerald-600 shrink-0" />
-                        )}
-                        <span>{fluxo.entradasOperacionais.titulo}</span>
-                        <Badge
-                          variant="outline"
-                          className="ml-auto text-[10px] bg-emerald-100 text-emerald-900 border-emerald-300"
-                        >
-                          {fluxo.contasEntradasOperacionais.length} conta(s)
-                        </Badge>
-                      </button>
-                    </td>
-
-                    {meses.map((m) => {
-                      const val = fluxo.entradasOperacionais.valoresPorMes[m.chave] || 0
-                      return (
-                        <td
+                      {meses.map((m) => (
+                        <th
                           key={m.chave}
-                          className="py-2.5 px-2 text-right font-semibold border-r border-slate-200 text-emerald-800 whitespace-nowrap"
+                          className="py-2 px-2 min-w-[96px] text-right border-r border-slate-200 font-semibold text-[11px] whitespace-nowrap"
                         >
-                          {val !== 0 ? formatBrl(val) : <span className="text-slate-300">—</span>}
-                        </td>
-                      )
-                    })}
+                          {m.rotuloCurto}
+                        </th>
+                      ))}
+                      <th className="py-2 px-3 min-w-[115px] text-right bg-slate-200/80 font-bold text-[#0B1F3A] text-xs whitespace-nowrap">
+                        Total Período
+                      </th>
+                    </tr>
+                  </thead>
 
-                    <td className="py-2.5 px-4 text-right font-bold bg-emerald-100/60 text-emerald-950">
-                      {formatBrl(fluxo.entradasOperacionais.totalPeriodo)}
-                    </td>
-                  </tr>
-
-                  {/* Contas de Entradas Operacionais */}
-                  {gruposExpandidos.entradasOperacionais &&
-                    fluxo.contasEntradasOperacionais.map((conta) => (
-                      <tr
-                        key={conta.id}
-                        className="hover:bg-emerald-50/20 text-slate-700 transition-colors text-[11px]"
-                      >
-                        <td className="py-2 pl-9 pr-4 sticky left-0 bg-white z-10 border-r border-slate-100">
-                          <div className="flex items-center gap-1.5 truncate flex-wrap">
-                            {conta.centroNome && (
-                              <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-semibold bg-slate-100 text-slate-700 rounded border border-slate-200 shrink-0">
-                                {conta.centroNome}
-                              </span>
-                            )}
-                            {conta.tipoDespesaNome && (
-                              <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-semibold bg-emerald-50 text-emerald-800 rounded border border-emerald-200 shrink-0">
-                                {conta.tipoDespesaNome}
-                              </span>
-                            )}
-                            {conta.codigo && (
-                              <Link
-                                to={`/gerencial/conta-detalhe?contaId=${encodeURIComponent(conta.id)}&codigo=${encodeURIComponent(conta.codigo)}&ano=${encodeURIComponent(String(anoInicial))}`}
-                                className="font-mono text-[10px] text-emerald-700 hover:underline font-semibold shrink-0 cursor-pointer"
-                                title={`Ver histórico completo e tendência da conta ${conta.codigo}`}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {conta.codigo}
-                              </Link>
-                            )}
-                            <span className="truncate font-medium">{conta.nome}</span>
-                          </div>
-                        </td>
-
-                        {meses.map((m) => {
-                          const val = conta.valoresPorMes[m.chave] || 0
-                          return (
-                            <td
-                              key={m.chave}
-                              className="py-2 px-2 text-right border-r border-slate-100 text-slate-600 whitespace-nowrap"
-                            >
-                              {val !== 0 ? (
-                                formatBrl(val)
-                              ) : (
-                                <span className="text-slate-300">—</span>
-                              )}
-                            </td>
-                          )
-                        })}
-
-                        <td className="py-2 px-4 text-right font-semibold bg-slate-50/50 text-slate-800">
-                          {formatBrl(conta.totalPeriodo)}
-                        </td>
-                      </tr>
-                    ))}
-
-                  {/* ================= 2. SAÍDAS OPERACIONAIS ================= */}
-                  <tr className="bg-rose-50/40 hover:bg-rose-50/60 transition-colors font-bold text-rose-950">
-                    <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => toggleGrupo('saidasOperacionais')}
-                        className="flex items-center gap-2 text-left w-full font-bold focus:outline-none"
-                      >
-                        {gruposExpandidos.saidasOperacionais ? (
-                          <ChevronDown className="w-4 h-4 text-rose-600 shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-rose-600 shrink-0" />
-                        )}
-                        <span>{fluxo.saidasOperacionais.titulo}</span>
-                        <Badge
-                          variant="outline"
-                          className="ml-auto text-[10px] bg-rose-100 text-rose-900 border-rose-300"
+                  <tbody className="divide-y divide-slate-100">
+                    {/* ================= 1. ENTRADAS OPERACIONAIS ================= */}
+                    <tr className="bg-emerald-50/50 hover:bg-emerald-50/70 transition-colors font-bold text-emerald-950">
+                      <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => toggleGrupo('entradasOperacionais')}
+                          className="flex items-center gap-2 text-left w-full font-bold focus:outline-none"
                         >
-                          {fluxo.contasSaidasOperacionais.length} conta(s)
-                        </Badge>
-                      </button>
-                    </td>
-
-                    {meses.map((m) => {
-                      const val = fluxo.saidasOperacionais.valoresPorMes[m.chave] || 0
-                      return (
-                        <td
-                          key={m.chave}
-                          className="py-2.5 px-2 text-right font-semibold border-r border-slate-200 text-rose-800 whitespace-nowrap"
-                        >
-                          {val !== 0 ? formatBrl(val) : <span className="text-slate-300">—</span>}
-                        </td>
-                      )
-                    })}
-
-                    <td className="py-2.5 px-4 text-right font-bold bg-rose-100/60 text-rose-950">
-                      {formatBrl(fluxo.saidasOperacionais.totalPeriodo)}
-                    </td>
-                  </tr>
-
-                  {/* Contas de Saídas Operacionais (Agrupadas por Centro de Custo e Tipo de Despesa) */}
-                  {gruposExpandidos.saidasOperacionais &&
-                    fluxo.contasSaidasOperacionais.map((conta, idx, arr) => {
-                      const centroKey = conta.centroId || conta.centroNome || '__SEM_CENTRO__'
-                      const centroAnteriorKey =
-                        idx > 0
-                          ? arr[idx - 1].centroId || arr[idx - 1].centroNome || '__SEM_CENTRO__'
-                          : null
-                      const mudouCentro = idx === 0 || centroKey !== centroAnteriorKey
-                      const centroNomeExibicao =
-                        conta.centroNome?.trim() ||
-                        (conta.centroId ? `Centro ${conta.centroId}` : 'Sem Centro de Custo')
-                      const qtdContasNoCentro = arr.filter(
-                        (c) => (c.centroId || c.centroNome || '__SEM_CENTRO__') === centroKey,
-                      ).length
-
-                      const tipoKey = `${centroKey}__${conta.tipoDespesaId || conta.tipoDespesaNome || '__SEM_TIPO__'}`
-                      const tipoAnteriorKey =
-                        idx > 0
-                          ? `${arr[idx - 1].centroId || arr[idx - 1].centroNome || '__SEM_CENTRO__'}__${arr[idx - 1].tipoDespesaId || arr[idx - 1].tipoDespesaNome || '__SEM_TIPO__'}`
-                          : null
-                      const mudouTipo = idx === 0 || mudouCentro || tipoKey !== tipoAnteriorKey
-                      const tipoNomeExibicao =
-                        conta.tipoDespesaNome?.trim() ||
-                        (conta.tipoDespesaId
-                          ? `Tipo ${conta.tipoDespesaId}`
-                          : 'Sem Tipo de Despesa')
-                      const qtdContasNoTipo = arr.filter(
-                        (c) =>
-                          `${c.centroId || c.centroNome || '__SEM_CENTRO__'}__${c.tipoDespesaId || c.tipoDespesaNome || '__SEM_TIPO__'}` ===
-                          tipoKey,
-                      ).length
-
-                      return (
-                        <React.Fragment key={conta.id}>
-                          {/* Cabeçalho de Centro de Custo em Saídas Operacionais */}
-                          {mudouCentro && (
-                            <tr className="bg-slate-100/95 border-t-2 border-b border-slate-300 font-bold text-slate-800 text-[11px] select-none">
-                              <td className="py-2 px-3 sticky left-0 bg-slate-100 z-10 border-r border-slate-300 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
-                                <div className="flex items-center gap-2">
-                                  <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-rose-700 text-white shadow-xs">
-                                    <Building className="w-3 h-3" />
-                                  </span>
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[10px] uppercase tracking-wider text-rose-900 font-black">
-                                      Centro de Custo:
-                                    </span>
-                                    <span className="font-bold text-slate-900 text-xs">
-                                      {centroNomeExibicao}
-                                    </span>
-                                    <span className="text-[9.5px] font-normal text-slate-500 bg-white px-1.5 py-0.2 rounded border border-slate-200">
-                                      {qtdContasNoCentro} conta{qtdContasNoCentro > 1 ? 's' : ''}
-                                    </span>
-                                  </div>
-                                </div>
-                              </td>
-                              <td
-                                colSpan={meses.length + 1}
-                                className="py-2 px-3 text-[10px] text-slate-500 font-medium tracking-wide bg-slate-100"
-                              >
-                                <span>Contas operacionais vinculadas a este Centro de Custo</span>
-                              </td>
-                            </tr>
-                          )}
-
-                          {/* Cabeçalho de Tipo de Despesa em Saídas Operacionais */}
-                          {mudouTipo && (
-                            <tr className="bg-rose-50/70 border-b border-rose-200 font-semibold text-rose-950 text-[11px] select-none">
-                              <td className="py-1.5 px-3 pl-6 sticky left-0 bg-rose-50/90 z-10 border-r border-rose-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
-                                <div className="flex items-center gap-2">
-                                  <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-rose-600 text-white shadow-xs">
-                                    <Tag className="w-2.5 h-2.5" />
-                                  </span>
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[9.5px] uppercase tracking-wider text-rose-800 font-extrabold">
-                                      Tipo de Despesa:
-                                    </span>
-                                    <span className="font-bold text-rose-950 text-[11.5px]">
-                                      {tipoNomeExibicao}
-                                    </span>
-                                    <span className="text-[9px] font-medium text-rose-700 bg-white/80 px-1.5 py-0.2 rounded border border-rose-200">
-                                      {qtdContasNoTipo} conta{qtdContasNoTipo > 1 ? 's' : ''}
-                                    </span>
-                                  </div>
-                                </div>
-                              </td>
-                              <td
-                                colSpan={meses.length + 1}
-                                className="py-1.5 px-3 text-[9.5px] text-rose-700/80 font-medium bg-rose-50/50"
-                              >
-                                <span>Classificação do gasto</span>
-                              </td>
-                            </tr>
-                          )}
-
-                          {/* Linha individual da conta sem badges repetidos */}
-                          <tr className="hover:bg-rose-50/20 text-slate-700 transition-colors text-[11px]">
-                            <td className="py-2 pl-9 pr-4 sticky left-0 bg-white z-10 border-r border-slate-100 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
-                              <div className="flex items-center gap-2 truncate">
-                                <span className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0" />
-                                {conta.codigo && (
-                                  <Link
-                                    to={`/gerencial/conta-detalhe?contaId=${encodeURIComponent(conta.id)}&codigo=${encodeURIComponent(conta.codigo)}&ano=${encodeURIComponent(String(anoInicial))}`}
-                                    className="font-mono text-[10px] text-rose-700 hover:underline font-semibold shrink-0 cursor-pointer"
-                                    title={`Ver histórico completo e tendência da conta ${conta.codigo}`}
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    {conta.codigo}
-                                  </Link>
-                                )}
-                                <span
-                                  className="truncate font-medium text-slate-900"
-                                  title={conta.nome}
-                                >
-                                  {conta.nome}
-                                </span>
-                              </div>
-                            </td>
-
-                            {meses.map((m) => {
-                              const val = conta.valoresPorMes[m.chave] || 0
-                              return (
-                                <td
-                                  key={m.chave}
-                                  className="py-2 px-2 text-right border-r border-slate-100 text-slate-600 whitespace-nowrap"
-                                >
-                                  {val !== 0 ? (
-                                    formatBrl(val)
-                                  ) : (
-                                    <span className="text-slate-300">—</span>
-                                  )}
-                                </td>
-                              )
-                            })}
-
-                            <td className="py-2 px-4 text-right font-semibold bg-slate-50/50 text-slate-800">
-                              {formatBrl(conta.totalPeriodo)}
-                            </td>
-                          </tr>
-                        </React.Fragment>
-                      )
-                    })}
-
-                  {/* ================= 3. = GERAÇÃO OPERACIONAL DE CAIXA ================= */}
-                  <tr className="bg-slate-100 text-slate-900 font-bold border-y-2 border-slate-300">
-                    <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-300">
-                      <span className="font-extrabold uppercase text-[11px] tracking-wider">
-                        {fluxo.geracaoOperacional.titulo}
-                      </span>
-                    </td>
-
-                    {meses.map((m) => {
-                      const val = fluxo.geracaoOperacional.valoresPorMes[m.chave] || 0
-                      const isPositivo = val >= 0
-                      return (
-                        <td
-                          key={m.chave}
-                          className={`py-2.5 px-2 text-right font-extrabold border-r border-slate-300 whitespace-nowrap ${
-                            isPositivo ? 'text-emerald-800' : 'text-rose-800'
-                          }`}
-                        >
-                          {formatBrl(val)}
-                        </td>
-                      )
-                    })}
-
-                    <td
-                      className={`py-2.5 px-4 text-right font-black bg-slate-200/80 ${
-                        fluxo.geracaoOperacional.totalPeriodo >= 0
-                          ? 'text-emerald-900'
-                          : 'text-rose-900'
-                      }`}
-                    >
-                      {formatBrl(fluxo.geracaoOperacional.totalPeriodo)}
-                    </td>
-                  </tr>
-
-                  {/* ================= 4. ENTRADAS FINANCEIRAS ================= */}
-                  <tr className="bg-sky-50/40 hover:bg-sky-50/60 transition-colors font-bold text-sky-950">
-                    <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => toggleGrupo('entradasFinanceiras')}
-                        className="flex items-center gap-2 text-left w-full font-bold focus:outline-none"
-                      >
-                        {gruposExpandidos.entradasFinanceiras ? (
-                          <ChevronDown className="w-4 h-4 text-sky-600 shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-sky-600 shrink-0" />
-                        )}
-                        <span>{fluxo.entradasFinanceiras.titulo}</span>
-                        <Badge
-                          variant="outline"
-                          className="ml-auto text-[10px] bg-sky-100 text-sky-900 border-sky-300"
-                        >
-                          {fluxo.contasEntradasFinanceiras.length} conta(s)
-                        </Badge>
-                      </button>
-                    </td>
-
-                    {meses.map((m) => {
-                      const val = fluxo.entradasFinanceiras.valoresPorMes[m.chave] || 0
-                      return (
-                        <td
-                          key={m.chave}
-                          className="py-2.5 px-2 text-right font-semibold border-r border-slate-200 text-sky-800 whitespace-nowrap"
-                        >
-                          {val !== 0 ? formatBrl(val) : <span className="text-slate-300">—</span>}
-                        </td>
-                      )
-                    })}
-
-                    <td className="py-2.5 px-4 text-right font-bold bg-sky-100/60 text-sky-950">
-                      {formatBrl(fluxo.entradasFinanceiras.totalPeriodo)}
-                    </td>
-                  </tr>
-
-                  {/* Contas de Entradas Financeiras */}
-                  {gruposExpandidos.entradasFinanceiras &&
-                    fluxo.contasEntradasFinanceiras.map((conta) => (
-                      <tr
-                        key={conta.id}
-                        className="hover:bg-sky-50/20 text-slate-700 transition-colors text-[11px]"
-                      >
-                        <td className="py-2 pl-9 pr-4 sticky left-0 bg-white z-10 border-r border-slate-100">
-                          <div className="flex items-center gap-1.5 truncate flex-wrap">
-                            {conta.centroNome && (
-                              <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-semibold bg-slate-100 text-slate-700 rounded border border-slate-200 shrink-0">
-                                {conta.centroNome}
-                              </span>
-                            )}
-                            {conta.tipoDespesaNome && (
-                              <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-semibold bg-sky-50 text-sky-800 rounded border border-sky-200 shrink-0">
-                                {conta.tipoDespesaNome}
-                              </span>
-                            )}
-                            {conta.codigo && (
-                              <Link
-                                to={`/gerencial/conta-detalhe?contaId=${encodeURIComponent(conta.id)}&codigo=${encodeURIComponent(conta.codigo)}&ano=${encodeURIComponent(String(anoInicial))}`}
-                                className="font-mono text-[10px] text-sky-700 hover:underline font-semibold shrink-0 cursor-pointer"
-                                title={`Ver histórico completo e tendência da conta ${conta.codigo}`}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                {conta.codigo}
-                              </Link>
-                            )}
-                            <span className="truncate font-medium">{conta.nome}</span>
-                          </div>
-                        </td>
-
-                        {meses.map((m) => {
-                          const val = conta.valoresPorMes[m.chave] || 0
-                          return (
-                            <td
-                              key={m.chave}
-                              className="py-2 px-2 text-right border-r border-slate-100 text-slate-600 whitespace-nowrap"
-                            >
-                              {val !== 0 ? (
-                                formatBrl(val)
-                              ) : (
-                                <span className="text-slate-300">—</span>
-                              )}
-                            </td>
-                          )
-                        })}
-
-                        <td className="py-2 px-4 text-right font-semibold bg-slate-50/50 text-slate-800">
-                          {formatBrl(conta.totalPeriodo)}
-                        </td>
-                      </tr>
-                    ))}
-
-                  {/* ================= 5. SAÍDAS FINANCEIRAS ================= */}
-                  <tr className="bg-purple-50/40 hover:bg-purple-50/60 transition-colors font-bold text-purple-950">
-                    <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => toggleGrupo('saidasFinanceiras')}
-                        className="flex items-center gap-2 text-left w-full font-bold focus:outline-none"
-                      >
-                        {gruposExpandidos.saidasFinanceiras ? (
-                          <ChevronDown className="w-4 h-4 text-purple-600 shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-purple-600 shrink-0" />
-                        )}
-                        <span>{fluxo.saidasFinanceiras.titulo}</span>
-                        <Badge
-                          variant="outline"
-                          className="ml-auto text-[10px] bg-purple-100 text-purple-900 border-purple-300"
-                        >
-                          {fluxo.contasSaidasFinanceiras.length} conta(s)
-                        </Badge>
-                      </button>
-                    </td>
-
-                    {meses.map((m) => {
-                      const val = fluxo.saidasFinanceiras.valoresPorMes[m.chave] || 0
-                      return (
-                        <td
-                          key={m.chave}
-                          className="py-2.5 px-2 text-right font-semibold border-r border-slate-200 text-purple-800 whitespace-nowrap"
-                        >
-                          {val !== 0 ? formatBrl(val) : <span className="text-slate-300">—</span>}
-                        </td>
-                      )
-                    })}
-
-                    <td className="py-2.5 px-4 text-right font-bold bg-purple-100/60 text-purple-950">
-                      {formatBrl(fluxo.saidasFinanceiras.totalPeriodo)}
-                    </td>
-                  </tr>
-
-                  {/* Contas de Saídas Financeiras (Agrupadas por Centro de Custo e Tipo de Despesa) */}
-                  {gruposExpandidos.saidasFinanceiras &&
-                    fluxo.contasSaidasFinanceiras.map((conta, idx, arr) => {
-                      const centroKey = conta.centroId || conta.centroNome || '__SEM_CENTRO__'
-                      const centroAnteriorKey =
-                        idx > 0
-                          ? arr[idx - 1].centroId || arr[idx - 1].centroNome || '__SEM_CENTRO__'
-                          : null
-                      const mudouCentro = idx === 0 || centroKey !== centroAnteriorKey
-                      const centroNomeExibicao =
-                        conta.centroNome?.trim() ||
-                        (conta.centroId ? `Centro ${conta.centroId}` : 'Sem Centro de Custo')
-                      const qtdContasNoCentro = arr.filter(
-                        (c) => (c.centroId || c.centroNome || '__SEM_CENTRO__') === centroKey,
-                      ).length
-
-                      const tipoKey = `${centroKey}__${conta.tipoDespesaId || conta.tipoDespesaNome || '__SEM_TIPO__'}`
-                      const tipoAnteriorKey =
-                        idx > 0
-                          ? `${arr[idx - 1].centroId || arr[idx - 1].centroNome || '__SEM_CENTRO__'}__${arr[idx - 1].tipoDespesaId || arr[idx - 1].tipoDespesaNome || '__SEM_TIPO__'}`
-                          : null
-                      const mudouTipo = idx === 0 || mudouCentro || tipoKey !== tipoAnteriorKey
-                      const tipoNomeExibicao =
-                        conta.tipoDespesaNome?.trim() ||
-                        (conta.tipoDespesaId
-                          ? `Tipo ${conta.tipoDespesaId}`
-                          : 'Sem Tipo de Despesa')
-                      const qtdContasNoTipo = arr.filter(
-                        (c) =>
-                          `${c.centroId || c.centroNome || '__SEM_CENTRO__'}__${c.tipoDespesaId || c.tipoDespesaNome || '__SEM_TIPO__'}` ===
-                          tipoKey,
-                      ).length
-
-                      return (
-                        <React.Fragment key={conta.id}>
-                          {/* Cabeçalho de Centro de Custo em Saídas Financeiras */}
-                          {mudouCentro && (
-                            <tr className="bg-slate-100/95 border-t-2 border-b border-slate-300 font-bold text-slate-800 text-[11px] select-none">
-                              <td className="py-2 px-3 sticky left-0 bg-slate-100 z-10 border-r border-slate-300 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
-                                <div className="flex items-center gap-2">
-                                  <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-purple-700 text-white shadow-xs">
-                                    <Building className="w-3 h-3" />
-                                  </span>
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[10px] uppercase tracking-wider text-purple-900 font-black">
-                                      Centro de Custo:
-                                    </span>
-                                    <span className="font-bold text-slate-900 text-xs">
-                                      {centroNomeExibicao}
-                                    </span>
-                                    <span className="text-[9.5px] font-normal text-slate-500 bg-white px-1.5 py-0.2 rounded border border-slate-200">
-                                      {qtdContasNoCentro} conta{qtdContasNoCentro > 1 ? 's' : ''}
-                                    </span>
-                                  </div>
-                                </div>
-                              </td>
-                              <td
-                                colSpan={meses.length + 1}
-                                className="py-2 px-3 text-[10px] text-slate-500 font-medium tracking-wide bg-slate-100"
-                              >
-                                <span>Contas financeiras vinculadas a este Centro de Custo</span>
-                              </td>
-                            </tr>
-                          )}
-
-                          {/* Cabeçalho de Tipo de Despesa em Saídas Financeiras */}
-                          {mudouTipo && (
-                            <tr className="bg-purple-50/70 border-b border-purple-200 font-semibold text-purple-950 text-[11px] select-none">
-                              <td className="py-1.5 px-3 pl-6 sticky left-0 bg-purple-50/90 z-10 border-r border-purple-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
-                                <div className="flex items-center gap-2">
-                                  <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-purple-600 text-white shadow-xs">
-                                    <Tag className="w-2.5 h-2.5" />
-                                  </span>
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[9.5px] uppercase tracking-wider text-purple-800 font-extrabold">
-                                      Tipo de Despesa:
-                                    </span>
-                                    <span className="font-bold text-purple-950 text-[11.5px]">
-                                      {tipoNomeExibicao}
-                                    </span>
-                                    <span className="text-[9px] font-medium text-purple-700 bg-white/80 px-1.5 py-0.2 rounded border border-purple-200">
-                                      {qtdContasNoTipo} conta{qtdContasNoTipo > 1 ? 's' : ''}
-                                    </span>
-                                  </div>
-                                </div>
-                              </td>
-                              <td
-                                colSpan={meses.length + 1}
-                                className="py-1.5 px-3 text-[9.5px] text-purple-700/80 font-medium bg-purple-50/50"
-                              >
-                                <span>Classificação da despesa financeira</span>
-                              </td>
-                            </tr>
-                          )}
-
-                          {/* Linha individual da conta sem badges repetidos */}
-                          <tr className="hover:bg-purple-50/20 text-slate-700 transition-colors text-[11px]">
-                            <td className="py-2 pl-9 pr-4 sticky left-0 bg-white z-10 border-r border-slate-100 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
-                              <div className="flex items-center gap-2 truncate">
-                                <span className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0" />
-                                {conta.codigo && (
-                                  <Link
-                                    to={`/gerencial/conta-detalhe?contaId=${encodeURIComponent(conta.id)}&codigo=${encodeURIComponent(conta.codigo)}&ano=${encodeURIComponent(String(anoInicial))}`}
-                                    className="font-mono text-[10px] text-purple-700 hover:underline font-semibold shrink-0 cursor-pointer"
-                                    title={`Ver histórico completo e tendência da conta ${conta.codigo}`}
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    {conta.codigo}
-                                  </Link>
-                                )}
-                                <span
-                                  className="truncate font-medium text-slate-900"
-                                  title={conta.nome}
-                                >
-                                  {conta.nome}
-                                </span>
-                              </div>
-                            </td>
-
-                            {meses.map((m) => {
-                              const val = conta.valoresPorMes[m.chave] || 0
-                              return (
-                                <td
-                                  key={m.chave}
-                                  className="py-2 px-2 text-right border-r border-slate-100 text-slate-600 whitespace-nowrap"
-                                >
-                                  {val !== 0 ? (
-                                    formatBrl(val)
-                                  ) : (
-                                    <span className="text-slate-300">—</span>
-                                  )}
-                                </td>
-                              )
-                            })}
-
-                            <td className="py-2 px-4 text-right font-semibold bg-slate-50/50 text-slate-800">
-                              {formatBrl(conta.totalPeriodo)}
-                            </td>
-                          </tr>
-                        </React.Fragment>
-                      )
-                    })}
-
-                  {/* ================= 6. = GERAÇÃO FINANCEIRA DE CAIXA ================= */}
-                  <tr className="bg-slate-100 text-slate-900 font-bold border-y-2 border-slate-300">
-                    <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-300">
-                      <span className="font-extrabold uppercase text-[11px] tracking-wider">
-                        {fluxo.geracaoFinanceira.titulo}
-                      </span>
-                    </td>
-
-                    {meses.map((m) => {
-                      const val = fluxo.geracaoFinanceira.valoresPorMes[m.chave] || 0
-                      const isPositivo = val >= 0
-                      return (
-                        <td
-                          key={m.chave}
-                          className={`py-2.5 px-2 text-right font-extrabold border-r border-slate-300 whitespace-nowrap ${
-                            isPositivo ? 'text-emerald-800' : 'text-purple-800'
-                          }`}
-                        >
-                          {formatBrl(val)}
-                        </td>
-                      )
-                    })}
-
-                    <td
-                      className={`py-2.5 px-4 text-right font-black bg-slate-200/80 ${
-                        fluxo.geracaoFinanceira.totalPeriodo >= 0
-                          ? 'text-emerald-900'
-                          : 'text-purple-900'
-                      }`}
-                    >
-                      {formatBrl(fluxo.geracaoFinanceira.totalPeriodo)}
-                    </td>
-                  </tr>
-
-                  {/* ================= 7. = FLUXO DE CAIXA TOTAL DO MÊS ================= */}
-                  <tr
-                    className={`border-t-2 font-extrabold text-xs ${
-                      totalFluxoCaixa >= 0
-                        ? 'bg-emerald-100/70 text-emerald-950 border-emerald-400'
-                        : 'bg-rose-100/70 text-rose-950 border-rose-400'
-                    }`}
-                  >
-                    <td className="py-3.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-300">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs uppercase tracking-wider font-extrabold flex items-center gap-2">
-                          {totalFluxoCaixa >= 0 ? (
-                            <TrendingUp className="w-4 h-4 text-emerald-700" />
+                          {gruposExpandidos.entradasOperacionais ? (
+                            <ChevronDown className="w-4 h-4 text-emerald-600 shrink-0" />
                           ) : (
-                            <TrendingDown className="w-4 h-4 text-rose-700" />
+                            <ChevronRight className="w-4 h-4 text-emerald-600 shrink-0" />
                           )}
-                          {fluxo.fluxoCaixaTotal.titulo}
+                          <span>{fluxo.entradasOperacionais.titulo}</span>
+                          <Badge
+                            variant="outline"
+                            className="ml-auto text-[10px] bg-emerald-100 text-emerald-900 border-emerald-300"
+                          >
+                            {fluxo.contasEntradasOperacionais.length} conta(s)
+                          </Badge>
+                        </button>
+                      </td>
+
+                      {meses.map((m) => {
+                        const val = fluxo.entradasOperacionais.valoresPorMes[m.chave] || 0
+                        return (
+                          <td
+                            key={m.chave}
+                            className="py-2.5 px-2 text-right font-semibold border-r border-slate-200 text-emerald-800 whitespace-nowrap"
+                          >
+                            {val !== 0 ? formatBrl(val) : <span className="text-slate-300">—</span>}
+                          </td>
+                        )
+                      })}
+
+                      <td className="py-2.5 px-4 text-right font-bold bg-emerald-100/60 text-emerald-950">
+                        {formatBrl(fluxo.entradasOperacionais.totalPeriodo)}
+                      </td>
+                    </tr>
+
+                    {/* Contas de Entradas Operacionais */}
+                    {gruposExpandidos.entradasOperacionais &&
+                      fluxo.contasEntradasOperacionais.map((conta) => (
+                        <tr
+                          key={conta.id}
+                          className="hover:bg-emerald-50/20 text-slate-700 transition-colors text-[11px]"
+                        >
+                          <td className="py-2 pl-9 pr-4 sticky left-0 bg-white z-10 border-r border-slate-100">
+                            <div className="flex items-center gap-1.5 truncate flex-wrap">
+                              {conta.centroNome && (
+                                <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-semibold bg-slate-100 text-slate-700 rounded border border-slate-200 shrink-0">
+                                  {conta.centroNome}
+                                </span>
+                              )}
+                              {conta.tipoDespesaNome && (
+                                <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-semibold bg-emerald-50 text-emerald-800 rounded border border-emerald-200 shrink-0">
+                                  {conta.tipoDespesaNome}
+                                </span>
+                              )}
+                              {conta.codigo && (
+                                <Link
+                                  to={`/gerencial/conta-detalhe?contaId=${encodeURIComponent(conta.id)}&codigo=${encodeURIComponent(conta.codigo)}&ano=${encodeURIComponent(String(anoInicial))}`}
+                                  className="font-mono text-[10px] text-emerald-700 hover:underline font-semibold shrink-0 cursor-pointer"
+                                  title={`Ver histórico completo e tendência da conta ${conta.codigo}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {conta.codigo}
+                                </Link>
+                              )}
+                              <span className="truncate font-medium">{conta.nome}</span>
+                            </div>
+                          </td>
+
+                          {meses.map((m) => {
+                            const val = conta.valoresPorMes[m.chave] || 0
+                            return (
+                              <td
+                                key={m.chave}
+                                className="py-2 px-2 text-right border-r border-slate-100 text-slate-600 whitespace-nowrap"
+                              >
+                                {val !== 0 ? (
+                                  formatBrl(val)
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                            )
+                          })}
+
+                          <td className="py-2 px-4 text-right font-semibold bg-slate-50/50 text-slate-800">
+                            {formatBrl(conta.totalPeriodo)}
+                          </td>
+                        </tr>
+                      ))}
+
+                    {/* ================= 2. SAÍDAS OPERACIONAIS ================= */}
+                    <tr className="bg-rose-50/40 hover:bg-rose-50/60 transition-colors font-bold text-rose-950">
+                      <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => toggleGrupo('saidasOperacionais')}
+                          className="flex items-center gap-2 text-left w-full font-bold focus:outline-none"
+                        >
+                          {gruposExpandidos.saidasOperacionais ? (
+                            <ChevronDown className="w-4 h-4 text-rose-600 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-rose-600 shrink-0" />
+                          )}
+                          <span>{fluxo.saidasOperacionais.titulo}</span>
+                          <Badge
+                            variant="outline"
+                            className="ml-auto text-[10px] bg-rose-100 text-rose-900 border-rose-300"
+                          >
+                            {fluxo.contasSaidasOperacionais.length} conta(s)
+                          </Badge>
+                        </button>
+                      </td>
+
+                      {meses.map((m) => {
+                        const val = fluxo.saidasOperacionais.valoresPorMes[m.chave] || 0
+                        return (
+                          <td
+                            key={m.chave}
+                            className="py-2.5 px-2 text-right font-semibold border-r border-slate-200 text-rose-800 whitespace-nowrap"
+                          >
+                            {val !== 0 ? formatBrl(val) : <span className="text-slate-300">—</span>}
+                          </td>
+                        )
+                      })}
+
+                      <td className="py-2.5 px-4 text-right font-bold bg-rose-100/60 text-rose-950">
+                        {formatBrl(fluxo.saidasOperacionais.totalPeriodo)}
+                      </td>
+                    </tr>
+
+                    {/* Contas de Saídas Operacionais (Agrupadas por Centro de Custo e Tipo de Despesa) */}
+                    {gruposExpandidos.saidasOperacionais &&
+                      fluxo.contasSaidasOperacionais.map((conta, idx, arr) => {
+                        const centroKey = conta.centroId || conta.centroNome || '__SEM_CENTRO__'
+                        const centroAnteriorKey =
+                          idx > 0
+                            ? arr[idx - 1].centroId || arr[idx - 1].centroNome || '__SEM_CENTRO__'
+                            : null
+                        const mudouCentro = idx === 0 || centroKey !== centroAnteriorKey
+                        const centroNomeExibicao =
+                          conta.centroNome?.trim() ||
+                          (conta.centroId ? `Centro ${conta.centroId}` : 'Sem Centro de Custo')
+                        const qtdContasNoCentro = arr.filter(
+                          (c) => (c.centroId || c.centroNome || '__SEM_CENTRO__') === centroKey,
+                        ).length
+
+                        const tipoKey = `${centroKey}__${conta.tipoDespesaId || conta.tipoDespesaNome || '__SEM_TIPO__'}`
+                        const tipoAnteriorKey =
+                          idx > 0
+                            ? `${arr[idx - 1].centroId || arr[idx - 1].centroNome || '__SEM_CENTRO__'}__${arr[idx - 1].tipoDespesaId || arr[idx - 1].tipoDespesaNome || '__SEM_TIPO__'}`
+                            : null
+                        const mudouTipo = idx === 0 || mudouCentro || tipoKey !== tipoAnteriorKey
+                        const tipoNomeExibicao =
+                          conta.tipoDespesaNome?.trim() ||
+                          (conta.tipoDespesaId
+                            ? `Tipo ${conta.tipoDespesaId}`
+                            : 'Sem Tipo de Despesa')
+                        const qtdContasNoTipo = arr.filter(
+                          (c) =>
+                            `${c.centroId || c.centroNome || '__SEM_CENTRO__'}__${c.tipoDespesaId || c.tipoDespesaNome || '__SEM_TIPO__'}` ===
+                            tipoKey,
+                        ).length
+
+                        return (
+                          <React.Fragment key={conta.id}>
+                            {/* Cabeçalho de Centro de Custo em Saídas Operacionais */}
+                            {mudouCentro && (
+                              <tr className="bg-slate-100/95 border-t-2 border-b border-slate-300 font-bold text-slate-800 text-[11px] select-none">
+                                <td className="py-2 px-3 sticky left-0 bg-slate-100 z-10 border-r border-slate-300 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-rose-700 text-white shadow-xs">
+                                      <Building className="w-3 h-3" />
+                                    </span>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="text-[10px] uppercase tracking-wider text-rose-900 font-black">
+                                        Centro de Custo:
+                                      </span>
+                                      <span className="font-bold text-slate-900 text-xs">
+                                        {centroNomeExibicao}
+                                      </span>
+                                      <span className="text-[9.5px] font-normal text-slate-500 bg-white px-1.5 py-0.2 rounded border border-slate-200">
+                                        {qtdContasNoCentro} conta{qtdContasNoCentro > 1 ? 's' : ''}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td
+                                  colSpan={meses.length + 1}
+                                  className="py-2 px-3 text-[10px] text-slate-500 font-medium tracking-wide bg-slate-100"
+                                >
+                                  <span>Contas operacionais vinculadas a este Centro de Custo</span>
+                                </td>
+                              </tr>
+                            )}
+
+                            {/* Cabeçalho de Tipo de Despesa em Saídas Operacionais */}
+                            {mudouTipo && (
+                              <tr className="bg-rose-50/70 border-b border-rose-200 font-semibold text-rose-950 text-[11px] select-none">
+                                <td className="py-1.5 px-3 pl-6 sticky left-0 bg-rose-50/90 z-10 border-r border-rose-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-rose-600 text-white shadow-xs">
+                                      <Tag className="w-2.5 h-2.5" />
+                                    </span>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="text-[9.5px] uppercase tracking-wider text-rose-800 font-extrabold">
+                                        Tipo de Despesa:
+                                      </span>
+                                      <span className="font-bold text-rose-950 text-[11.5px]">
+                                        {tipoNomeExibicao}
+                                      </span>
+                                      <span className="text-[9px] font-medium text-rose-700 bg-white/80 px-1.5 py-0.2 rounded border border-rose-200">
+                                        {qtdContasNoTipo} conta{qtdContasNoTipo > 1 ? 's' : ''}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td
+                                  colSpan={meses.length + 1}
+                                  className="py-1.5 px-3 text-[9.5px] text-rose-700/80 font-medium bg-rose-50/50"
+                                >
+                                  <span>Classificação do gasto</span>
+                                </td>
+                              </tr>
+                            )}
+
+                            {/* Linha individual da conta sem badges repetidos */}
+                            <tr className="hover:bg-rose-50/20 text-slate-700 transition-colors text-[11px]">
+                              <td className="py-2 pl-9 pr-4 sticky left-0 bg-white z-10 border-r border-slate-100 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                                <div className="flex items-center gap-2 truncate">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0" />
+                                  {conta.codigo && (
+                                    <Link
+                                      to={`/gerencial/conta-detalhe?contaId=${encodeURIComponent(conta.id)}&codigo=${encodeURIComponent(conta.codigo)}&ano=${encodeURIComponent(String(anoInicial))}`}
+                                      className="font-mono text-[10px] text-rose-700 hover:underline font-semibold shrink-0 cursor-pointer"
+                                      title={`Ver histórico completo e tendência da conta ${conta.codigo}`}
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      {conta.codigo}
+                                    </Link>
+                                  )}
+                                  <span
+                                    className="truncate font-medium text-slate-900"
+                                    title={conta.nome}
+                                  >
+                                    {conta.nome}
+                                  </span>
+                                </div>
+                              </td>
+
+                              {meses.map((m) => {
+                                const val = conta.valoresPorMes[m.chave] || 0
+                                return (
+                                  <td
+                                    key={m.chave}
+                                    className="py-2 px-2 text-right border-r border-slate-100 text-slate-600 whitespace-nowrap"
+                                  >
+                                    {val !== 0 ? (
+                                      formatBrl(val)
+                                    ) : (
+                                      <span className="text-slate-300">—</span>
+                                    )}
+                                  </td>
+                                )
+                              })}
+
+                              <td className="py-2 px-4 text-right font-semibold bg-slate-50/50 text-slate-800">
+                                {formatBrl(conta.totalPeriodo)}
+                              </td>
+                            </tr>
+                          </React.Fragment>
+                        )
+                      })}
+
+                    {/* ================= 3. = GERAÇÃO OPERACIONAL DE CAIXA ================= */}
+                    <tr className="bg-slate-100 text-slate-900 font-bold border-y-2 border-slate-300">
+                      <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-300">
+                        <span className="font-extrabold uppercase text-[11px] tracking-wider">
+                          {fluxo.geracaoOperacional.titulo}
                         </span>
-                        <Badge
-                          className={`text-[10px] font-bold ${
-                            totalFluxoCaixa >= 0
-                              ? 'bg-emerald-200 text-emerald-900 border-emerald-400'
-                              : 'bg-rose-200 text-rose-900 border-rose-400'
-                          }`}
-                        >
-                          {totalFluxoCaixa >= 0 ? 'CAIXA POSITIVO' : 'DÉFICIT'}
-                        </Badge>
-                      </div>
-                    </td>
+                      </td>
 
-                    {meses.map((m) => {
-                      const resMes = fluxo.fluxoCaixaTotal.valoresPorMes[m.chave] || 0
-                      const isMesPositivo = resMes >= 0
-                      return (
-                        <td
-                          key={m.chave}
-                          className={`py-3.5 px-2 text-right font-extrabold border-r border-slate-300 whitespace-nowrap ${
-                            isMesPositivo ? 'text-emerald-800' : 'text-rose-800'
-                          }`}
-                        >
-                          {formatBrl(resMes)}
-                        </td>
-                      )
-                    })}
+                      {meses.map((m) => {
+                        const val = fluxo.geracaoOperacional.valoresPorMes[m.chave] || 0
+                        const isPositivo = val >= 0
+                        return (
+                          <td
+                            key={m.chave}
+                            className={`py-2.5 px-2 text-right font-extrabold border-r border-slate-300 whitespace-nowrap ${
+                              isPositivo ? 'text-emerald-800' : 'text-rose-800'
+                            }`}
+                          >
+                            {formatBrl(val)}
+                          </td>
+                        )
+                      })}
 
-                    <td
-                      className={`py-3.5 px-4 text-right font-black text-sm bg-black/5 ${
-                        totalFluxoCaixa >= 0 ? 'text-emerald-900' : 'text-rose-900'
+                      <td
+                        className={`py-2.5 px-4 text-right font-black bg-slate-200/80 ${
+                          fluxo.geracaoOperacional.totalPeriodo >= 0
+                            ? 'text-emerald-900'
+                            : 'text-rose-900'
+                        }`}
+                      >
+                        {formatBrl(fluxo.geracaoOperacional.totalPeriodo)}
+                      </td>
+                    </tr>
+
+                    {/* ================= 4. ENTRADAS FINANCEIRAS ================= */}
+                    <tr className="bg-sky-50/40 hover:bg-sky-50/60 transition-colors font-bold text-sky-950">
+                      <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => toggleGrupo('entradasFinanceiras')}
+                          className="flex items-center gap-2 text-left w-full font-bold focus:outline-none"
+                        >
+                          {gruposExpandidos.entradasFinanceiras ? (
+                            <ChevronDown className="w-4 h-4 text-sky-600 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-sky-600 shrink-0" />
+                          )}
+                          <span>{fluxo.entradasFinanceiras.titulo}</span>
+                          <Badge
+                            variant="outline"
+                            className="ml-auto text-[10px] bg-sky-100 text-sky-900 border-sky-300"
+                          >
+                            {fluxo.contasEntradasFinanceiras.length} conta(s)
+                          </Badge>
+                        </button>
+                      </td>
+
+                      {meses.map((m) => {
+                        const val = fluxo.entradasFinanceiras.valoresPorMes[m.chave] || 0
+                        return (
+                          <td
+                            key={m.chave}
+                            className="py-2.5 px-2 text-right font-semibold border-r border-slate-200 text-sky-800 whitespace-nowrap"
+                          >
+                            {val !== 0 ? formatBrl(val) : <span className="text-slate-300">—</span>}
+                          </td>
+                        )
+                      })}
+
+                      <td className="py-2.5 px-4 text-right font-bold bg-sky-100/60 text-sky-950">
+                        {formatBrl(fluxo.entradasFinanceiras.totalPeriodo)}
+                      </td>
+                    </tr>
+
+                    {/* Contas de Entradas Financeiras */}
+                    {gruposExpandidos.entradasFinanceiras &&
+                      fluxo.contasEntradasFinanceiras.map((conta) => (
+                        <tr
+                          key={conta.id}
+                          className="hover:bg-sky-50/20 text-slate-700 transition-colors text-[11px]"
+                        >
+                          <td className="py-2 pl-9 pr-4 sticky left-0 bg-white z-10 border-r border-slate-100">
+                            <div className="flex items-center gap-1.5 truncate flex-wrap">
+                              {conta.centroNome && (
+                                <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-semibold bg-slate-100 text-slate-700 rounded border border-slate-200 shrink-0">
+                                  {conta.centroNome}
+                                </span>
+                              )}
+                              {conta.tipoDespesaNome && (
+                                <span className="inline-flex items-center px-1.5 py-0.2 text-[9px] font-semibold bg-sky-50 text-sky-800 rounded border border-sky-200 shrink-0">
+                                  {conta.tipoDespesaNome}
+                                </span>
+                              )}
+                              {conta.codigo && (
+                                <Link
+                                  to={`/gerencial/conta-detalhe?contaId=${encodeURIComponent(conta.id)}&codigo=${encodeURIComponent(conta.codigo)}&ano=${encodeURIComponent(String(anoInicial))}`}
+                                  className="font-mono text-[10px] text-sky-700 hover:underline font-semibold shrink-0 cursor-pointer"
+                                  title={`Ver histórico completo e tendência da conta ${conta.codigo}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {conta.codigo}
+                                </Link>
+                              )}
+                              <span className="truncate font-medium">{conta.nome}</span>
+                            </div>
+                          </td>
+
+                          {meses.map((m) => {
+                            const val = conta.valoresPorMes[m.chave] || 0
+                            return (
+                              <td
+                                key={m.chave}
+                                className="py-2 px-2 text-right border-r border-slate-100 text-slate-600 whitespace-nowrap"
+                              >
+                                {val !== 0 ? (
+                                  formatBrl(val)
+                                ) : (
+                                  <span className="text-slate-300">—</span>
+                                )}
+                              </td>
+                            )
+                          })}
+
+                          <td className="py-2 px-4 text-right font-semibold bg-slate-50/50 text-slate-800">
+                            {formatBrl(conta.totalPeriodo)}
+                          </td>
+                        </tr>
+                      ))}
+
+                    {/* ================= 5. SAÍDAS FINANCEIRAS ================= */}
+                    <tr className="bg-purple-50/40 hover:bg-purple-50/60 transition-colors font-bold text-purple-950">
+                      <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => toggleGrupo('saidasFinanceiras')}
+                          className="flex items-center gap-2 text-left w-full font-bold focus:outline-none"
+                        >
+                          {gruposExpandidos.saidasFinanceiras ? (
+                            <ChevronDown className="w-4 h-4 text-purple-600 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-purple-600 shrink-0" />
+                          )}
+                          <span>{fluxo.saidasFinanceiras.titulo}</span>
+                          <Badge
+                            variant="outline"
+                            className="ml-auto text-[10px] bg-purple-100 text-purple-900 border-purple-300"
+                          >
+                            {fluxo.contasSaidasFinanceiras.length} conta(s)
+                          </Badge>
+                        </button>
+                      </td>
+
+                      {meses.map((m) => {
+                        const val = fluxo.saidasFinanceiras.valoresPorMes[m.chave] || 0
+                        return (
+                          <td
+                            key={m.chave}
+                            className="py-2.5 px-2 text-right font-semibold border-r border-slate-200 text-purple-800 whitespace-nowrap"
+                          >
+                            {val !== 0 ? formatBrl(val) : <span className="text-slate-300">—</span>}
+                          </td>
+                        )
+                      })}
+
+                      <td className="py-2.5 px-4 text-right font-bold bg-purple-100/60 text-purple-950">
+                        {formatBrl(fluxo.saidasFinanceiras.totalPeriodo)}
+                      </td>
+                    </tr>
+
+                    {/* Contas de Saídas Financeiras (Agrupadas por Centro de Custo e Tipo de Despesa) */}
+                    {gruposExpandidos.saidasFinanceiras &&
+                      fluxo.contasSaidasFinanceiras.map((conta, idx, arr) => {
+                        const centroKey = conta.centroId || conta.centroNome || '__SEM_CENTRO__'
+                        const centroAnteriorKey =
+                          idx > 0
+                            ? arr[idx - 1].centroId || arr[idx - 1].centroNome || '__SEM_CENTRO__'
+                            : null
+                        const mudouCentro = idx === 0 || centroKey !== centroAnteriorKey
+                        const centroNomeExibicao =
+                          conta.centroNome?.trim() ||
+                          (conta.centroId ? `Centro ${conta.centroId}` : 'Sem Centro de Custo')
+                        const qtdContasNoCentro = arr.filter(
+                          (c) => (c.centroId || c.centroNome || '__SEM_CENTRO__') === centroKey,
+                        ).length
+
+                        const tipoKey = `${centroKey}__${conta.tipoDespesaId || conta.tipoDespesaNome || '__SEM_TIPO__'}`
+                        const tipoAnteriorKey =
+                          idx > 0
+                            ? `${arr[idx - 1].centroId || arr[idx - 1].centroNome || '__SEM_CENTRO__'}__${arr[idx - 1].tipoDespesaId || arr[idx - 1].tipoDespesaNome || '__SEM_TIPO__'}`
+                            : null
+                        const mudouTipo = idx === 0 || mudouCentro || tipoKey !== tipoAnteriorKey
+                        const tipoNomeExibicao =
+                          conta.tipoDespesaNome?.trim() ||
+                          (conta.tipoDespesaId
+                            ? `Tipo ${conta.tipoDespesaId}`
+                            : 'Sem Tipo de Despesa')
+                        const qtdContasNoTipo = arr.filter(
+                          (c) =>
+                            `${c.centroId || c.centroNome || '__SEM_CENTRO__'}__${c.tipoDespesaId || c.tipoDespesaNome || '__SEM_TIPO__'}` ===
+                            tipoKey,
+                        ).length
+
+                        return (
+                          <React.Fragment key={conta.id}>
+                            {/* Cabeçalho de Centro de Custo em Saídas Financeiras */}
+                            {mudouCentro && (
+                              <tr className="bg-slate-100/95 border-t-2 border-b border-slate-300 font-bold text-slate-800 text-[11px] select-none">
+                                <td className="py-2 px-3 sticky left-0 bg-slate-100 z-10 border-r border-slate-300 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-purple-700 text-white shadow-xs">
+                                      <Building className="w-3 h-3" />
+                                    </span>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="text-[10px] uppercase tracking-wider text-purple-900 font-black">
+                                        Centro de Custo:
+                                      </span>
+                                      <span className="font-bold text-slate-900 text-xs">
+                                        {centroNomeExibicao}
+                                      </span>
+                                      <span className="text-[9.5px] font-normal text-slate-500 bg-white px-1.5 py-0.2 rounded border border-slate-200">
+                                        {qtdContasNoCentro} conta{qtdContasNoCentro > 1 ? 's' : ''}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td
+                                  colSpan={meses.length + 1}
+                                  className="py-2 px-3 text-[10px] text-slate-500 font-medium tracking-wide bg-slate-100"
+                                >
+                                  <span>Contas financeiras vinculadas a este Centro de Custo</span>
+                                </td>
+                              </tr>
+                            )}
+
+                            {/* Cabeçalho de Tipo de Despesa em Saídas Financeiras */}
+                            {mudouTipo && (
+                              <tr className="bg-purple-50/70 border-b border-purple-200 font-semibold text-purple-950 text-[11px] select-none">
+                                <td className="py-1.5 px-3 pl-6 sticky left-0 bg-purple-50/90 z-10 border-r border-purple-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                                  <div className="flex items-center gap-2">
+                                    <span className="inline-flex items-center justify-center w-4 h-4 rounded bg-purple-600 text-white shadow-xs">
+                                      <Tag className="w-2.5 h-2.5" />
+                                    </span>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="text-[9.5px] uppercase tracking-wider text-purple-800 font-extrabold">
+                                        Tipo de Despesa:
+                                      </span>
+                                      <span className="font-bold text-purple-950 text-[11.5px]">
+                                        {tipoNomeExibicao}
+                                      </span>
+                                      <span className="text-[9px] font-medium text-purple-700 bg-white/80 px-1.5 py-0.2 rounded border border-purple-200">
+                                        {qtdContasNoTipo} conta{qtdContasNoTipo > 1 ? 's' : ''}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td
+                                  colSpan={meses.length + 1}
+                                  className="py-1.5 px-3 text-[9.5px] text-purple-700/80 font-medium bg-purple-50/50"
+                                >
+                                  <span>Classificação da despesa financeira</span>
+                                </td>
+                              </tr>
+                            )}
+
+                            {/* Linha individual da conta sem badges repetidos */}
+                            <tr className="hover:bg-purple-50/20 text-slate-700 transition-colors text-[11px]">
+                              <td className="py-2 pl-9 pr-4 sticky left-0 bg-white z-10 border-r border-slate-100 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                                <div className="flex items-center gap-2 truncate">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300 shrink-0" />
+                                  {conta.codigo && (
+                                    <Link
+                                      to={`/gerencial/conta-detalhe?contaId=${encodeURIComponent(conta.id)}&codigo=${encodeURIComponent(conta.codigo)}&ano=${encodeURIComponent(String(anoInicial))}`}
+                                      className="font-mono text-[10px] text-purple-700 hover:underline font-semibold shrink-0 cursor-pointer"
+                                      title={`Ver histórico completo e tendência da conta ${conta.codigo}`}
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      {conta.codigo}
+                                    </Link>
+                                  )}
+                                  <span
+                                    className="truncate font-medium text-slate-900"
+                                    title={conta.nome}
+                                  >
+                                    {conta.nome}
+                                  </span>
+                                </div>
+                              </td>
+
+                              {meses.map((m) => {
+                                const val = conta.valoresPorMes[m.chave] || 0
+                                return (
+                                  <td
+                                    key={m.chave}
+                                    className="py-2 px-2 text-right border-r border-slate-100 text-slate-600 whitespace-nowrap"
+                                  >
+                                    {val !== 0 ? (
+                                      formatBrl(val)
+                                    ) : (
+                                      <span className="text-slate-300">—</span>
+                                    )}
+                                  </td>
+                                )
+                              })}
+
+                              <td className="py-2 px-4 text-right font-semibold bg-slate-50/50 text-slate-800">
+                                {formatBrl(conta.totalPeriodo)}
+                              </td>
+                            </tr>
+                          </React.Fragment>
+                        )
+                      })}
+
+                    {/* ================= 6. = GERAÇÃO FINANCEIRA DE CAIXA ================= */}
+                    <tr className="bg-slate-100 text-slate-900 font-bold border-y-2 border-slate-300">
+                      <td className="py-2.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-300">
+                        <span className="font-extrabold uppercase text-[11px] tracking-wider">
+                          {fluxo.geracaoFinanceira.titulo}
+                        </span>
+                      </td>
+
+                      {meses.map((m) => {
+                        const val = fluxo.geracaoFinanceira.valoresPorMes[m.chave] || 0
+                        const isPositivo = val >= 0
+                        return (
+                          <td
+                            key={m.chave}
+                            className={`py-2.5 px-2 text-right font-extrabold border-r border-slate-300 whitespace-nowrap ${
+                              isPositivo ? 'text-emerald-800' : 'text-purple-800'
+                            }`}
+                          >
+                            {formatBrl(val)}
+                          </td>
+                        )
+                      })}
+
+                      <td
+                        className={`py-2.5 px-4 text-right font-black bg-slate-200/80 ${
+                          fluxo.geracaoFinanceira.totalPeriodo >= 0
+                            ? 'text-emerald-900'
+                            : 'text-purple-900'
+                        }`}
+                      >
+                        {formatBrl(fluxo.geracaoFinanceira.totalPeriodo)}
+                      </td>
+                    </tr>
+
+                    {/* ================= 7. = FLUXO DE CAIXA TOTAL DO MÊS ================= */}
+                    <tr
+                      className={`border-t-2 font-extrabold text-xs ${
+                        totalFluxoCaixa >= 0
+                          ? 'bg-emerald-100/70 text-emerald-950 border-emerald-400'
+                          : 'bg-rose-100/70 text-rose-950 border-rose-400'
                       }`}
                     >
-                      {formatBrl(fluxo.fluxoCaixaTotal.totalPeriodo)}
-                    </td>
-                  </tr>
+                      <td className="py-3.5 px-4 sticky left-0 bg-inherit z-10 border-r border-slate-300">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs uppercase tracking-wider font-extrabold flex items-center gap-2">
+                            {totalFluxoCaixa >= 0 ? (
+                              <TrendingUp className="w-4 h-4 text-emerald-700" />
+                            ) : (
+                              <TrendingDown className="w-4 h-4 text-rose-700" />
+                            )}
+                            {fluxo.fluxoCaixaTotal.titulo}
+                          </span>
+                          <Badge
+                            className={`text-[10px] font-bold ${
+                              totalFluxoCaixa >= 0
+                                ? 'bg-emerald-200 text-emerald-900 border-emerald-400'
+                                : 'bg-rose-200 text-rose-900 border-rose-400'
+                            }`}
+                          >
+                            {totalFluxoCaixa >= 0 ? 'CAIXA POSITIVO' : 'DÉFICIT'}
+                          </Badge>
+                        </div>
+                      </td>
 
-                  {/* ================= 8. SALDO ACUMULADO (PROGRESSÃO) ================= */}
-                  <tr className="bg-slate-50 text-slate-800 font-bold text-xs border-b border-slate-200">
-                    <td className="py-3 px-4 sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
-                      <div className="flex items-center gap-2">
-                        <Wallet className="w-4 h-4 text-blue-600" />
-                        <span className="font-bold text-[#0B1F3A]">
-                          {fluxo.saldoAcumulado.titulo}
-                        </span>
-                      </div>
-                    </td>
+                      {meses.map((m) => {
+                        const resMes = fluxo.fluxoCaixaTotal.valoresPorMes[m.chave] || 0
+                        const isMesPositivo = resMes >= 0
+                        return (
+                          <td
+                            key={m.chave}
+                            className={`py-3.5 px-2 text-right font-extrabold border-r border-slate-300 whitespace-nowrap ${
+                              isMesPositivo ? 'text-emerald-800' : 'text-rose-800'
+                            }`}
+                          >
+                            {formatBrl(resMes)}
+                          </td>
+                        )
+                      })}
 
-                    {meses.map((m) => {
-                      const saldoMes = fluxo.saldoAcumulado.valoresPorMes[m.chave] || 0
-                      const isSaldoPositivo = saldoMes >= 0
-                      return (
-                        <td
-                          key={m.chave}
-                          className={`py-3 px-2 text-right font-bold border-r border-slate-200 whitespace-nowrap ${
-                            isSaldoPositivo ? 'text-blue-900' : 'text-rose-900'
-                          }`}
-                        >
-                          {formatBrl(saldoMes)}
-                        </td>
-                      )
-                    })}
+                      <td
+                        className={`py-3.5 px-4 text-right font-black text-sm bg-black/5 ${
+                          totalFluxoCaixa >= 0 ? 'text-emerald-900' : 'text-rose-900'
+                        }`}
+                      >
+                        {formatBrl(fluxo.fluxoCaixaTotal.totalPeriodo)}
+                      </td>
+                    </tr>
 
-                    <td
-                      className={`py-3 px-4 text-right font-black text-xs bg-slate-200/60 ${
-                        saldoFinal >= 0 ? 'text-blue-950' : 'text-rose-950'
-                      }`}
-                    >
-                      {formatBrl(saldoFinal)}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </DoubleHorizontalScroll>
+                    {/* ================= 8. SALDO ACUMULADO (PROGRESSÃO) ================= */}
+                    <tr className="bg-slate-50 text-slate-800 font-bold text-xs border-b border-slate-200">
+                      <td className="py-3 px-4 sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
+                        <div className="flex items-center gap-2">
+                          <Wallet className="w-4 h-4 text-blue-600" />
+                          <span className="font-bold text-[#0B1F3A]">
+                            {fluxo.saldoAcumulado.titulo}
+                          </span>
+                        </div>
+                      </td>
+
+                      {meses.map((m) => {
+                        const saldoMes = fluxo.saldoAcumulado.valoresPorMes[m.chave] || 0
+                        const isSaldoPositivo = saldoMes >= 0
+                        return (
+                          <td
+                            key={m.chave}
+                            className={`py-3 px-2 text-right font-bold border-r border-slate-200 whitespace-nowrap ${
+                              isSaldoPositivo ? 'text-blue-900' : 'text-rose-900'
+                            }`}
+                          >
+                            {formatBrl(saldoMes)}
+                          </td>
+                        )
+                      })}
+
+                      <td
+                        className={`py-3 px-4 text-right font-black text-xs bg-slate-200/60 ${
+                          saldoFinal >= 0 ? 'text-blue-950' : 'text-rose-950'
+                        }`}
+                      >
+                        {formatBrl(saldoFinal)}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </DoubleHorizontalScroll>
+            </div>
           )}
         </CardContent>
       </Card>

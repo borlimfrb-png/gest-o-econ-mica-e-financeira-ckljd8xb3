@@ -24,6 +24,7 @@ import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import { useFilter } from '@/contexts/FilterContext'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { ProdutoRecord } from '@/types/finance'
 
 interface ModalPdfCapacidadeA4Props {
@@ -291,6 +292,13 @@ export function ModalPdfCapacidadeA4({ open, onOpenChange, produtos }: ModalPdfC
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="capacidade-producao-document"
+              tituloRelatorio="Relatório de Utilização da Capacidade"
+              nomeBaseArquivo="capacidade-producao"
+              exercicio={selectedAno}
+              desabilitado={produtos.length === 0}
+            />
             <Button
               variant="outline"
               size="sm"

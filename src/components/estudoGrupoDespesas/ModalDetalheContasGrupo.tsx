@@ -23,6 +23,7 @@ import type { ContaComposicaoGrupo, GrupoDespesaLinha } from '@/lib/estudoGrupoD
 import type { MesItem } from '@/lib/dreGerencialTypes'
 import { formatarPercentualExport } from '@/lib/despesasFixasExport'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 
 function formatarMoedaBrl(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return 'R$ 0,00'
@@ -89,6 +90,13 @@ export function ModalDetalheContasGrupo({
                 {contas.length} {contas.length === 1 ? 'conta' : 'contas'}
               </Badge>
               <ControleOrientacaoImpressao />
+              <BotaoExportarExcel
+                documentId="estudo-grupo-despesas-document"
+                tituloRelatorio="Estudo por Grupo de Despesas — Composição por Conta"
+                nomeBaseArquivo="estudo-grupo-despesas"
+                exercicio={ano ?? undefined}
+                desabilitado={!temDados}
+              />
               <Button variant="outline" size="sm" onClick={() => window.print()}>
                 Imprimir / PDF
               </Button>

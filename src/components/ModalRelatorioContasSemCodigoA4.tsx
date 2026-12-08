@@ -24,6 +24,7 @@ import { Link } from 'react-router-dom'
 import { formatCnpj } from '@/lib/financeCalculations'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import type {
   PlanoContaRecord,
   EmpresaRecord,
@@ -197,6 +198,12 @@ export function ModalRelatorioContasSemCodigoA4({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="relatorio-sem-codigo-a4"
+              tituloRelatorio="Relatório de Contas sem Código"
+              nomeBaseArquivo="relatorio-contas-sem-codigo"
+              exercicio={selectedAno}
+            />
             <Button
               variant="outline"
               size="sm"

@@ -44,6 +44,7 @@ import { formatCnpj, cleanCnpj } from '@/lib/financeCalculations'
 import { formatBrlMoeda } from '@/lib/nfseXmlGenerator'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 
 export interface ModalRelatorioNotasPorTomadorProps {
   open: boolean
@@ -562,6 +563,12 @@ export function ModalRelatorioNotasPorTomador({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="relatorio-notas-por-tomador-document"
+              tituloRelatorio="Relatório de Notas por Tomador"
+              nomeBaseArquivo="relatorio-notas-por-tomador"
+              desabilitado={tomadoresConsolidados.length === 0}
+            />
             <Button
               variant="outline"
               size="sm"

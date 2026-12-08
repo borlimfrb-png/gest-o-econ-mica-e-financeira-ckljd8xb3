@@ -26,6 +26,7 @@ import {
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import type { EmpresaRecord, MinhaEmpresaRecord } from '@/types/finance'
 import { formatCurrency, formatPercent, formatCnpj, formatNumber } from '@/lib/financeCalculations'
 import type { ResumoConsolidadoMultiplos, ComparativoTresMetodos } from '@/lib/valuationMultiplos'
@@ -181,6 +182,13 @@ export function ModalLaudoValuation({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="laudo-valuation-document"
+              tituloRelatorio="Laudo de Valuation"
+              nomeBaseArquivo="valuation"
+              exercicio={selectedAno}
+              desabilitado={!selectedEmpresa}
+            />
             <Button
               variant="outline"
               size="sm"

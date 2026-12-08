@@ -24,6 +24,7 @@ import {
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import type {
   MateriaPrimaRecord,
   MinhaEmpresaRecord,
@@ -394,6 +395,12 @@ export function ModalPdfMateriaPrima({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="relatorio-materia-prima-document"
+              tituloRelatorio="Relatório de Matéria-Prima"
+              nomeBaseArquivo="materia-prima"
+              desabilitado={materias.length === 0}
+            />
             <Button
               variant="outline"
               size="sm"

@@ -29,6 +29,7 @@ import {
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { BorlimLogo } from '@/components/BorlimLogo'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import type { EmpresaRecord, MinhaEmpresaRecord, TributoLancamentoRecord } from '@/types/finance'
 import type { AnaliseTributariaResultado } from '@/lib/taxCalculations'
 import { formatCurrency, formatPercent, formatCnpj } from '@/lib/financeCalculations'
@@ -115,6 +116,13 @@ export function ModalParecerExecutivo({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="parecer-executivo-document"
+              tituloRelatorio="Parecer Executivo"
+              nomeBaseArquivo="parecer-executivo"
+              exercicio={selectedAno}
+              desabilitado={!selectedEmpresa}
+            />
             <Button
               variant="outline"
               size="sm"

@@ -41,6 +41,7 @@ import { formatCnpj, cleanCnpj } from '@/lib/financeCalculations'
 import { formatBrlMoeda } from '@/lib/nfseXmlGenerator'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 
 export interface ModalRelatorioNotasPeriodoProps {
   open: boolean
@@ -427,6 +428,12 @@ export function ModalRelatorioNotasPeriodo({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="relatorio-notas-periodo-document"
+              tituloRelatorio="Relatório de Notas Fiscais Emitidas por Período"
+              nomeBaseArquivo="relatorio-notas-periodo"
+              desabilitado={notasFiltradas.length === 0}
+            />
             <Button
               variant="outline"
               size="sm"

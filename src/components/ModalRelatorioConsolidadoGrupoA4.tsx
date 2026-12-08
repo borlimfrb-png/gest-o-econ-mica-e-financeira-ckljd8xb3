@@ -36,6 +36,7 @@ import {
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { useToast } from '@/hooks/use-toast'
 import type {
   GrupoEmpresarialRecord,
@@ -591,6 +592,12 @@ export function ModalRelatorioConsolidadoGrupoA4({
             </Select>
 
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="relatorio-consolidado-grupo-document"
+              tituloRelatorio="Relatório Consolidado do Grupo"
+              nomeBaseArquivo="relatorio-consolidado-grupo"
+              exercicio={selectedAno}
+            />
             <Button
               variant="outline"
               size="sm"

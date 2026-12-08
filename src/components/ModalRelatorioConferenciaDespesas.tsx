@@ -27,6 +27,7 @@ import {
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import type { EmpresaRecord } from '@/types/finance'
 import type { DespesaExtraidaItem, DespesaGrupoResumo } from '@/lib/despesasParser'
@@ -152,6 +153,12 @@ export function ModalRelatorioConferenciaDespesas({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="relatorio-conferencia-despesas-document"
+              tituloRelatorio="Relatório de Conferência da Importação de Despesas"
+              nomeBaseArquivo="conferencia-despesas"
+              desabilitado={despesas.length === 0}
+            />
             <Button
               variant="outline"
               size="sm"

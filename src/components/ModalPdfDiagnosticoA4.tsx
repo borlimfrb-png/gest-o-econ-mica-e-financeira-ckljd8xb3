@@ -32,6 +32,7 @@ import { useToast } from '@/hooks/use-toast'
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { RelatorioIARenderer } from '@/components/RelatorioIARenderer'
 import type { EmpresaRecord, MinhaEmpresaRecord, BalancoRecord, DreRecord } from '@/types/finance'
 import {
@@ -180,6 +181,13 @@ export function ModalPdfDiagnosticoA4({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="diagnostico-a4-document"
+              tituloRelatorio="Laudo de Diagnóstico Financeiro"
+              nomeBaseArquivo="diagnostico"
+              exercicio={selectedAno}
+              desabilitado={!selectedEmpresa}
+            />
             <Button
               variant="outline"
               size="sm"
