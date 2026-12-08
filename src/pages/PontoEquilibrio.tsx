@@ -52,6 +52,7 @@ import { EditorMetasMensais } from '@/components/pontoEquilibrio/EditorMetasMens
 import { EditorMetasDespesaMensais } from '@/components/pontoEquilibrio/EditorMetasDespesaMensais'
 import { lancamentosService } from '@/services/financeService'
 import { contasService, planoContasService } from '@/services/financeService'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 
 const CORES_CARD_ICONE = 'h-4 w-4'
 
@@ -421,6 +422,12 @@ export default function PontoEquilibrio() {
           >
             <Download className="mr-2 h-4 w-4" /> CSV
           </Button>
+          <BotaoExportarExcel
+            tituloRelatorio="Ponto de Equilíbrio"
+            nomeBaseArquivo="ponto-equilibrio"
+            exercicio={exercicioAno}
+            desabilitado={carregando || !ao?.temDados}
+          />
         </div>
       </div>
 
