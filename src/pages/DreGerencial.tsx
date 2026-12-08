@@ -1420,7 +1420,7 @@ export default function DreGerencial() {
             /* TABELA MATRIZ MÊS A MÊS (Período único e Ano Completo 12 meses) */
             <DoubleHorizontalScroll scrollClassName="scrollbar-thin scrollbar-thumb-slate-300">
               <table
-                className="text-xs border-collapse w-full"
+                className="dre-tabela-impressao text-xs border-collapse w-full"
                 style={{ minWidth: `${Math.max(800, 260 + meses.length * 105 + 130)}px` }}
               >
                 <thead>
@@ -2028,7 +2028,7 @@ export default function DreGerencial() {
           ) : (
             /* TABELA COMPARATIVA LADO A LADO */
             <DoubleHorizontalScroll scrollClassName="scrollbar-thin scrollbar-thumb-slate-300">
-              <table className="text-xs border-collapse w-full min-w-[760px]">
+              <table className="dre-tabela-impressao text-xs border-collapse w-full min-w-[760px]">
                 <thead>
                   <tr className="bg-slate-100 text-[#0B1F3A] border-b border-slate-200 font-bold text-left">
                     <th className="py-3 px-4 w-[280px] sticky left-0 bg-slate-100 z-10 border-r border-slate-200">

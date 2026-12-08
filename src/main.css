@@ -894,4 +894,51 @@
 
   /* A orientação (portrait/landscape) vem do <style> injetado por
      src/lib/impressao.tsx, sincronizado com o seletor Vertical/Horizontal. */
+
+  /* =========================================================================
+     DRE Gerencial — tabela mensal (12 meses + Total) entra inteira na folha.
+     Na tela a tabela usa table-layout:auto com min-width inline e células
+     min-w/whitespace-nowrap (largura ~2.200px no ano completo). Em A4 isso
+     corta a folha nos últimos meses (nov/dez + Total saem fora da página).
+     Correção print-only, com escopo na tabela da DRE (.dre-tabela-impressao):
+     - table-layout:fixed distribui as colunas igualmente DENTRO da largura
+       real da folha (a min-width inline é neutralizada mais abaixo);
+     - células perdem min-width/padding/nowrap e a fonte encolhe um passo,
+       então as 12 colunas + Total cabem sem cortes na horizontal;
+     - na vertical a mesma tabela flui e pagina por linha (thead repete),
+       sem perder colunas.
+     Nada disso afeta a tela: tudo dentro de @media print e escopado à classe.
+     ========================================================================= */
+  table.dre-tabela-impressao {
+    table-layout: fixed !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .dre-tabela-impressao th,
+  .dre-tabela-impressao td {
+    min-width: 0 !important;
+    padding-top: 1mm !important;
+    padding-bottom: 1mm !important;
+    padding-left: 0.5mm !important;
+    padding-right: 0.5mm !important;
+    font-size: 6.8pt !important;
+    line-height: 1.25 !important;
+    /* sem nowrap: valores que não couberem na coluna quebram de linha dentro
+       da própria célula (overflow-wrap: break-word) em vez de vazar/cortar */
+  }
+  /* Primeira coluna (Estrutura de Contas / Grupos) um pouco mais larga e com
+     quebra de linha permitida — nomes de contas longos não empurram as colunas */
+  .dre-tabela-impressao th:first-child,
+  .dre-tabela-impressao td:first-child {
+    width: 19% !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    padding-left: 1.5mm !important;
+    padding-right: 1mm !important;
+  }
+  /* Badge "N conta(s)" e controles internos da primeira coluna não estouram */
+  .dre-tabela-impressao .flex {
+    flex-wrap: wrap !important;
+    overflow: hidden !important;
+  }
 }
