@@ -49,6 +49,7 @@ import {
 } from '@/lib/financeCalculations'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { BorlimLogo } from '@/components/BorlimLogo'
 import {
   BENCHMARKS_SETORIAIS,
@@ -635,6 +636,13 @@ export function ModalPdfBenchmarksA4({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="relatorio-benchmarks-document"
+              tituloRelatorio="Relatório de Benchmarks & Metas Setoriais"
+              nomeBaseArquivo="relatorio-benchmarks"
+              exercicio={selectedAno}
+              desabilitado={linhasTabela.length === 0}
+            />
             <Button
               variant="outline"
               size="sm"

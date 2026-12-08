@@ -40,6 +40,7 @@ import type {
 import { formatCnpj } from '@/lib/financeCalculations'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 
 export interface ResumoPerspectivaPdf {
   perspectiva: BscPerspectiva
@@ -236,6 +237,13 @@ export function ModalPdfBscA4({
 
           <div className="flex items-center gap-2">
             <ControleOrientacaoImpressao />
+            <BotaoExportarExcel
+              documentId="laudo-bsc-document"
+              tituloRelatorio="Laudo Executivo Balanced Scorecard (BSC)"
+              nomeBaseArquivo="laudo-bsc"
+              exercicio={selectedAno}
+              desabilitado={totalKpisCount === 0}
+            />
             {onEnviarEmail && (
               <Button
                 variant="outline"
