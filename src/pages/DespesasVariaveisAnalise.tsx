@@ -30,6 +30,7 @@ import { PainelDespesasVariaveisCentros } from '@/components/PainelDespesasVaria
 import { ModalAjusteDespesaVariavel } from '@/components/ModalAjusteDespesaVariavel'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { ModalClassificacaoDreLote } from '@/components/ModalClassificacaoDreLote'
 import { SecaoHidrometrosDespesas } from '@/components/analises/SecaoHidrometrosDespesas'
@@ -438,6 +439,13 @@ export default function DespesasVariaveisAnalise() {
           </Button>
 
           <ControleOrientacaoImpressao />
+
+          <BotaoExportarExcel
+            tituloRelatorio="Análise de Despesas Variáveis"
+            nomeBaseArquivo="despesas-variaveis"
+            exercicio={anoInicial}
+            desabilitado={loading}
+          />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

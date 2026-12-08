@@ -41,6 +41,7 @@ import { PainelDespesasVariaveisCentros } from '@/components/PainelDespesasVaria
 import { ModalAjusteDespesaVariavel } from '@/components/ModalAjusteDespesaVariavel'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { ModalClassificacaoDreLote } from '@/components/ModalClassificacaoDreLote'
 import { SecaoRadar360 } from '@/components/analises/SecaoRadar360'
@@ -670,6 +671,13 @@ export default function AnaliseRentabilidade() {
           </Button>
 
           <ControleOrientacaoImpressao />
+
+          <BotaoExportarExcel
+            tituloRelatorio="Análise de Rentabilidade"
+            nomeBaseArquivo="rentabilidade"
+            exercicio={anoInicial}
+            desabilitado={loading}
+          />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

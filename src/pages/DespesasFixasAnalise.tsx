@@ -21,6 +21,7 @@ import {
 } from '@/lib/despesasFixasExport'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { ModalClassificacaoDreLote } from '@/components/ModalClassificacaoDreLote'
 import { SecaoHidrometrosDespesas } from '@/components/analises/SecaoHidrometrosDespesas'
@@ -355,6 +356,13 @@ export default function DespesasFixasAnalise() {
           </Button>
 
           <ControleOrientacaoImpressao />
+
+          <BotaoExportarExcel
+            tituloRelatorio="Análise de Despesas Fixas"
+            nomeBaseArquivo="despesas-fixas"
+            exercicio={anoInicial}
+            desabilitado={loading}
+          />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

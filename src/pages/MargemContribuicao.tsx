@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useFilter } from '@/contexts/FilterContext'
 import { useToast } from '@/hooks/use-toast'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -283,6 +284,13 @@ export default function MargemContribuicao() {
           </Button>
 
           <ControleOrientacaoImpressao />
+
+          <BotaoExportarExcel
+            tituloRelatorio="Margem de Contribuição"
+            nomeBaseArquivo="margem-contribuicao"
+            exercicio={exercicio}
+            desabilitado={loading}
+          />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

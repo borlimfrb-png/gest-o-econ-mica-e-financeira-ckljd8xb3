@@ -20,6 +20,7 @@ import {
 } from '@/lib/analiseFaturamentoExport'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { ModalClassificacaoDreLote } from '@/components/ModalClassificacaoDreLote'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -373,6 +374,12 @@ export default function AnaliseFaturamento() {
           </Button>
 
           <ControleOrientacaoImpressao />
+
+          <BotaoExportarExcel
+            tituloRelatorio="Análise de Faturamento"
+            nomeBaseArquivo="faturamento"
+            desabilitado={loading}
+          />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
