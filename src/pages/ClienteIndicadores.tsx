@@ -28,6 +28,7 @@ import {
   variacaoSetaETextoKpi,
 } from '@/lib/comparativoIndicadoresCliente'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao, ImpressaoAjusteLargura } from '@/lib/impressao'
 import { BorlimLogo } from '@/components/BorlimLogo'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -308,7 +309,8 @@ export default function ClienteIndicadores() {
   }, [painelResultado, painelResultadoAnoAnterior])
 
   return (
-    <div className="space-y-6 pb-10 animate-fadeIn print:p-0 print:m-0 print:bg-white print:text-black">
+    <div className="impressao-pagina-shell space-y-6 pb-10 animate-fadeIn print:p-0 print:m-0 print:bg-white print:text-black">
+      <ImpressaoAjusteLargura />
       {/* Banner Superior Executivo Borlim */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0B1F3A] via-[#0E284E] to-[#143A6E] border border-blue-900/40 p-6 sm:p-7 text-white shadow-xl shadow-slate-900/10 print:hidden">
         <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
@@ -375,6 +377,9 @@ export default function ClienteIndicadores() {
               <Printer className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Imprimir</span>
             </Button>
+          </div>
+          <div className="print:hidden">
+            <ControleOrientacaoImpressao />
           </div>
         </div>
       </div>

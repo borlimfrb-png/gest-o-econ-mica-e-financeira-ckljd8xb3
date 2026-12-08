@@ -28,6 +28,7 @@ import {
   exportarDreComparativoCsv,
 } from '@/lib/dreGerencialExport'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao, ImpressaoAjusteLargura } from '@/lib/impressao'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { ModalClassificacaoDreLote } from '@/components/ModalClassificacaoDreLote'
 import { ModalImportarDreGerencial } from '@/components/ModalImportarDreGerencial'
@@ -677,7 +678,8 @@ export default function DreGerencial() {
     matrizFiltrada.grupos.find((g) => g.classificacao === 'Receita Financeira')?.totalPeriodo || 0
 
   return (
-    <div className="space-y-4 animate-fadeIn pb-6 print:p-0 print:m-0 w-full min-w-0 max-w-full overflow-hidden">
+    <div className="impressao-pagina-shell space-y-4 animate-fadeIn pb-6 print:p-0 print:m-0 w-full min-w-0 max-w-full overflow-hidden">
+      <ImpressaoAjusteLargura />
       {/* Drill-down vindo da Apresentação: grupo em foco */}
       {grupoEmFoco && (
         <div
@@ -834,6 +836,8 @@ export default function DreGerencial() {
             <Printer className="w-3.5 h-3.5 text-slate-600" />
             Imprimir / PDF
           </Button>
+
+          <ControleOrientacaoImpressao />
 
           {!isCliente && (
             <DropdownMenu>

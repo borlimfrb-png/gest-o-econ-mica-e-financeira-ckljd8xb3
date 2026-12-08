@@ -611,6 +611,9 @@
   .print\:hidden,
   [data-radix-dialog-overlay],
   [data-radix-portal] > div[style*='position: fixed']:not([role='dialog']),
+  .impressao-pagina-shell [data-slot='select-trigger'],
+  .impressao-pagina-shell [data-slot='button'],
+  .impressao-pagina-shell button[class*='data-[state=open]'],
   [data-sonner-toaster],
   [data-sonner-toast],
   section[aria-label='Notifications alt+T'],
@@ -717,6 +720,50 @@
     z-index: 9999 !important;
   }
 
+  /* 6.1 Páginas COMPLETAS impressas via window.print() (fora de modais):
+     a casca da página (max-w-*, container de rolagem) pode truncar o
+     relatório — sai só metade. Libera largura/altura/overflow de todos
+     os ancestrais do rodapé de impressão (marcador do fim do documento). */
+  .document-print-footer,
+  body:has(.document-print-footer) div:has(> .document-print-footer),
+  body:has(.document-print-footer) #root > div > div {
+    max-width: none !important;
+    width: auto !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Shell padronizado das páginas com ControleOrientacaoImpressao
+     (classe aplicada junto do controle): mesmo efeito, escopo explícito. */
+  .impressao-pagina-shell,
+  .impressao-pagina-shell div {
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .impressao-pagina-shell table {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .impressao-pagina-shell thead {
+    display: table-header-group !important;
+  }
+  .impressao-pagina-shell tr,
+  .impressao-pagina-shell td,
+  .impressao-pagina-shell th {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Coluna fixa (sticky) vira célula comum na impressão: sticky dentro de
+     container com overflow visível repete/recorta errado entre páginas. */
+  .impressao-pagina-shell td[class*='sticky'],
+  .impressao-pagina-shell th[class*='sticky'] {
+    position: static !important;
+  }
+
   /* 7. Paginação e quebra de páginas harmoniosa */
   table {
     border-collapse: collapse !important;
@@ -799,6 +846,18 @@
     break-inside: avoid !important;
   }
 
+  /* Recharts: o ResponsiveContainer mede a altura em px e fixa no style do
+     wrapper — na impressão isso corta o gráfico pela metade. Altura automática
+     e sem position relativa herdada do wrapper. */
+  .recharts-responsive-container {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  .recharts-wrapper,
+  .recharts-surface {
+    height: auto !important;
+  }
+
   svg {
     max-width: 100% !important;
     height: auto !important;
@@ -815,6 +874,13 @@
     overflow-wrap: break-word !important;
     word-break: normal !important;
     white-space: normal !important;
+  }
+
+  /* Gráficos Recharts nunca quebram no meio entre páginas */
+  .recharts-responsive-container,
+  .recharts-wrapper {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   /* Cabeçalhos de seção não separam do conteúdo que os segue */

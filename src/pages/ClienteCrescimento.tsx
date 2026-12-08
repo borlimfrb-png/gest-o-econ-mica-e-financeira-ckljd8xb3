@@ -20,6 +20,7 @@ import {
 } from '@/lib/lancamentosVariaveisHelper'
 import { PainelDespesasVariaveisCentros } from '@/components/PainelDespesasVariaveisCentros'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao, ImpressaoAjusteLargura } from '@/lib/impressao'
 import { EstadoVazioClienteCard } from '@/components/EstadoVazioClienteCard'
 import { BorlimLogo } from '@/components/BorlimLogo'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -465,7 +466,8 @@ export default function ClienteCrescimento() {
   }
 
   return (
-    <div className="space-y-5 pb-8 animate-fadeIn print:p-0 print:m-0 print:bg-white print:text-black">
+    <div className="impressao-pagina-shell space-y-5 pb-8 animate-fadeIn print:p-0 print:m-0 print:bg-white print:text-black">
+      <ImpressaoAjusteLargura />
       {/* Banner Superior Executivo Borlim (Idêntico ao padrão ClienteRentabilidade) */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0B1F3A] via-[#0E284E] to-[#143A6E] border border-blue-900/40 p-6 sm:p-7 text-white shadow-xl shadow-slate-900/10 print:hidden">
         <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
@@ -561,6 +563,9 @@ export default function ClienteCrescimento() {
                 <Printer className="w-3.5 h-3.5" />
                 Imprimir / PDF
               </Button>
+            </div>
+            <div className="print:hidden">
+              <ControleOrientacaoImpressao />
             </div>
           </div>
         </div>

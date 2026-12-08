@@ -81,6 +81,35 @@ export function useOrientacaoImpressao(): [OrientacaoImpressao, (o: OrientacaoIm
   return [orientacao, setOrientacaoImpressao]
 }
 
+/**
+ * Ajuste de impressão para PÁGINAS completas (diferente dos modais '-document'):
+ * na tela os relatórios vivem dentro de shells com largura/altura/max-height
+ * fixas e overflow (containers max-w-*, max-h-*, DoubleHorizontalScroll). Na
+ * impressão isso trunca o relatório — sai só a metade. Este componente injeta
+ * um <style> print-only que libera largura/altura/overflow de qualquer elemento
+ * marcado com .impressao-pagina-shell. Colocá-lo uma vez por página (o <style>
+ * é idempotente e sem efeito visual em tela).
+ */
+export function ImpressaoAjusteLargura() {
+  return (
+    <style>{`
+@media print {
+  .impressao-pagina-shell {
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .impressao-pagina-shell table {
+    min-width: 0 !important;
+  }
+}
+`}</style>
+  )
+}
+
 interface ControleOrientacaoImpressaoProps {
   /** Se falso, não renderiza nada (permite uso condicional em modais simples). */
   visivel?: boolean

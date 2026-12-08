@@ -18,6 +18,7 @@ import type {
   PlanoContaRecord,
 } from '@/types/finance'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao, ImpressaoAjusteLargura } from '@/lib/impressao'
 import { BorlimLogo } from '@/components/BorlimLogo'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -287,7 +288,8 @@ export default function ClienteBalanco() {
   }
 
   return (
-    <div className="space-y-6 pb-8 print:space-y-4">
+    <div className="impressao-pagina-shell space-y-6 pb-8 print:space-y-4">
+      <ImpressaoAjusteLargura />
       {/* Cabeçalho */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -339,6 +341,7 @@ export default function ClienteBalanco() {
             <Printer className="w-3.5 h-3.5" />
             Imprimir
           </Button>
+          <ControleOrientacaoImpressao />
         </div>
       </div>
 
