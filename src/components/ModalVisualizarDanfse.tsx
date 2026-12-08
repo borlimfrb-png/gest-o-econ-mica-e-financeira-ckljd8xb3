@@ -25,6 +25,7 @@ import { gerarXmlDpsNacional } from '@/lib/nfseNacionalDps'
 import { DanfseA4Document } from '@/components/DanfseA4Document'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import { gerarDanfsePdfBase64 } from '@/lib/nfsePdfGenerator'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 interface ModalVisualizarDanfseProps {
   nota: NotaFiscalRecord | null
@@ -306,6 +307,7 @@ export function ModalVisualizarDanfse({
           </div>
 
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="h-8">
               Fechar
             </Button>

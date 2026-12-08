@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { formatBrl, formatPct } from '@/lib/analiseGeralCalculo'
 import type { AcaoPlano } from '@/lib/analiseGeralCalculo'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 /**
  * Modal A4 do Plano de Ação da Análise Geral (/planejamento/analise-geral):
@@ -135,6 +136,7 @@ export function ModalPdfPlanoAcaoGeral({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             <Button variant="outline" size="sm" onClick={handleCopyText}>
               <Copy className="h-4 w-4" aria-hidden="true" />
               Copiar texto

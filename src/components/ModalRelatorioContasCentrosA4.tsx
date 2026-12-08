@@ -25,6 +25,7 @@ import {
 import { Link } from 'react-router-dom'
 import { formatCnpj } from '@/lib/financeCalculations'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { SeletorPlanoContaCombobox } from '@/components/SeletorPlanoContaCombobox'
 import type {
   EmpresaRecord,
@@ -426,6 +427,7 @@ export function ModalRelatorioContasCentrosA4({
               </button>
             </div>
 
+            <ControleOrientacaoImpressao />
             <Button
               variant="outline"
               size="sm"

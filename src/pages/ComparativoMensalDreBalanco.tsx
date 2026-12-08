@@ -41,6 +41,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { BorlimLogo } from '@/components/BorlimLogo'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/contexts/AuthContext'
 import { useFilter } from '@/contexts/FilterContext'
@@ -435,6 +436,8 @@ export default function ComparativoMensalDreBalanco() {
                   <Printer className="w-3.5 h-3.5" />
                   <span className="hidden lg:inline">PDF/A4</span>
                 </Button>
+
+                <ControleOrientacaoImpressao />
               </div>
             )}
           </div>

@@ -40,6 +40,7 @@ import type { NotaFiscalRecord, EmpresaRecord, MinhaEmpresaRecord } from '@/type
 import { formatCnpj, cleanCnpj } from '@/lib/financeCalculations'
 import { formatBrlMoeda } from '@/lib/nfseXmlGenerator'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 export interface ModalRelatorioNotasPeriodoProps {
   open: boolean
@@ -425,6 +426,7 @@ export function ModalRelatorioNotasPeriodo({
           </div>
 
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             <Button
               variant="outline"
               size="sm"

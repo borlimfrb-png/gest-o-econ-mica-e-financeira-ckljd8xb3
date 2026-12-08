@@ -66,6 +66,7 @@ import {
   ArrowDownRight,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 export default function IndicadoresPontoEquilibrio() {
   const {
@@ -668,6 +669,8 @@ export default function IndicadoresPontoEquilibrio() {
             <Download className="w-3.5 h-3.5 mr-1.5 text-blue-600" />
             Exportar CSV
           </Button>
+
+          <ControleOrientacaoImpressao />
         </div>
       </div>
 

@@ -9,6 +9,7 @@ import { gerarListaMeses } from '@/lib/dreGerencialTypes'
 import { calcularFluxoCaixaDre, type FluxoCaixaDreResultado } from '@/lib/fluxoCaixaDreCalculo'
 import { exportarFluxoCaixaDreExcel, exportarFluxoCaixaDreCsv } from '@/lib/fluxoCaixaDreExport'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -331,6 +332,8 @@ export default function FluxoCaixaDre() {
             <Printer className="w-3.5 h-3.5 text-slate-600" />
             Imprimir / PDF
           </Button>
+
+          <ControleOrientacaoImpressao />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

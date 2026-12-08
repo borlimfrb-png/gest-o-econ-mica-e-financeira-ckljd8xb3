@@ -40,6 +40,7 @@ import {
 import { PainelDespesasVariaveisCentros } from '@/components/PainelDespesasVariaveisCentros'
 import { ModalAjusteDespesaVariavel } from '@/components/ModalAjusteDespesaVariavel'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { ModalClassificacaoDreLote } from '@/components/ModalClassificacaoDreLote'
 import { SecaoRadar360 } from '@/components/analises/SecaoRadar360'
@@ -667,6 +668,8 @@ export default function AnaliseRentabilidade() {
             <Printer className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
             Imprimir / PDF
           </Button>
+
+          <ControleOrientacaoImpressao />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

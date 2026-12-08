@@ -35,6 +35,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useToast } from '@/hooks/use-toast'
 import type {
   GrupoEmpresarialRecord,
@@ -589,6 +590,7 @@ export function ModalRelatorioConsolidadoGrupoA4({
               </SelectContent>
             </Select>
 
+            <ControleOrientacaoImpressao />
             <Button
               variant="outline"
               size="sm"

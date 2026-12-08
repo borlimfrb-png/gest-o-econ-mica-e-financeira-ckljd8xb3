@@ -27,6 +27,7 @@ import {
   exportarIndicadoresFinanceirosCsv,
 } from '@/lib/indicadoresFinanceirosExport'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { BorlimLogo } from '@/components/BorlimLogo'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -356,6 +357,7 @@ export default function GerencialIndicadores() {
             </div>
 
             <div className="flex items-center gap-1.5 border-t sm:border-t-0 sm:border-l border-white/15 pt-2 sm:pt-0 sm:pl-2">
+              <ControleOrientacaoImpressao />
               <Button
                 size="sm"
                 variant="outline"

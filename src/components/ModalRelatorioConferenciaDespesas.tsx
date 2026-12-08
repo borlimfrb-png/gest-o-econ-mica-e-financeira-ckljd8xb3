@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import type { EmpresaRecord } from '@/types/finance'
 import type { DespesaExtraidaItem, DespesaGrupoResumo } from '@/lib/despesasParser'
@@ -150,6 +151,7 @@ export function ModalRelatorioConferenciaDespesas({
           </div>
 
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             <Button
               variant="outline"
               size="sm"

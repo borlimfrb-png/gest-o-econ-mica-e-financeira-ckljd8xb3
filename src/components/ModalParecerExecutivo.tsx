@@ -33,6 +33,7 @@ import type { EmpresaRecord, MinhaEmpresaRecord, TributoLancamentoRecord } from 
 import type { AnaliseTributariaResultado } from '@/lib/taxCalculations'
 import { formatCurrency, formatPercent, formatCnpj } from '@/lib/financeCalculations'
 import { ShoppingCart } from 'lucide-react'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 interface ModalParecerExecutivoProps {
   open: boolean
@@ -113,6 +114,7 @@ export function ModalParecerExecutivo({
           </div>
 
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             <Button
               variant="outline"
               size="sm"

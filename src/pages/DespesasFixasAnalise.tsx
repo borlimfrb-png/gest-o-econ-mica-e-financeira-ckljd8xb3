@@ -20,6 +20,7 @@ import {
   formatarPercentualExport,
 } from '@/lib/despesasFixasExport'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { ModalClassificacaoDreLote } from '@/components/ModalClassificacaoDreLote'
 import { SecaoHidrometrosDespesas } from '@/components/analises/SecaoHidrometrosDespesas'
@@ -352,6 +353,8 @@ export default function DespesasFixasAnalise() {
             <Printer className="w-3.5 h-3.5 text-slate-600" />
             Imprimir / PDF
           </Button>
+
+          <ControleOrientacaoImpressao />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
