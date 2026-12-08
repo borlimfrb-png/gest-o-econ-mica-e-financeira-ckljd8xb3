@@ -426,7 +426,7 @@ export default function PontoEquilibrio() {
             tituloRelatorio="Ponto de Equilíbrio"
             nomeBaseArquivo="ponto-equilibrio"
             exercicio={exercicioAno}
-            desabilitado={carregando || !ao?.temDados}
+            desabilitado={carregando}
           />
         </div>
       </div>
