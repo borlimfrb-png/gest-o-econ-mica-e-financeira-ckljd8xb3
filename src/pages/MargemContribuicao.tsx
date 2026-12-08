@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useFilter } from '@/contexts/FilterContext'
 import { useToast } from '@/hooks/use-toast'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -280,6 +281,8 @@ export default function MargemContribuicao() {
             <Printer className="w-3.5 h-3.5 text-slate-600" />
             Imprimir / PDF
           </Button>
+
+          <ControleOrientacaoImpressao />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

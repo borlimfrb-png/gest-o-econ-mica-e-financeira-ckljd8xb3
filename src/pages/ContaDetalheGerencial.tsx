@@ -55,6 +55,7 @@ import { useFilter } from '@/contexts/FilterContext'
 import { lancamentosService, contasService, planoContasService } from '@/services/financeService'
 import { LancamentoRecord, ContaRecord, PlanoContaRecord } from '@/types/finance'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import {
   extrairCenarioBaseDre,
   calcularSimulacaoContaUnica,
@@ -888,6 +889,8 @@ export default function ContaDetalheGerencial() {
             <Printer className="w-3.5 h-3.5 text-slate-600" />
             Imprimir A4
           </Button>
+
+          <ControleOrientacaoImpressao />
         </div>
       </div>
 

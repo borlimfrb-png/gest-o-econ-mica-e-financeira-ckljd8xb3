@@ -38,6 +38,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { useToast } from '@/hooks/use-toast'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useFilter } from '@/contexts/FilterContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { notasFiscaisService } from '@/services/notasFiscaisService'
@@ -518,6 +519,8 @@ export default function ValidacaoNfse() {
             <Printer className="w-4 h-4 text-blue-600" />
             Imprimir Laudo A4
           </Button>
+
+          <ControleOrientacaoImpressao />
 
           <Button
             variant="outline"

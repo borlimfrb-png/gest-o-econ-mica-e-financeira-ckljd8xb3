@@ -53,6 +53,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 type TipoRelatorio = 'completo' | 'balanco' | 'dre' | 'indicadores' | 'recibo'
 
@@ -376,6 +377,8 @@ export default function Relatorios() {
             <Printer className="w-4 h-4 mr-1.5" />
             Imprimir / Salvar PDF
           </Button>
+
+          <ControleOrientacaoImpressao />
         </div>
       </div>
 

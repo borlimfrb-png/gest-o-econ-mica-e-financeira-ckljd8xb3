@@ -30,6 +30,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useFilter } from '@/contexts/FilterContext'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import { useToast } from '@/hooks/use-toast'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useRealtime } from '@/hooks/use-realtime'
 import { SelectEmpresaOuGrupoItems } from '@/components/SelectEmpresaOuGrupoItems'
 import {
@@ -341,6 +342,8 @@ export default function ReformaTributaria() {
             <Printer className="w-3.5 h-3.5 text-slate-600" />
             Imprimir / PDF
           </Button>
+
+          <ControleOrientacaoImpressao />
         </div>
       </div>
 

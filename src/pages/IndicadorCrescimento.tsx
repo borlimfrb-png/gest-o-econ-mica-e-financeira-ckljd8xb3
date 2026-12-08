@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { useFilter } from '@/contexts/FilterContext'
 import { useToast } from '@/hooks/use-toast'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useRealtime } from '@/hooks/use-realtime'
 import { EstadoVazioClienteCard } from '@/components/EstadoVazioClienteCard'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
@@ -526,6 +527,8 @@ export default function IndicadorCrescimento() {
             <Printer className="w-3.5 h-3.5 text-slate-600" />
             Imprimir / PDF
           </Button>
+
+          <ControleOrientacaoImpressao />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

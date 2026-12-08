@@ -79,6 +79,7 @@ import {
 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import InputValorBrl from '@/components/ui/input-valor-brl'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 // Modelos das 6 cláusulas padrão
 export interface ClausulasContrato {
@@ -2278,6 +2279,8 @@ export default function Contratos() {
                       <Printer className="w-3.5 h-3.5 text-blue-600" />
                       Imprimir / Salvar PDF
                     </Button>
+
+                    <ControleOrientacaoImpressao />
 
                     {/* 2. Salvar Contrato */}
                     <Button

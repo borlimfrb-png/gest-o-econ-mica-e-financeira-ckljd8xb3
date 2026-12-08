@@ -3,6 +3,7 @@ import { useFilter } from '@/contexts/FilterContext'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/hooks/use-toast'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useRealtime } from '@/hooks/use-realtime'
 import {
   produtosService,
@@ -2647,6 +2648,7 @@ export default function SimuladorPrecos() {
                   </DialogDescription>
                 </div>
                 <div className="flex items-center gap-2">
+                  <ControleOrientacaoImpressao />
                   <Button
                     size="sm"
                     onClick={handleImprimirA4}

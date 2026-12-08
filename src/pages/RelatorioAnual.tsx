@@ -51,6 +51,7 @@ import {
   ArrowUpDown,
 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 const NOMES_MESES = [
   'Janeiro',
@@ -518,6 +519,8 @@ export default function RelatorioAnual() {
             <Printer className="w-4 h-4 mr-1.5" />
             Imprimir / Salvar PDF
           </Button>
+
+          <ControleOrientacaoImpressao />
         </div>
       </div>
       {!selectedEmpresa ? (

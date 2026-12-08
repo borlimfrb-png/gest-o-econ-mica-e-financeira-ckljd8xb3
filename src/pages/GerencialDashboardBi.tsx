@@ -23,6 +23,7 @@ import {
 import { calcularBalanco } from '@/lib/financeCalculations'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { BorlimLogo } from '@/components/BorlimLogo'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -445,6 +446,8 @@ export default function GerencialDashboardBi() {
                 <Printer className="w-3.5 h-3.5" />
                 <span className="hidden lg:inline">PDF/A4</span>
               </Button>
+
+              <ControleOrientacaoImpressao />
             </div>
           </div>
         </div>

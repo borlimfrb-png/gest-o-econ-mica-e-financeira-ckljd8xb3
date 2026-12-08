@@ -53,6 +53,7 @@ import { useFilter } from '@/contexts/FilterContext'
 import { useAuth } from '@/contexts/AuthContext'
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import { useToast } from '@/hooks/use-toast'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 import {
   empresasService,
@@ -1373,6 +1374,8 @@ export default function DashboardBi() {
               <Printer className="w-3.5 h-3.5 text-slate-600" />
               <span>Imprimir</span>
             </Button>
+
+            <ControleOrientacaoImpressao />
 
             {/* Apresentações Salvas (Modal) */}
             <Button
