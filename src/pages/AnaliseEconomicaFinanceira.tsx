@@ -130,13 +130,21 @@ export default function AnaliseEconomicaFinanceira() {
   // id 'grupo-XXX' não existe na coleção lancamentos — consultar pela lista
   // desagregada de empresas do grupo (mesmo critério do useResumosApresentacao).
   // Empresa única segue igual a antes.
-  const idsConsulta: string[] = isGrupoAtivo
+  // idsConsulta/filtroConsulta precisam ser ESTÁVEIS entre renders (mesmo conteúdo =
+  // mesma referência): empresasIdsAtivas do FilterContext é recriado a cada render,
+  // e um array/objeto novo nas deps do useCallback/useEffect de carga causava loop
+  // infinito de consultas (Maximum update depth) — crash que derrubava a tela para "/".
+  const idsConsultaBase: string[] = isGrupoAtivo
     ? empresasIdsAtivas
     : selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-')
       ? [selectedEmpresaId]
       : []
-  const filtroConsulta =
-    idsConsulta.length > 1 ? { empresasIds: idsConsulta } : { empresaId: idsConsulta[0] }
+  const idsKey = idsConsultaBase.join(',')
+  const idsConsulta = useMemo<string[]>(() => (idsKey ? idsKey.split(',') : []), [idsKey])
+  const filtroConsulta = useMemo(
+    () => (idsConsulta.length > 1 ? { empresasIds: idsConsulta } : { empresaId: idsConsulta[0] }),
+    [idsConsulta],
+  )
   // Identificador da entidade ativa (pode ser 'grupo-XXX'): balancosService e
   // dreService já consolidam ids de grupo; nunca usar como filtro de lancamentos.
   const empresaAtivaId: string | null = selectedEmpresaId || null
@@ -228,8 +236,11 @@ export default function AnaliseEconomicaFinanceira() {
   // lançamento/conta/plano muda, inclusive com grupo ativo.
   const carregarRef = useRef(carregarDadosHub)
   carregarRef.current = carregarDadosHub
+  // Lista de coleções memoizada: array literal novo a cada render refazia a
+  // subscrição realtime a cada render (mesma classe do bug do loop acima).
+  const colecoesRealtimeHub = useMemo(() => ['lancamentos', 'contas', 'plano_contas'], [])
   useRealtimeDebounced(
-    ['lancamentos', 'contas', 'plano_contas'],
+    colecoesRealtimeHub,
     () => {
       void carregarRef.current({ valor: false })
     },

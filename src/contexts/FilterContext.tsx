@@ -445,18 +445,27 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // IMPORTANTE: Se o cliente tem selectedEmpresaId selecionada, ela é a empresa ativa.
   // Se ainda não houver selectedEmpresaId ou for grupo inválido, e o cliente tiver empresas vinculadas,
   // mantemos a primeira da lista como padrão até seleção, mas NUNCA forçamos apenas userEmpresasIds[0] se houver selectedEmpresaId válida.
-  const empresasIdsAtivas: string[] =
-    isGrupoAtivo && grupoAtivo && (grupoAtivo.empresas || []).length > 0
-      ? grupoAtivo.empresas || []
-      : selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-')
+  // IMPORTANTE: referência ESTÁVEL entre renders (useMemo por conteúdo). Array
+  // novo a cada render entrava nas deps de useEffect/useCallback das telas do
+  // hub (/analise-economica-financeira e /cliente/indicadores) e causava loop
+  // infinito de consultas (Maximum update depth) — tela crashava e caía para "/".
+  const empresasIdsAtivas: string[] = React.useMemo(() => {
+    if (isGrupoAtivo && grupoAtivo && (grupoAtivo.empresas || []).length > 0) {
+      return grupoAtivo.empresas || []
+    }
+    if (selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-')) {
+      return [selectedEmpresaId]
+    }
+    if (empresaFixada) {
+      return [empresaFixada]
+    }
+    if (isCliente && userEmpresasIds.length > 0) {
+      return selectedEmpresaId && userEmpresasIds.includes(selectedEmpresaId)
         ? [selectedEmpresaId]
-        : empresaFixada
-          ? [empresaFixada]
-          : isCliente && userEmpresasIds.length > 0
-            ? selectedEmpresaId && userEmpresasIds.includes(selectedEmpresaId)
-              ? [selectedEmpresaId]
-              : [userEmpresasIds[0]]
-            : []
+        : [userEmpresasIds[0]]
+    }
+    return []
+  }, [isGrupoAtivo, grupoAtivo, selectedEmpresaId, empresaFixada, isCliente, userEmpresasIds])
 
   return (
     <FilterContext.Provider
