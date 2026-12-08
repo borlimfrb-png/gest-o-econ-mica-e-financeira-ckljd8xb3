@@ -185,10 +185,14 @@ function apurarIndicadoresAno(
   const calcD = calcularDre(dConsol)
   const calcB = calcularBalanco(bConsol)
 
-  const receitaRef = calcD.receitaLiquida > 0 ? calcD.receitaLiquida : dConsol.receita_bruta || 0
+  // Guarda defensiva: consolidarDreAnual retorna null quando não há DRE no ano
+  const dConsolSeguro: Partial<DreRecord> = dConsol ?? {}
+
+  const receitaRef =
+    calcD.receitaLiquida > 0 ? calcD.receitaLiquida : dConsolSeguro.receita_bruta || 0
   const lucro = calcD.lucroLiquido
   const temDados =
-    (dConsol.receita_bruta || 0) > 0 ||
+    (dConsolSeguro.receita_bruta || 0) > 0 ||
     calcD.receitaLiquida > 0 ||
     calcB.ativoTotal > 0 ||
     lucro !== 0 ||

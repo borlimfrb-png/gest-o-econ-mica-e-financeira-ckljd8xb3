@@ -151,9 +151,13 @@ export function PainelIndicadoresHub({
       }
     }
 
-    const calcD = calcularDre(dAtivo)
+    // Guarda defensiva: consolidarDreAnual retorna null quando não há DRE no ano
+    // (empresa/grupo sem dados, exercício vazio ou carregamento inicial).
+    const dAtivoSeguro: Partial<DreRecord> = dAtivo ?? {}
+
+    const calcD = calcularDre(dAtivoSeguro)
     const calcB = calcularBalanco(bAtivo)
-    const altman = calcularZScoreAltman(bAtivo, dAtivo)
+    const altman = calcularZScoreAltman(bAtivo, dAtivoSeguro)
 
     // Liquidez Corrente
     const temPassivoCirc = calcB.passivoCirculante > 0
@@ -166,7 +170,8 @@ export function PainelIndicadoresHub({
       temPL && lucroLiqCalculado !== 0 ? (lucroLiqCalculado / calcB.patrimonioLiquido) * 100 : null
 
     // Margem Líquida
-    const receitaRef = calcD.receitaLiquida > 0 ? calcD.receitaLiquida : dAtivo.receita_bruta || 0
+    const receitaRef =
+      calcD.receitaLiquida > 0 ? calcD.receitaLiquida : dAtivoSeguro.receita_bruta || 0
     const lucroLiq = calcD.lucroLiquido
     const margemLiquida = receitaRef > 0 ? (lucroLiq / receitaRef) * 100 : null
 
@@ -185,12 +190,12 @@ export function PainelIndicadoresHub({
 
     return {
       temDados:
-        (dAtivo.receita_bruta || 0) > 0 ||
+        (dAtivoSeguro.receita_bruta || 0) > 0 ||
         calcD.receitaLiquida > 0 ||
         calcB.ativoTotal > 0 ||
         lucroLiq !== 0 ||
         lancsAno.length > 0,
-      receitaBruta: dAtivo.receita_bruta || calcD.receitaLiquida || 0,
+      receitaBruta: dAtivoSeguro.receita_bruta || calcD.receitaLiquida || 0,
       lucroLiquido: lucroLiq,
       ebitda: calcD.ebitda,
       liquidezCorrente,
@@ -229,7 +234,8 @@ export function PainelIndicadoresHub({
       const calcD = calcularDre(dConsol)
       const calcB = calcularBalanco(bConsol)
 
-      const rec = (dConsol.receita_bruta || 0) > 0 ? dConsol.receita_bruta : calcD.receitaLiquida
+      const rec =
+        ((dConsol?.receita_bruta || 0) > 0 ? dConsol?.receita_bruta : calcD.receitaLiquida) || 0
       const lucro = calcD.lucroLiquido
       const ebitda = calcD.ebitda
       const temDados = rec > 0 || calcB.ativoTotal > 0 || lucro !== 0
