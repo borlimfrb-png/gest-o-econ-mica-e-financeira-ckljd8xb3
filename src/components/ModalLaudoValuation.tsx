@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import type { EmpresaRecord, MinhaEmpresaRecord } from '@/types/finance'
 import { formatCurrency, formatPercent, formatCnpj, formatNumber } from '@/lib/financeCalculations'
 import type { ResumoConsolidadoMultiplos, ComparativoTresMetodos } from '@/lib/valuationMultiplos'
@@ -179,6 +180,7 @@ export function ModalLaudoValuation({
           </div>
 
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             <Button
               variant="outline"
               size="sm"

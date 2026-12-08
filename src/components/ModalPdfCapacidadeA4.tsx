@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import { useFilter } from '@/contexts/FilterContext'
 import { ProdutoRecord } from '@/types/finance'
@@ -289,6 +290,7 @@ export function ModalPdfCapacidadeA4({ open, onOpenChange, produtos }: ModalPdfC
           </div>
 
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             <Button
               variant="outline"
               size="sm"

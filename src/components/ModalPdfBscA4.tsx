@@ -39,6 +39,7 @@ import type {
 } from '@/types/finance'
 import { formatCnpj } from '@/lib/financeCalculations'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 export interface ResumoPerspectivaPdf {
   perspectiva: BscPerspectiva
@@ -234,6 +235,7 @@ export function ModalPdfBscA4({
           </div>
 
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             {onEnviarEmail && (
               <Button
                 variant="outline"

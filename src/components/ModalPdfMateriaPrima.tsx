@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import type {
   MateriaPrimaRecord,
   MinhaEmpresaRecord,
@@ -392,6 +393,7 @@ export function ModalPdfMateriaPrima({
           </div>
 
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             <Button
               variant="outline"
               size="sm"

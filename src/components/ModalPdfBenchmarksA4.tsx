@@ -48,6 +48,7 @@ import {
   formatPercent,
 } from '@/lib/financeCalculations'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { BorlimLogo } from '@/components/BorlimLogo'
 import {
   BENCHMARKS_SETORIAIS,
@@ -633,6 +634,7 @@ export function ModalPdfBenchmarksA4({
           </div>
 
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             <Button
               variant="outline"
               size="sm"

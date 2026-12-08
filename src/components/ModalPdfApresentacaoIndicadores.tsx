@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Printer, X, Building, Calendar, Info } from 'lucide-react'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import {
   CATALOGO_INDICADORES,
@@ -61,6 +62,7 @@ export function ModalPdfApresentacaoIndicadores({
             </DialogTitle>
           </div>
           <div className="flex items-center gap-2">
+            <ControleOrientacaoImpressao />
             <Button
               variant="default"
               size="sm"

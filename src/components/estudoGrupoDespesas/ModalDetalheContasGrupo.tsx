@@ -22,6 +22,7 @@ import {
 import type { ContaComposicaoGrupo, GrupoDespesaLinha } from '@/lib/estudoGrupoDespesasCalculo'
 import type { MesItem } from '@/lib/dreGerencialTypes'
 import { formatarPercentualExport } from '@/lib/despesasFixasExport'
+import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
 function formatarMoedaBrl(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return 'R$ 0,00'
@@ -87,6 +88,7 @@ export function ModalDetalheContasGrupo({
               <Badge variant="outline">
                 {contas.length} {contas.length === 1 ? 'conta' : 'contas'}
               </Badge>
+              <ControleOrientacaoImpressao />
               <Button variant="outline" size="sm" onClick={() => window.print()}>
                 Imprimir / PDF
               </Button>

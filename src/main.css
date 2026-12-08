@@ -546,16 +546,12 @@
    completos, sem cortes de overflow/viewport e sem elementos de navegação.
    ========================================================================= */
 
+/* A orientação da folha (retrato/paisagem) e o @page size são controlados
+   dinamicamente por src/lib/impressao.tsx (ControleOrientacaoImpressao),
+   que injeta um <style> com @page { size: A4 portrait|landscape } no <head>.
+   Aqui ficam apenas as margens padrão do documento A4. */
 @page {
-  size: A4 portrait;
   margin: 10mm 12mm 14mm 12mm;
-
-  @bottom-right {
-    content: 'Página ' counter(page) ' de ' counter(pages);
-    font-size: 8pt;
-    color: #64748b;
-    font-family: inherit;
-  }
 }
 
 @media print {
@@ -768,4 +764,68 @@
   ::-webkit-scrollbar {
     display: none !important;
   }
+
+  /* 8. Impressão POR COMPLETO: nada de corte por altura/overflow em qualquer
+     ancestral do documento impresso. Enquanto na TELA o DialogContent rola
+     (max-h-[90dvh] overflow-y-auto), na IMPRESSÃO todo o elemento '-document'
+     flui em múltiplas páginas — regra reforçada para qualquer container
+     entre o dialog e o documento. */
+  [role='dialog'] div,
+  [data-radix-dialog-content] div {
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Containers e wrappers com overflow-hidden/overflow-auto herdado da tela */
+  .overflow-hidden,
+  .overflow-auto,
+  .overflow-y-auto,
+  .overflow-x-auto,
+  .max-h-\[90dvh\],
+  .max-h-\[92vh\] {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  /* Recharts/SVG: sem corte por dimensão fixa — o wrapper Responsivo encolhe
+     e o SVG mantém proporção; texto e rótulos permanecem legíveis */
+  .recharts-responsive-container,
+  .recharts-wrapper,
+  .recharts-surface {
+    max-width: 100% !important;
+    overflow: visible !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  svg {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  /* Cabeçalhos e células de tabela repetem a cada página (tabelas longas) */
+  thead th {
+    background-color: #f1f5f9 !important;
+  }
+
+  /* Evitar colunas truncadas: permitir quebra de palavra em células longas */
+  td,
+  th {
+    overflow-wrap: break-word !important;
+    word-break: normal !important;
+    white-space: normal !important;
+  }
+
+  /* Cabeçalhos de seção não separam do conteúdo que os segue */
+  h1,
+  h2,
+  h3,
+  h4 {
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+
+  /* A orientação (portrait/landscape) vem do <style> injetado por
+     src/lib/impressao.tsx, sincronizado com o seletor Vertical/Horizontal. */
 }
