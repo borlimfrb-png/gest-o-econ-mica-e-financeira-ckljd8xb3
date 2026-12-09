@@ -13,6 +13,7 @@ import {
   Calendar,
   Sparkles,
   ShieldCheck,
+  ClipboardList,
   ChevronRight,
   Gauge,
   Bot,
@@ -416,6 +417,24 @@ export default function AnaliseEconomicaFinanceira() {
           'bg-gradient-to-tr from-emerald-500/25 to-teal-600/20 text-emerald-300 border-emerald-400/40',
         rota: () => '/indicadores/apresentacao',
         metricasTexto: 'DRE, Faturamento, Rentabilidade, Despesas, MC e Fluxo de Caixa',
+      },
+      {
+        // Análise Geral (menu Planejamento): SEMPRE em 2º lugar no hub, logo após
+        // a Apresentação e antes do Balanço. A tela /planejamento/analise-geral lê
+        // empresa/grupo e ano do FilterContext global — não usa useParams de empresa.
+        id: 'analise-geral',
+        titulo: 'Análise Geral',
+        subtitulo: 'Planejamento & Diagnóstico de Indicadores',
+        descricao:
+          'Diagnóstico dos 29 indicadores com Faturamento, Lucro e Fluxo de Caixa resumidos, apontando o que está bom/ruim e o plano de ação para melhorar caixa e lucro.',
+        badge: 'Planejamento',
+        badgeVariant: 'cyan',
+        icon: ClipboardList,
+        gradient: 'from-[#0B1F3A] via-[#12294B] to-[#1A3E6E]',
+        borderGlow: 'hover:border-sky-400/70 hover:shadow-sky-500/15',
+        iconBg: 'bg-gradient-to-tr from-sky-500/25 to-blue-600/20 text-sky-300 border-sky-400/40',
+        rota: () => '/planejamento/analise-geral',
+        metricasTexto: '29 indicadores, Faturamento, Lucro, Fluxo de Caixa e plano de ação',
       },
       {
         id: 'balanco',

@@ -24,6 +24,9 @@ export const FERRAMENTAS_HUB_CLIENTE: Record<string, ModuloSistema> = {
   // Apresentação de Indicadores: 1º card do hub (cliente e gerencial) aponta
   // para /indicadores/apresentacao, guardada pelo módulo 'indicadores'.
   'apresentacao-indicadores': 'indicadores',
+  // Análise Geral (menu Planejamento): 2º card do hub, aponta para
+  // /planejamento/analise-geral, guardada pelo módulo 'planejamento'.
+  'analise-geral': 'planejamento',
 }
 
 /** Retorna true quando o card do hub pode ser exibido para o usuário. */

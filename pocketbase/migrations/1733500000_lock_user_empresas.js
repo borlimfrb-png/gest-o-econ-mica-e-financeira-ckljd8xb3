@@ -6,20 +6,27 @@
 migrate(
   (app) => {
     const usersCol = app.findCollectionByNameOrId('users')
-    usersCol.updateRule = "@request.auth.id != '' && (@request.auth.role = 'admin' || (id = @request.auth.id && @request.body.role:isset = false && @request.body.empresa:isset = false && @request.body.ativo:isset = false && @request.body.empresas:isset = false && @request.body.grupos_empresariais:isset = false))"
+    usersCol.updateRule =
+      "@request.auth.id != '' && (@request.auth.role = 'admin' || (id = @request.auth.id && @request.body.role:isset = false && @request.body.empresa:isset = false && @request.body.ativo:isset = false && @request.body.empresas:isset = false && @request.body.grupos_empresariais:isset = false))"
     app.save(usersCol)
 
     const gruposCol = app.findCollectionByNameOrId('grupos_empresariais')
-    gruposCol.listRule = '@request.auth.id != "" && (@request.auth.role = "admin" || user = @request.auth.id)'
-    gruposCol.viewRule = '@request.auth.id != "" && (@request.auth.role = "admin" || user = @request.auth.id)'
-    gruposCol.createRule = '@request.auth.id != "" && (@request.auth.role = "admin" || user = @request.auth.id)'
-    gruposCol.updateRule = '@request.auth.id != "" && (@request.auth.role = "admin" || user = @request.auth.id)'
-    gruposCol.deleteRule = '@request.auth.id != "" && (@request.auth.role = "admin" || user = @request.auth.id)'
+    gruposCol.listRule =
+      '@request.auth.id != "" && (@request.auth.role = "admin" || user = @request.auth.id)'
+    gruposCol.viewRule =
+      '@request.auth.id != "" && (@request.auth.role = "admin" || user = @request.auth.id)'
+    gruposCol.createRule =
+      '@request.auth.id != "" && (@request.auth.role = "admin" || user = @request.auth.id)'
+    gruposCol.updateRule =
+      '@request.auth.id != "" && (@request.auth.role = "admin" || user = @request.auth.id)'
+    gruposCol.deleteRule =
+      '@request.auth.id != "" && (@request.auth.role = "admin" || user = @request.auth.id)'
     app.save(gruposCol)
   },
   (app) => {
     const usersCol = app.findCollectionByNameOrId('users')
-    usersCol.updateRule = "@request.auth.id != '' && (@request.auth.role = 'admin' || (id = @request.auth.id && @request.body.role:isset = false && @request.body.empresa:isset = false && @request.body.ativo:isset = false))"
+    usersCol.updateRule =
+      "@request.auth.id != '' && (@request.auth.role = 'admin' || (id = @request.auth.id && @request.body.role:isset = false && @request.body.empresa:isset = false && @request.body.ativo:isset = false))"
     app.save(usersCol)
 
     const gruposCol = app.findCollectionByNameOrId('grupos_empresariais')
