@@ -117,6 +117,8 @@ export interface AnoResumoComparado extends ResultadoAnoResumo {
 interface OpcoesComparativoResumos {
   anoBase: number
   anosComparados: number[]
+  /** Mês (1–12) do escopo "Mês": cada ano é apurado só naquele mês. null = ano completo. */
+  mesFiltro?: number | null
   lancamentos: LancamentoRecord[]
   contas: ContaRecord[]
   planoContas: PlanoContaRecord[]
@@ -221,8 +223,11 @@ function calcularResultadoAnoResumo(
   // --- Faturamento (mesmo motor e entradas do resumo 2) ---
   const fat = calcularAnaliseFaturamento(lancamentos, contas, planoContas)
   const linhaFat = fat?.linhasPorAno.find((l) => l.ano === ano) ?? null
-  const fatTemDados =
-    !!linhaFat && (linhaFat.totalAno !== 0 || Object.values(linhaFat.mesesComDados).some(Boolean))
+  const fatValorPeriodo =
+    mes && linhaFat ? linhaFat.valoresPorMes[mes] || 0 : (linhaFat?.totalAno ?? null)
+  const fatTemDados = mes
+    ? !!linhaFat && (linhaFat.valoresPorMes[mes] || 0) !== 0
+    : !!linhaFat && (linhaFat.totalAno !== 0 || Object.values(linhaFat.mesesComDados).some(Boolean))
 
   // --- Rentabilidade (mesmo motor e entradas do resumo 3) ---
   const rent = calcularAnaliseRentabilidade(lancamentos, contas, meses, planoContas)
@@ -267,7 +272,23 @@ function calcularResultadoAnoResumo(
 
   // --- Margem de Contribuição (mesmo motor e entradas do resumo 6) ---
   const mc = calcularMargemContribuicao({ lancamentos, contas, planoContas, anoAtual: ano })
-  const mcAno = mc?.anos.find((a) => a.ano === ano) ?? null
+  const mcAnoBruto = mc?.anos.find((a) => a.ano === ano) ?? null
+  const mcMes = mes && mcAnoBruto ? (mcAnoBruto.meses.find((m) => m.mes === mes) ?? null) : null
+  const mcValorPeriodo = mes
+    ? mcMes?.temMovimento
+      ? arred(mcMes.margemValor)
+      : null
+    : mcAnoBruto?.temDados
+      ? arred(mcAnoBruto.margemTotal)
+      : null
+  const mcPercentualPeriodo = mes
+    ? mcMes && mcMes.temMovimento
+      ? mcMes.margemPercentual
+      : null
+    : mcAnoBruto?.temDados
+      ? mcAnoBruto.margemAnualPercentual
+      : null
+  const mcAno = mcAnoBruto
 
   // --- Fluxo de Caixa DRE (mesmo motor e entradas do resumo 7) ---
   const fluxo = calcularFluxoCaixaDre(lancamentos, contas, meses, planoContas)
