@@ -202,7 +202,8 @@ function calcularResultadoAnoResumo(
 ): ResultadoAnoResumo {
   const { lancamentos, contas, planoContas } = opcoes
   const mes = opcoes.mesFiltro ?? null
-  const meses = gerarListaMeses(ano, 1, 12)
+  // Recorte mensal: cada ano comparado é apurado no MESMO mês (ou no ano completo).
+  const meses = gerarListaMeses(ano, mes ?? 1, mes ? 1 : 12)
 
   // --- DRE Gerencial (mesmo motor e entradas do resumo 1) ---
   const dre = calcularDreGerencialMatriz(lancamentos, contas, meses, planoContas, {
@@ -308,7 +309,7 @@ function calcularResultadoAnoResumo(
     dreDespesas: dreDespesas !== 0 ? dreDespesas : null,
     dreLucroPrejuizo: dreLucro !== 0 || dreTemDados ? dreLucro : null,
     dreMargemLiquida: dreTemDados ? dre.margemLiquidaTotal : null,
-    fatTotal: fatTemDados && linhaFat ? arred(linhaFat.totalAno) : null,
+    fatTotal: fatTemDados && linhaFat ? arred(fatValorPeriodo ?? linhaFat.totalAno) : null,
     fatVariacaoYoY: fatTemDados && linhaFat ? linhaFat.variacaoYoY : null,
     rentRoe: temDre ? ind.roe : null,
     rentRoa: temDre ? ind.roa : null,
@@ -321,8 +322,8 @@ function calcularResultadoAnoResumo(
     dvPercentualFaturamento: variaveis?.temDespesasVariaveis
       ? variaveis.percentualTotalPeriodo
       : null,
-    mcValor: mcAno?.temDados ? arred(mcAno.margemTotal) : null,
-    mcPercentual: mcAno?.temDados ? mcAno.margemAnualPercentual : null,
+    mcValor: mes ? mcValorPeriodo : mcAno?.temDados ? arred(mcAno.margemTotal) : null,
+    mcPercentual: mes ? mcPercentualPeriodo : mcAno?.temDados ? mcAno.margemAnualPercentual : null,
     fcEntradas: fcTemDados
       ? somarComposta(
           fluxo ? arred(fluxo.entradasOperacionais.totalPeriodo) : null,

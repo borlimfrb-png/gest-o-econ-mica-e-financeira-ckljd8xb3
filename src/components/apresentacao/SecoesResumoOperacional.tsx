@@ -37,6 +37,7 @@ import {
   COLUNAS_MARGEM_CONTRIBUICAO,
 } from './BlocoComparativoResumo'
 import type { AnoResumoComparado } from '@/lib/comparativoResumosApresentacao'
+import { rotuloDestaqueBloco } from './rotulosPeriodo'
 import {
   GraficoFluxoCaixaMensal,
   GraficoMargemContribuicaoMensal,
@@ -63,6 +64,8 @@ interface PropsBlocoBase {
   carregando: boolean
   empresaSelecionada: boolean
   comparativo?: ComparativoResumoProps['comparativo']
+  /** Mês (1–12) do recorte mensal na Apresentação; null/undefined = ano inteiro. */
+  mesFiltro?: number | null
 }
 
 function cabecalhoKpi(label: string, valor: string, corValor = '') {
@@ -128,6 +131,7 @@ export function BlocoDespesasFixas({
   carregando,
   empresaSelecionada,
   comparativo,
+  mesFiltro,
 }: PropsBlocoBase) {
   const analise = useMemo<DespesasFixasAnaliseResultado | null>(
     () => calcularAnaliseDespesasFixas(lancamentos, contas, meses, planoContas),
@@ -195,7 +199,7 @@ export function BlocoDespesasFixas({
           ordem="4º"
           titulo="Análise das Despesas Fixas"
           icone={Wallet}
-          destaque={`Exercício ${ano}`}
+          destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
         />
         <CardContent className="space-y-3">
           {carregando ? (
@@ -258,6 +262,7 @@ export function BlocoDespesasVariaveis({
   carregando,
   empresaSelecionada,
   comparativo,
+  mesFiltro,
 }: PropsBlocoBase) {
   const analise = useMemo<DespesasVariaveisAnaliseResultado | null>(
     () => calcularAnaliseDespesasVariaveis(lancamentos, contas, meses, planoContas),
@@ -286,7 +291,7 @@ export function BlocoDespesasVariaveis({
           ordem="5º"
           titulo="Despesas Variáveis"
           icone={TrendingDown}
-          destaque={`Exercício ${ano}`}
+          destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
         />
         <CardContent className="space-y-3">
           {carregando ? (
@@ -342,10 +347,18 @@ export function BlocoMargemContribuicao({
   carregando,
   empresaSelecionada,
   comparativo,
+  mesFiltro,
 }: Omit<PropsBlocoBase, 'meses'>) {
   const resultado = useMemo<MargemContribuicaoResultado | null>(
-    () => calcularMargemContribuicao({ lancamentos, contas, planoContas, anoAtual: ano }),
-    [lancamentos, contas, planoContas, ano],
+    () =>
+      calcularMargemContribuicao({
+        lancamentos,
+        contas,
+        planoContas,
+        anoAtual: ano,
+        mesFiltro: mesFiltro ?? undefined,
+      }),
+    [lancamentos, contas, planoContas, ano, mesFiltro],
   )
 
   const anoAtivo = resultado?.anoAtivo ?? null
@@ -366,7 +379,7 @@ export function BlocoMargemContribuicao({
           ordem="6º"
           titulo="Análise da Margem de Contribuição"
           icone={LineChartIcon}
-          destaque={`Exercício ${ano}`}
+          destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
         />
         <CardContent className="space-y-3">
           {carregando ? (
@@ -426,6 +439,7 @@ export function BlocoFluxoCaixaDre({
   carregando,
   empresaSelecionada,
   comparativo,
+  mesFiltro,
 }: PropsBlocoBase) {
   const fluxo = useMemo<FluxoCaixaDreResultado | null>(
     () => calcularFluxoCaixaDre(lancamentos, contas, meses, planoContas),
@@ -454,7 +468,7 @@ export function BlocoFluxoCaixaDre({
           ordem="7º"
           titulo="Fluxo de Caixa DRE"
           icone={Droplets}
-          destaque={`Exercício ${ano}`}
+          destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
         />
         <CardContent className="space-y-3">
           {carregando ? (

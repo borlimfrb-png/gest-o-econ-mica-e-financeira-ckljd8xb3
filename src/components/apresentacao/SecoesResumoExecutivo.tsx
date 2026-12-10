@@ -12,6 +12,13 @@ import {
 } from 'recharts'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFilter } from '@/contexts/FilterContext'
 import { useResumosApresentacao } from '@/hooks/use-resumos-apresentacao'
@@ -58,6 +65,7 @@ import {
   extrairAnosDisponiveisResumos,
   type AnoResumoComparado,
 } from '@/lib/comparativoResumosApresentacao'
+import { MESES_DO_ANO_PTBR, rotuloDestaqueBloco } from './rotulosPeriodo'
 
 interface SecoesResumoExecutivoProps {
   balancos: BalancoRecord[]
@@ -213,11 +221,13 @@ function BlocoDreGerencial({
   comparativo,
   ano,
   empresaSelecionada,
+  mesFiltro,
 }: {
   dre: import('@/lib/dreGerencialTypes').DreMatrizResultado | null
   temDados: boolean
   carregando: boolean
   comparativo?: ComparativoResumoProps['comparativo']
+  mesFiltro?: number | null
   ano: number
   empresaSelecionada: boolean
 }) {
@@ -247,7 +257,7 @@ function BlocoDreGerencial({
           ordem="1º"
           titulo="DRE Gerencial"
           icone={BarChart3}
-          destaque={`Exercício ${ano}`}
+          destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
         />
         <CardContent className="space-y-3">
           {carregando ? (
@@ -337,12 +347,14 @@ function BlocoFaturamento({
   ano,
   empresaSelecionada,
   comparativo,
+  mesFiltro,
 }: {
   faturamento: import('@/lib/analiseFaturamentoCalculo').AnaliseFaturamentoResultado | null
   temDados: boolean
   carregando: boolean
   ano: number
   empresaSelecionada: boolean
+  mesFiltro?: number | null
   comparativo?: ComparativoResumoProps['comparativo']
 }) {
   const drillDown = useDrillDown()
@@ -375,7 +387,7 @@ function BlocoFaturamento({
           ordem="2º"
           titulo="Análise de Faturamento"
           icone={TrendingUp}
-          destaque={`Exercício ${ano}`}
+          destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
         />
         <CardContent className="space-y-3">
           {carregando ? (
@@ -387,10 +399,14 @@ function BlocoFaturamento({
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 <div className="rounded-lg border p-3">
                   <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    Faturamento {ano}
+                    {mesFiltro
+                      ? `Faturamento ${MESES_DO_ANO_PTBR[mesFiltro - 1]}/${ano}`
+                      : `Faturamento ${ano}`}
                   </div>
                   <div className="mt-1 text-lg font-bold tabular-nums">
-                    {formatCurrency(linhaAno.totalAno)}
+                    {formatCurrency(
+                      mesFiltro ? linhaAno.valoresPorMes[mesFiltro] || 0 : linhaAno.totalAno,
+                    )}
                   </div>
                 </div>
                 <div className="rounded-lg border p-3">
@@ -508,6 +524,7 @@ function BlocoRentabilidade({
   empresaId,
   empresaSelecionada,
   comparativo,
+  mesFiltro,
 }: {
   balancos: import('@/types/finance').BalancoRecord[]
   dres: DreRecord[]
@@ -515,6 +532,7 @@ function BlocoRentabilidade({
   rentabilidade: import('@/lib/analiseRentabilidadeCalculo').AnaliseRentabilidadeResultado | null
   temMovimento: boolean
   carregando: boolean
+  mesFiltro?: number | null
   ano: number
   empresaId: string | null
   empresaSelecionada: boolean
@@ -631,7 +649,7 @@ function BlocoRentabilidade({
           ordem="3º"
           titulo="Análise de Rentabilidade"
           icone={Percent}
-          destaque={`Exercício ${ano}`}
+          destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
         />
         <CardContent className="space-y-3">
           {carregando ? (
@@ -701,8 +719,10 @@ function BlocoRentabilidade({
 // ============================================================
 export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesResumoExecutivoProps) {
   const { selectedEmpresaId, selectedAno } = useFilter()
-  const resumos = useResumosApresentacao(selectedEmpresaId, selectedAno)
-
+  // Recorte do período: null = ano inteiro (comportamento original);
+  // 1–12 = apenas aquele mês do exercício (o hook repassa aos motores oficiais).
+  const [mesFiltro, setMesFiltro] = useState<number | null>(null)
+  const resumos = useResumosApresentacao(selectedEmpresaId, selectedAno, mesFiltro)
   // Comparativo entre anos (switch + chips na barra do cabeçalho)
   const [comparativoAtivo, setComparativoAtivo] = useState(false)
   const [anosSelecionados, setAnosSelecionados] = useState<number[]>([])
@@ -717,12 +737,14 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
       lancamentos: resumos.lancamentos,
       contas: resumos.contas,
       planoContas: resumos.planoContas,
+      mesFiltro,
       balancos,
       dres,
     })
     return { dadosPorAno, anoBase: selectedAno }
   }, [
     comparativoAtivo,
+    mesFiltro,
     resumos.temEmpresa,
     resumos.carregando,
     resumos.lancamentos,
@@ -744,6 +766,25 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
         <span className="text-xs text-muted-foreground">
           {empresaNome ? `${empresaNome} · ${selectedAno}` : `Exercício ${selectedAno}`}
         </span>
+        <Select
+          value={mesFiltro ? String(mesFiltro) : 'ano'}
+          onValueChange={(v) => setMesFiltro(v === 'ano' ? null : Number(v))}
+        >
+          <SelectTrigger
+            className="ml-auto h-8 w-[180px] text-xs"
+            aria-label="Recorte do período do resumo executivo"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ano">Ano inteiro</SelectItem>
+            {MESES_DO_ANO_PTBR.map((nome, i) => (
+              <SelectItem key={nome} value={String(i + 1)}>
+                {nome}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <BarraComparativoAnosResumos
         ativo={comparativoAtivo}
@@ -767,6 +808,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             comparativo={comparativo}
             ano={resumos.ano}
             empresaSelecionada={!!selectedEmpresaId}
+            mesFiltro={mesFiltro}
           />
           <BlocoFaturamento
             faturamento={resumos.faturamento}
@@ -775,6 +817,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             comparativo={comparativo}
             ano={resumos.ano}
             empresaSelecionada={!!selectedEmpresaId}
+            mesFiltro={mesFiltro}
           />
           <BlocoRentabilidade
             balancos={balancos}
@@ -787,6 +830,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             ano={resumos.ano}
             empresaId={selectedEmpresaId}
             empresaSelecionada={!!selectedEmpresaId}
+            mesFiltro={mesFiltro}
           />
           <BlocoDespesasFixas
             lancamentos={resumos.lancamentos}
@@ -816,6 +860,7 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             carregando={resumos.carregando}
             empresaSelecionada={!!selectedEmpresaId}
             comparativo={comparativo}
+            mesFiltro={mesFiltro}
           />
           <BlocoFluxoCaixaDre
             lancamentos={resumos.lancamentos}

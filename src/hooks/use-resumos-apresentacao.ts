@@ -170,9 +170,15 @@ export function useResumosApresentacao(
   const margemContribuicao = useMemo<MargemContribuicaoResultado | null>(
     () =>
       empresaId
-        ? calcularMargemContribuicao({ lancamentos, contas, planoContas, anoAtual: ano })
+        ? calcularMargemContribuicao({
+            lancamentos,
+            contas,
+            planoContas,
+            anoAtual: ano,
+            mesFiltro: mesFiltro ?? undefined,
+          })
         : null,
-    [empresaId, lancamentos, contas, planoContas, ano],
+    [empresaId, lancamentos, contas, planoContas, ano, mesFiltro],
   )
 
   // ==========================================================
