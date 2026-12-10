@@ -197,10 +197,11 @@ function calcularResultadoAnoResumo(
   ano: number,
   opcoes: Pick<
     OpcoesComparativoResumos,
-    'lancamentos' | 'contas' | 'planoContas' | 'balancos' | 'dres'
+    'lancamentos' | 'contas' | 'planoContas' | 'balancos' | 'dres' | 'mesFiltro'
   >,
 ): ResultadoAnoResumo {
   const { lancamentos, contas, planoContas } = opcoes
+  const mes = opcoes.mesFiltro ?? null
   const meses = gerarListaMeses(ano, 1, 12)
 
   // --- DRE Gerencial (mesmo motor e entradas do resumo 1) ---

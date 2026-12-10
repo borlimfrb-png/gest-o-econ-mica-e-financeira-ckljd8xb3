@@ -10,12 +10,22 @@ onRecordCreate((e) => {
   }
 
   // Encontra o maior número de código já existente para este usuário.
+  // Busca só o maior código (ordenado por codigo desc, limit 1) em vez de
+  // carregar todas as contas. Códigos são zero-padded (CO-001...), então a
+  // ordenação textual coincide com a numérica.
   let maxN = 0
   try {
-    const existentes = $app.findRecordsByFilter('contas', 'user = {:uid}', '-created', 0, 0, {
-      uid: userId,
-    })
-    for (const r of existentes) {
+    const maiores = $app.findRecordsByFilter(
+      'contas',
+      'user = {:uid} && codigo ~ "CO-"',
+      '-codigo',
+      1,
+      0,
+      {
+        uid: userId,
+      },
+    )
+    for (const r of maiores) {
       const codigo = r.getString('codigo')
       if (codigo && codigo.indexOf('CO-') === 0) {
         const num = parseInt(codigo.slice(3), 10)
