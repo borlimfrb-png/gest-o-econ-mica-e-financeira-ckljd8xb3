@@ -40,7 +40,11 @@ import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/fi
  * Margem de Contribuição (calcularMargemContribuicao) e
  * Fluxo de Caixa DRE (calcularFluxoCaixaDre). Nenhum cálculo paralelo é inventado aqui.
  */
-export function useResumosApresentacao(empresaIdUnica: string | null, ano: number) {
+export function useResumosApresentacao(
+  empresaIdUnica: string | null,
+  ano: number,
+  mesFiltro: number | null = null,
+) {
   const { isGrupoAtivo, empresasIdsAtivas } = useFilter()
 
   // Filtro de GRUPO: consolida as empresas do grupo; empresa única segue igual.
@@ -96,7 +100,12 @@ export function useResumosApresentacao(empresaIdUnica: string | null, ano: numbe
     !!empresaId,
   )
 
-  const meses = useMemo(() => gerarListaMeses(ano, 1, 12), [ano])
+  // Recorte mensal: com mês selecionado (1–12), os motores recebem só aquele
+  // mês do exercício; com null, o ano inteiro (comportamento original).
+  const meses = useMemo(
+    () => (mesFiltro ? gerarListaMeses(ano, mesFiltro, 1) : gerarListaMeses(ano, 1, 12)),
+    [ano, mesFiltro],
+  )
 
   const dre = useMemo<DreMatrizResultado | null>(
     () =>
@@ -131,8 +140,9 @@ export function useResumosApresentacao(empresaIdUnica: string | null, ano: numbe
     if (!faturamento) return false
     const linha = faturamento.linhasPorAno.find((l) => l.ano === ano)
     if (!linha) return false
+    if (mesFiltro) return (linha.valoresPorMes[mesFiltro] || 0) !== 0
     return linha.totalAno !== 0 || Object.values(linha.mesesComDados).some(Boolean)
-  }, [faturamento, ano])
+  }, [faturamento, ano, mesFiltro])
 
   const rentabilidadeTemDados = anoTemMovimento(rentabilidade ?? undefined)
 
