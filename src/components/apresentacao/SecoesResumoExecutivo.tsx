@@ -364,14 +364,15 @@ function BlocoFaturamento({
     [faturamento, ano],
   )
 
+  // Mini-gráfico segue o recorte: com mês ativo, mostra só aquele mês.
   const dadosGrafico = useMemo(() => {
     if (!linhaAno) return []
-    return MESES_ROTULOS.map((m) => ({
+    return MESES_ROTULOS.filter((m) => !mesFiltro || m.mes === mesFiltro).map((m) => ({
       mes: m.sigla,
       mesNumero: m.mes,
       valor: linhaAno.valoresPorMes[m.mes] || 0,
     }))
-  }, [linhaAno])
+  }, [linhaAno, mesFiltro])
 
   const abreMes = (mesNumero: number) =>
     `/gerencial/analise-faturamento?mes=${encodeURIComponent(String(mesNumero))}`
