@@ -62,8 +62,10 @@ export function calcularMargemContribuicao(params: {
   contas: ContaRecord[]
   planoContas?: PlanoContaRecord[]
   anoAtual: number
+  /** Recorte mensal opcional (1–12): com valor, cada ano da janela fica restrito ao mês. */
+  mesFiltro?: number
 }): MargemContribuicaoResultado {
-  const { lancamentos, contas, planoContas, anoAtual } = params
+  const { lancamentos, contas, planoContas, anoAtual, mesFiltro } = params
 
   const anosJanela = new Set<number>(extrairAnosDosLancamentos(lancamentos))
   anosJanela.add(anoAtual)
@@ -72,7 +74,7 @@ export function calcularMargemContribuicao(params: {
     .slice(0, MAX_ANOS_COMPARADOS)
 
   const anos: ComparativoAnoItem[] = anosLista.map((ano) => {
-    const mesesAno = gerarListaMeses(ano, 1, 12)
+    const mesesAno = mesFiltro ? gerarListaMeses(ano, mesFiltro, 1) : gerarListaMeses(ano, 1, 12)
     const matriz = calcularDreGerencialMatriz(lancamentos, contas, mesesAno, planoContas, {
       tipoRelatorio: 'dre',
     })
@@ -129,7 +131,9 @@ export function calcularMargemContribuicao(params: {
     anoAtual,
     anos,
     anoAtivo: mapaPorAno.get(anoAtual) || null,
-    mesesAnoAtivo: gerarListaMeses(anoAtual, 1, 12),
+    mesesAnoAtivo: mesFiltro
+      ? gerarListaMeses(anoAtual, mesFiltro, 1)
+      : gerarListaMeses(anoAtual, 1, 12),
     temDados: anos.some((a) => a.temDados),
   }
 }
