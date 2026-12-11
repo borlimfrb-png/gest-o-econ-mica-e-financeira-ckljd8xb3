@@ -14,7 +14,7 @@ import type {
   TipoConta,
   VinculosContasBalanco,
 } from '@/types/finance'
-import { BookOpen } from 'lucide-react'
+import { ModalEditarBalancoPatrimonial } from '@/components/ModalEditarBalancoPatrimonial'
 import {
   calcularBalanco,
   calcularDre,
@@ -78,6 +78,7 @@ import {
   FileSpreadsheet,
   Lock,
   CalendarRange,
+  BookOpen,
 } from 'lucide-react'
 import { ComparativoMensal } from '@/components/ComparativoMensal'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
@@ -228,18 +229,6 @@ export default function AnaliseEmpresa() {
     for (const c of contas) map.set(c.id, c)
     return map
   }, [contas])
-  const contasPorTipo = React.useMemo(() => {
-    const map = new Map<TipoConta, ContaRecord[]>()
-    for (const c of contas) {
-      const arr = map.get(c.tipo) || []
-      arr.push(c)
-      map.set(c.tipo, arr)
-    }
-    for (const [, arr] of map) {
-      arr.sort((a, b) => (a.codigo || '').localeCompare(b.codigo || ''))
-    }
-    return map
-  }, [contas])
 
   // Meses que possuem lançamentos cadastrados no ano selecionado
   const mesesComDadosNoAno = React.useMemo(() => {
@@ -285,7 +274,6 @@ export default function AnaliseEmpresa() {
 
   // Vínculos do balanço atual (campo -> contaId)
   const vinculosAtual: VinculosContasBalanco = balancoAtual?.vinculos_contas || {}
-  const vinculosForm: VinculosContasBalanco = formBalanco.vinculos_contas || {}
 
   // Helper: código de conta vinculada a um campo do balanço (visualização)
   const codigoVinculado = (campo: string): string | null => {
@@ -307,52 +295,6 @@ export default function AnaliseEmpresa() {
       )}
     </div>
   )
-
-  // Helper para renderizar o select de vínculo no modal (agrupado por tipo)
-  const renderSelectVinculo = (campo: string) => {
-    const valorAtual = vinculosForm[campo] || 'nenhuma'
-    return (
-      <Select
-        value={valorAtual}
-        onValueChange={(val) =>
-          setFormBalanco((p) => ({
-            ...p,
-            vinculos_contas: {
-              ...(p.vinculos_contas || {}),
-              [campo]: val === 'nenhuma' ? undefined : val,
-            },
-          }))
-        }
-      >
-        <SelectTrigger className="h-8 text-[11px] bg-white">
-          <SelectValue placeholder="Sem vínculo" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="nenhuma" className="text-[11px]">
-            Sem vínculo
-          </SelectItem>
-          {(['Ativo', 'Passivo', 'Patrimônio Líquido', 'Receita', 'Despesa'] as TipoConta[]).map(
-            (tipo) => {
-              const lista = contasPorTipo.get(tipo) || []
-              if (lista.length === 0) return null
-              return (
-                <SelectGroup key={tipo}>
-                  <SelectLabel className="text-[10px] font-semibold text-slate-500 uppercase">
-                    {tipo}
-                  </SelectLabel>
-                  {lista.map((c) => (
-                    <SelectItem key={c.id} value={c.id} className="text-[11px]">
-                      {c.codigo || '—'} - {c.nome}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              )
-            },
-          )}
-        </SelectContent>
-      </Select>
-    )
-  }
 
   // Cálculos
   const calcBAtual = calcularBalanco(balancoAtual)
@@ -389,88 +331,7 @@ export default function AnaliseEmpresa() {
   const openEditBalancoModal = (mesAlvo?: number) => {
     const targetMes = mesAlvo ?? (selectedMes === 'todos' ? 12 : Number(selectedMes))
     setModalBalancoMes(targetMes)
-    const existing = balancos.find((b) => b.ano === selectedAno && (b.mes ?? 12) === targetMes)
-    if (existing) {
-      setFormBalanco({
-        ...existing,
-        mes: targetMes,
-        vinculos_contas: { ...(existing.vinculos_contas || {}) },
-      })
-    } else {
-      setFormBalanco({
-        empresa: id,
-        ano: selectedAno,
-        mes: targetMes,
-        caixa_equivalentes: 0,
-        aplicacoes_financeiras: 0,
-        contas_receber: 0,
-        estoques: 0,
-        impostos_recuperar: 0,
-        outros_ativo_circulante: 0,
-        realizavel_longo_prazo: 0,
-        investimentos: 0,
-        imobilizado: 0,
-        intangivel: 0,
-        fornecedores: 0,
-        emprestimos_curto_prazo: 0,
-        obrigacoes_trabalhistas: 0,
-        obrigacoes_tributarias: 0,
-        outros_passivo_circulante: 0,
-        emprestimos_longo_prazo: 0,
-        outras_obrigacoes_longo_prazo: 0,
-        capital_social: 0,
-        reservas_lucros: 0,
-        lucros_acumulados: 0,
-        vinculos_contas: {},
-      })
-    }
     setModalBalancoOpen(true)
-  }
-
-  const handleMudarMesModalBalanco = (novoMesValor: number) => {
-    setModalBalancoMes(novoMesValor)
-    const existing = balancos.find((b) => b.ano === selectedAno && (b.mes ?? 12) === novoMesValor)
-    if (existing) {
-      setFormBalanco({
-        ...existing,
-        mes: novoMesValor,
-        vinculos_contas: { ...(existing.vinculos_contas || {}) },
-      })
-    } else {
-      setFormBalanco((prev) => ({
-        ...prev,
-        mes: novoMesValor,
-      }))
-    }
-  }
-
-  const saveBalancoModal = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!id) return
-    setSavingModal(true)
-    try {
-      await balancosService.upsert(
-        id,
-        selectedAno,
-        { ...formBalanco, mes: modalBalancoMes },
-        modalBalancoMes,
-      )
-      toast({
-        title: 'Balanço salvo com sucesso!',
-        description: `Os dados do Balanço Patrimonial (${NOMES_MESES[modalBalancoMes - 1]}/${selectedAno}) foram atualizados.`,
-      })
-      setModalBalancoOpen(false)
-      loadData({ silencioso: true })
-    } catch (err: any) {
-      console.error('Erro ao salvar balanço:', err)
-      toast({
-        variant: 'destructive',
-        title: 'Erro ao salvar balanço',
-        description: err?.message || 'Verifique os valores informados.',
-      })
-    } finally {
-      setSavingModal(false)
-    }
   }
 
   // Abertura de Modal de Edição DRE
@@ -2646,381 +2507,17 @@ export default function AnaliseEmpresa() {
       {/* =========================================================================
           MODAL: EDITAR BALANÇO PATRIMONIAL
       ========================================================================= */}
-      <Dialog open={modalBalancoOpen} onOpenChange={setModalBalancoOpen}>
-        <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto bg-white">
-          <form onSubmit={saveBalancoModal}>
-            <DialogHeader>
-              <DialogTitle className="text-base font-bold text-[#0B1F3A]">
-                Editar Balanço Patrimonial — {empresa.nome}
-              </DialogTitle>
-              <DialogDescription className="text-xs text-slate-500">
-                Selecione o mês de competência e preencha os valores contábeis em R$ mil.
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="py-3 px-3 bg-blue-50/80 border border-blue-200 rounded-xl flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-blue-600" />
-                <span className="font-bold text-slate-800 text-xs">Ano de Competência:</span>
-                <span className="font-extrabold text-blue-800 text-sm">{selectedAno}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Label className="font-bold text-slate-800 text-xs">Mês:</Label>
-                <Select
-                  value={String(modalBalancoMes)}
-                  onValueChange={(val) => handleMudarMesModalBalanco(Number(val))}
-                >
-                  <SelectTrigger className="h-8 w-36 bg-white text-xs font-semibold">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {NOMES_MESES.map((nomeMes, idx) => (
-                      <SelectItem key={idx + 1} value={String(idx + 1)} className="text-xs">
-                        {idx + 1} - {nomeMes}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="py-4 space-y-6 text-xs">
-              {/* 1. Ativo Circulante */}
-              <div className="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span>1.1 Ativo Circulante (Curto Prazo)</span>
-                  <span className="text-blue-700">
-                    Subtotal: {formatBrlMil(calcularBalanco(formBalanco).ativoCirculante)}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div>
-                    <Label className="text-[11px]">Caixa e Equivalentes (R$ mil)</Label>
-                    <InputValorBrl
-                      value={formBalanco.caixa_equivalentes}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, caixa_equivalentes: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Aplicações Financeiras (R$ mil)</Label>
-                    <InputValorBrl
-                      value={formBalanco.aplicacoes_financeiras}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, aplicacoes_financeiras: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Contas a Receber (R$ mil)</Label>
-                    <InputValorBrl
-                      value={formBalanco.contas_receber}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, contas_receber: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Estoques (R$ mil)</Label>
-                    <InputValorBrl
-                      value={formBalanco.estoques}
-                      onValueChange={(v) => setFormBalanco((p) => ({ ...p, estoques: v ?? 0 }))}
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Impostos a Recuperar (R$ mil)</Label>
-                    <InputValorBrl
-                      value={formBalanco.impostos_recuperar}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, impostos_recuperar: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Outros Ativos Circulantes (R$ mil)</Label>
-                    <InputValorBrl
-                      value={formBalanco.outros_ativo_circulante}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, outros_ativo_circulante: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* 2. Ativo Não Circulante */}
-              <div className="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span>1.2 Ativo Não Circulante (Longo Prazo / Permanente)</span>
-                  <span className="text-blue-700">
-                    Subtotal: {formatBrlMil(calcularBalanco(formBalanco).ativoNaoCirculante)}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div>
-                    <Label className="text-[11px]">Realizável a Longo Prazo</Label>
-                    <InputValorBrl
-                      value={formBalanco.realizavel_longo_prazo}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, realizavel_longo_prazo: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Investimentos</Label>
-                    <InputValorBrl
-                      value={formBalanco.investimentos}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, investimentos: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Imobilizado</Label>
-                    <InputValorBrl
-                      value={formBalanco.imobilizado}
-                      onValueChange={(v) => setFormBalanco((p) => ({ ...p, imobilizado: v ?? 0 }))}
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Intangível</Label>
-                    <InputValorBrl
-                      value={formBalanco.intangivel}
-                      onValueChange={(v) => setFormBalanco((p) => ({ ...p, intangivel: v ?? 0 }))}
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. Passivo Circulante */}
-              <div className="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span>2.1 Passivo Circulante (Curto Prazo)</span>
-                  <span className="text-amber-700">
-                    Subtotal: {formatBrlMil(calcularBalanco(formBalanco).passivoCirculante)}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div>
-                    <Label className="text-[11px]">Fornecedores</Label>
-                    <InputValorBrl
-                      value={formBalanco.fornecedores}
-                      onValueChange={(v) => setFormBalanco((p) => ({ ...p, fornecedores: v ?? 0 }))}
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Empréstimos Curto Prazo</Label>
-                    <InputValorBrl
-                      value={formBalanco.emprestimos_curto_prazo}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, emprestimos_curto_prazo: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Obrigações Trabalhistas</Label>
-                    <InputValorBrl
-                      value={formBalanco.obrigacoes_trabalhistas}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, obrigacoes_trabalhistas: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Obrigações Tributárias</Label>
-                    <InputValorBrl
-                      value={formBalanco.obrigacoes_tributarias}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, obrigacoes_tributarias: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-[11px]">Outros Passivos Circulantes</Label>
-                    <InputValorBrl
-                      value={formBalanco.outros_passivo_circulante}
-                      onValueChange={(v) =>
-                        setFormBalanco((p) => ({ ...p, outros_passivo_circulante: v ?? 0 }))
-                      }
-                      className="h-8 text-xs bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* 4. Passivo Não Circulante & PL */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                  <div className="flex items-center justify-between font-bold text-slate-800">
-                    <span>2.2 Passivo Não Circulante</span>
-                    <span className="text-amber-700">
-                      Subtotal: {formatBrlMil(calcularBalanco(formBalanco).passivoNaoCirculante)}
-                    </span>
-                  </div>
-                  <div className="space-y-2">
-                    <div>
-                      <Label className="text-[11px]">Empréstimos Longo Prazo</Label>
-                      <InputValorBrl
-                        value={formBalanco.emprestimos_longo_prazo}
-                        onValueChange={(v) =>
-                          setFormBalanco((p) => ({ ...p, emprestimos_longo_prazo: v ?? 0 }))
-                        }
-                        className="h-8 text-xs bg-white"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-[11px]">Outras Obrigações LP</Label>
-                      <InputValorBrl
-                        value={formBalanco.outras_obrigacoes_longo_prazo}
-                        onValueChange={(v) =>
-                          setFormBalanco((p) => ({ ...p, outras_obrigacoes_longo_prazo: v ?? 0 }))
-                        }
-                        className="h-8 text-xs bg-white"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-3 bg-emerald-50/50 p-3.5 rounded-xl border border-emerald-200/80">
-                  <div className="flex items-center justify-between font-bold text-emerald-950">
-                    <span>2.3 Patrimônio Líquido</span>
-                    <span className="text-emerald-700">
-                      Total PL: {formatBrlMil(calcularBalanco(formBalanco).patrimonioLiquido)}
-                    </span>
-                  </div>
-                  <div className="space-y-2">
-                    <div>
-                      <Label className="text-[11px]">Capital Social</Label>
-                      <InputValorBrl
-                        value={formBalanco.capital_social}
-                        onValueChange={(v) =>
-                          setFormBalanco((p) => ({ ...p, capital_social: v ?? 0 }))
-                        }
-                        className="h-8 text-xs bg-white"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-[11px]">Reservas de Lucros</Label>
-                      <InputValorBrl
-                        value={formBalanco.reservas_lucros}
-                        onValueChange={(v) =>
-                          setFormBalanco((p) => ({ ...p, reservas_lucros: v ?? 0 }))
-                        }
-                        className="h-8 text-xs bg-white"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-[11px]">Lucros/Prejuízos Acumulados</Label>
-                      <InputValorBrl
-                        value={formBalanco.lucros_acumulados}
-                        onValueChange={(v) =>
-                          setFormBalanco((p) => ({ ...p, lucros_acumulados: v ?? 0 }))
-                        }
-                        className="h-8 text-xs bg-white"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Vínculos de contas por campo do balanço */}
-              <div className="space-y-3 bg-indigo-50/40 p-3.5 rounded-xl border border-indigo-200/70">
-                <div className="flex items-center gap-2 font-bold text-slate-800">
-                  <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
-                  Vínculo de Contas (opcional)
-                  <span className="font-normal text-[11px] text-slate-500">
-                    — associe cada campo a uma conta cadastrada
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {[
-                    ['caixa_equivalentes', 'Caixa e Equivalentes'],
-                    ['aplicacoes_financeiras', 'Aplicações Financeiras'],
-                    ['contas_receber', 'Contas a Receber'],
-                    ['estoques', 'Estoques'],
-                    ['impostos_recuperar', 'Impostos a Recuperar'],
-                    ['outros_ativo_circulante', 'Outros Ativos Circulantes'],
-                    ['realizavel_longo_prazo', 'Realizável a Longo Prazo'],
-                    ['investimentos', 'Investimentos'],
-                    ['imobilizado', 'Imobilizado'],
-                    ['intangivel', 'Intangível'],
-                    ['fornecedores', 'Fornecedores'],
-                    ['emprestimos_curto_prazo', 'Empréstimos Curto Prazo'],
-                    ['obrigacoes_trabalhistas', 'Obrigações Trabalhistas'],
-                    ['obrigacoes_tributarias', 'Obrigações Tributárias'],
-                    ['outros_passivo_circulante', 'Outros Passivos Circulantes'],
-                    ['emprestimos_longo_prazo', 'Empréstimos Longo Prazo'],
-                    ['outras_obrigacoes_longo_prazo', 'Outras Obrigações LP'],
-                    ['capital_social', 'Capital Social'],
-                    ['reservas_lucros', 'Reservas de Lucros'],
-                    ['lucros_acumulados', 'Lucros Acumulados'],
-                  ].map(([campo, label]) => (
-                    <div key={campo} className="space-y-1">
-                      <Label className="text-[11px] text-slate-600">{label}</Label>
-                      {renderSelectVinculo(campo)}
-                    </div>
-                  ))}
-                </div>
-                {contas.length === 0 && (
-                  <p className="text-[11px] text-slate-500">
-                    Nenhuma conta cadastrada. Crie contas em "Contas" para habilitar os vínculos.
-                  </p>
-                )}
-              </div>
-
-              {/* Totais comparativos ao vivo */}
-              <div className="p-3 bg-blue-50/80 border border-blue-200 rounded-xl flex items-center justify-between text-xs font-semibold">
-                <span>
-                  Ativo Total Calculado:{' '}
-                  <strong className="text-blue-800">
-                    {formatBrlMil(calcularBalanco(formBalanco).ativoTotal)}
-                  </strong>
-                </span>
-                <span>
-                  Passivo + PL Calculado:{' '}
-                  <strong className="text-emerald-800">
-                    {formatBrlMil(calcularBalanco(formBalanco).passivoEPL)}
-                  </strong>
-                </span>
-              </div>
-            </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setModalBalancoOpen(false)}
-                disabled={savingModal}
-                className="text-xs h-8"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                disabled={savingModal}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-8"
-              >
-                {savingModal ? 'Salvando...' : 'Salvar Balanço'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <ModalEditarBalancoPatrimonial
+        open={modalBalancoOpen}
+        onOpenChange={setModalBalancoOpen}
+        empresaId={id}
+        empresaNome={empresa?.nome || ''}
+        ano={selectedAno}
+        mesInicial={modalBalancoMes}
+        balancos={balancos}
+        contas={contas}
+        onSalvo={() => loadData({ silencioso: true })}
+      />
 
       {/* =========================================================================
           MODAL: EDITAR DRE
