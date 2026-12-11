@@ -48,6 +48,7 @@ import {
   ComparativoResumoProps,
 } from './SecoesResumoOperacional'
 import { BlocoPontoEquilibrio } from './BlocoPontoEquilibrio'
+import { BlocoAnaliseInvestimentos } from './BlocoAnaliseInvestimentos'
 import {
   BlocoComparativoResumo,
   COLUNAS_DRE,
@@ -648,7 +649,7 @@ function BlocoRentabilidade({
     >
       <Card className="cursor-pointer transition-shadow hover:shadow-md motion-reduce:transition-none">
         <CabecalhoSecao
-          ordem="4º"
+          ordem="5º"
           titulo="Análise de Rentabilidade"
           icone={Percent}
           destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
@@ -822,6 +823,15 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             mesFiltro={mesFiltro}
           />
           <BlocoPontoEquilibrio
+            lancamentos={resumos.lancamentos}
+            contas={resumos.contas}
+            planoContas={resumos.planoContas}
+            ano={resumos.ano}
+            carregando={resumos.carregando}
+            empresaSelecionada={!!selectedEmpresaId}
+            mesFiltro={mesFiltro}
+          />
+          <BlocoAnaliseInvestimentos
             lancamentos={resumos.lancamentos}
             contas={resumos.contas}
             planoContas={resumos.planoContas}

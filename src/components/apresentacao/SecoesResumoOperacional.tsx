@@ -120,7 +120,7 @@ function graficoMensalCompacto({
 }
 
 // ============================================================
-// 5º BLOCO: ANÁLISE DAS DESPESAS FIXAS (resumo)
+// 6º BLOCO: ANÁLISE DAS DESPESAS FIXAS (resumo)
 // ============================================================
 export function BlocoDespesasFixas({
   lancamentos,
@@ -196,7 +196,7 @@ export function BlocoDespesasFixas({
     >
       <Card className="cursor-pointer transition-shadow hover:shadow-md motion-reduce:transition-none">
         <CabecalhoSecao
-          ordem="5º"
+          ordem="6º"
           titulo="Análise das Despesas Fixas"
           icone={Wallet}
           destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
@@ -251,7 +251,7 @@ export function BlocoDespesasFixas({
 }
 
 // ============================================================
-// 6º BLOCO: DESPESAS VARIÁVEIS (resumo)
+// 7º BLOCO: DESPESAS VARIÁVEIS (resumo)
 // ============================================================
 export function BlocoDespesasVariaveis({
   lancamentos,
@@ -288,7 +288,7 @@ export function BlocoDespesasVariaveis({
     >
       <Card className="cursor-pointer transition-shadow hover:shadow-md motion-reduce:transition-none">
         <CabecalhoSecao
-          ordem="6º"
+          ordem="7º"
           titulo="Despesas Variáveis"
           icone={TrendingDown}
           destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
@@ -337,7 +337,7 @@ export function BlocoDespesasVariaveis({
 }
 
 // ============================================================
-// 7º BLOCO: ANÁLISE DA MARGEM DE CONTRIBUIÇÃO (resumo)
+// 8º BLOCO: ANÁLISE DA MARGEM DE CONTRIBUIÇÃO (resumo)
 // ============================================================
 export function BlocoMargemContribuicao({
   lancamentos,
@@ -376,7 +376,7 @@ export function BlocoMargemContribuicao({
     >
       <Card className="cursor-pointer transition-shadow hover:shadow-md motion-reduce:transition-none">
         <CabecalhoSecao
-          ordem="7º"
+          ordem="8º"
           titulo="Análise da Margem de Contribuição"
           icone={LineChartIcon}
           destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
@@ -428,7 +428,7 @@ export function BlocoMargemContribuicao({
 }
 
 // ============================================================
-// 8º BLOCO: FLUXO DE CAIXA DRE (resumo)
+// 9º BLOCO: FLUXO DE CAIXA DRE (resumo)
 // ============================================================
 export function BlocoFluxoCaixaDre({
   lancamentos,
@@ -465,7 +465,7 @@ export function BlocoFluxoCaixaDre({
     >
       <Card className="cursor-pointer transition-shadow hover:shadow-md motion-reduce:transition-none">
         <CabecalhoSecao
-          ordem="8º"
+          ordem="9º"
           titulo="Fluxo de Caixa DRE"
           icone={Droplets}
           destaque={rotuloDestaqueBloco(mesFiltro ? 'mes' : 'ano', ano, mesFiltro ?? 1)}
