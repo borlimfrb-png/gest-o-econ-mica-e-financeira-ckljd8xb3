@@ -702,6 +702,28 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
         ],
       },
       {
+        id: 'gerencial-dashboard-executivo',
+        name: 'Dashboard Executivo',
+        path: '/gerencial/dashboard-executivo',
+        icon: Presentation,
+        descricao:
+          'Dashboard executivo com KPIs consolidados, gráficos de evolução mensal, despesas e rentabilidade reagindo ao filtro global de empresa/grupo/ano',
+        modulo: 'gerencial_dashboard_executivo',
+        badge: 'Novo',
+        badgeVariant: 'cyan',
+        destaque: true,
+        palavrasChave: [
+          'dashboard executivo',
+          'dashboard gerencial',
+          'kpis executivos',
+          'visão executiva',
+          'resumo gerencial',
+          'gráficos gerenciais',
+          'evolução mensal',
+          'comparativo anos',
+        ],
+      },
+      {
         id: 'gerencial-indicadores',
         name: 'Indicadores',
         path: '/gerencial/indicadores',

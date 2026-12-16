@@ -119,6 +119,13 @@ export const CATALOGO_FERRAMENTAS: FerramentaCatalogo[] = [
     rota: '/gerencial/dashboard-bi',
   },
   {
+    id: 'gerencial_dashboard_executivo',
+    nome: 'Dashboard Executivo',
+    descricao:
+      'KPIs executivos e gráficos consolidados reagindo ao filtro global de empresa/grupo/ano',
+    rota: '/gerencial/dashboard-executivo',
+  },
+  {
     id: 'gerencial_indicadores',
     nome: 'Indicadores Gerenciais',
     descricao: 'Painel de indicadores econômico-financeiros',
