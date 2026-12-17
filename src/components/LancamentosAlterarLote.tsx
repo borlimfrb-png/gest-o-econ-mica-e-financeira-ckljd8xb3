@@ -180,7 +180,7 @@ function SeletorContaCodigo({
   )
 }
 
-export default function LancamentosAlterarLote() {
+export function LancamentosAlterarLote() {
   const { toast } = useToast()
   const { selectedEmpresaId, empresasIdsAtivas } = useFilter()
   const [aberta, setAberta] = useState(false)
@@ -859,3 +859,5 @@ export default function LancamentosAlterarLote() {
     </Card>
   )
 }
+
+export default LancamentosAlterarLote

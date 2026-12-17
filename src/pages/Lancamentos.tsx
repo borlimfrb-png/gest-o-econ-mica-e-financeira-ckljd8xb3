@@ -25,6 +25,7 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { ModalAuditoriaLancamentos } from '@/components/ModalAuditoriaLancamentos'
+import { LancamentosAlterarLote } from '@/components/LancamentosAlterarLote'
 import {
   SeletorPlanoContaCombobox,
   type SeletorPlanoContaComboboxRef,
@@ -927,6 +928,8 @@ export default function Lancamentos() {
             <Scale className="w-3.5 h-3.5" />
             Balanço e DRE
           </Button>
+
+          <LancamentosAlterarLote />
 
           {activeTab === 'lancamento' && isTravado && (
             <div className="flex items-center gap-2 bg-blue-50/80 border border-blue-200/80 rounded-xl px-3 py-1 shadow-2xs">
