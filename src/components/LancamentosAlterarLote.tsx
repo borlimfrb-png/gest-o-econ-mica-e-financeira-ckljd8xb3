@@ -39,6 +39,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Layers, Search, Save, Trash2, ArrowRight, Loader2, AlertCircle } from 'lucide-react'
+import { Switch } from '@/components/ui/switch'
 
 const MESES = [
   'Janeiro',
@@ -194,6 +195,12 @@ export function LancamentosAlterarLote() {
   const [contaDestino, setContaDestino] = useState<ContaRecord | null>(null)
   const [mes, setMes] = useState<number>(new Date().getMonth() + 1)
   const [ano, setAno] = useState<number>(new Date().getFullYear())
+  // Modo período: intervalo De/Até (mês+ano inicial e final). Padrão continua mês único.
+  const [modoPeriodo, setModoPeriodo] = useState(false)
+  const [mesIni, setMesIni] = useState<number>(new Date().getMonth() + 1)
+  const [anoIni, setAnoIni] = useState<number>(new Date().getFullYear())
+  const [mesFim, setMesFim] = useState<number>(new Date().getMonth() + 1)
+  const [anoFim, setAnoFim] = useState<number>(new Date().getFullYear())
 
   const [linhas, setLinhas] = useState<LinhaLote[]>([])
   const [buscando, setBuscando] = useState(false)
@@ -262,12 +269,24 @@ export function LancamentosAlterarLote() {
       })
       return
     }
+    const mIni = modoPeriodo ? mesIni : mes
+    const aIni = modoPeriodo ? anoIni : ano
+    const aFim = modoPeriodo ? anoFim : ano
+    const mFim = modoPeriodo ? mesFim : mes
+    if (modoPeriodo && (aIni > aFim || (aIni === aFim && mIni > mFim))) {
+      toast({
+        variant: 'destructive',
+        title: 'Período inválido',
+        description: 'A data inicial deve ser anterior ou igual à data final.',
+      })
+      return
+    }
     setBuscando(true)
     try {
-      const mm = String(mes).padStart(2, '0')
-      const inicio = `${ano}-${mm}-01`
-      const ultimoDia = new Date(ano, mes, 0).getDate()
-      const fim = `${ano}-${mm}-${String(ultimoDia).padStart(2, '0')}`
+      const mmIni = String(mIni).padStart(2, '0')
+      const inicio = `${aIni}-${mmIni}-01`
+      const ultimoDia = new Date(aFim, mFim, 0).getDate()
+      const fim = `${aFim}-${String(mFim).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`
       const lista = await lancamentosService.getAll({
         ...scopeOpts,
         dataInicio: inicio,
@@ -293,10 +312,13 @@ export function LancamentosAlterarLote() {
         }),
       )
       setJaBuscou(true)
+      const rotuloPeriodo = modoPeriodo
+        ? `${MESES[mIni - 1]}/${aIni} a ${MESES[mFim - 1]}/${aFim}`
+        : `${MESES[mes - 1]}/${ano}`
       if (filtrados.length === 0) {
         toast({
           title: 'Nenhum lançamento encontrado',
-          description: `A conta ${contaSel.codigo} não tem lançamentos em ${MESES[mes - 1]}/${ano}.`,
+          description: `A conta ${contaSel.codigo} não tem lançamentos em ${rotuloPeriodo}.`,
         })
       }
     } catch (err: any) {
@@ -509,8 +531,8 @@ export function LancamentosAlterarLote() {
               Alteração de Lançamentos em Lote
             </CardTitle>
             <CardDescription className="text-xs text-slate-500 mt-1">
-              Busque pelos lançamentos de uma conta em um mês, edite em linha e grave tudo de uma
-              vez.
+              Busque pelos lançamentos de uma conta em um mês ou em um período (De–Até), edite em
+              linha e grave tudo de uma vez.
             </CardDescription>
           </div>
           <Button
@@ -530,7 +552,10 @@ export function LancamentosAlterarLote() {
             variant="secondary"
             className="bg-slate-100 text-slate-700 border border-slate-200"
           >
-            Período: {MESES[mes - 1]}/{ano}
+            Período:{' '}
+            {modoPeriodo
+              ? `${MESES[mesIni - 1]}/${anoIni} a ${MESES[mesFim - 1]}/${anoFim}`
+              : `${MESES[mes - 1]}/${ano}`}
           </Badge>
         </div>
       </CardHeader>
@@ -538,6 +563,23 @@ export function LancamentosAlterarLote() {
       <CardContent className="pt-4 space-y-4">
         {/* BUSCA */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+          <div className="space-y-1.5">
+            <Label htmlFor="lote-modo-periodo" className="text-xs font-semibold text-slate-700">
+              Buscar por
+            </Label>
+            <label
+              htmlFor="lote-modo-periodo"
+              className="flex items-center gap-2 h-9 px-1 text-xs text-slate-600 cursor-pointer select-none"
+            >
+              <Switch
+                id="lote-modo-periodo"
+                checked={modoPeriodo}
+                onCheckedChange={(v) => setModoPeriodo(!!v)}
+                aria-label="Alternar busca por período"
+              />
+              {modoPeriodo ? 'Período (De–Até)' : 'Mês único'}
+            </label>
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="lote-conta" className="text-xs font-semibold text-slate-700">
               Conta (código) *
@@ -550,40 +592,115 @@ export function LancamentosAlterarLote() {
               placeholder="Digite o código, ex.: 42"
             />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="lote-mes" className="text-xs font-semibold text-slate-700">
-              Mês *
-            </Label>
-            <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
-              <SelectTrigger id="lote-mes" className="h-9 text-xs bg-white">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="max-h-60">
-                {MESES.map((nome, i) => (
-                  <SelectItem key={i + 1} value={String(i + 1)} className="text-xs">
-                    {nome}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="lote-ano" className="text-xs font-semibold text-slate-700">
-              Ano *
-            </Label>
-            <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
-              <SelectTrigger id="lote-ano" className="h-9 text-xs bg-white">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="max-h-60">
-                {anosDisponiveis.map((a) => (
-                  <SelectItem key={a} value={String(a)} className="text-xs">
-                    {a}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {modoPeriodo ? (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="lote-mes-ini" className="text-xs font-semibold text-slate-700">
+                  De (mês) *
+                </Label>
+                <Select value={String(mesIni)} onValueChange={(v) => setMesIni(Number(v))}>
+                  <SelectTrigger id="lote-mes-ini" className="h-9 text-xs bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    {MESES.map((nome, i) => (
+                      <SelectItem key={i + 1} value={String(i + 1)} className="text-xs">
+                        {nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="lote-ano-ini" className="text-xs font-semibold text-slate-700">
+                  De (ano) *
+                </Label>
+                <Select value={String(anoIni)} onValueChange={(v) => setAnoIni(Number(v))}>
+                  <SelectTrigger id="lote-ano-ini" className="h-9 text-xs bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    {anosDisponiveis.map((a) => (
+                      <SelectItem key={a} value={String(a)} className="text-xs">
+                        {a}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="lote-mes-fim" className="text-xs font-semibold text-slate-700">
+                  Até (mês) *
+                </Label>
+                <Select value={String(mesFim)} onValueChange={(v) => setMesFim(Number(v))}>
+                  <SelectTrigger id="lote-mes-fim" className="h-9 text-xs bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    {MESES.map((nome, i) => (
+                      <SelectItem key={i + 1} value={String(i + 1)} className="text-xs">
+                        {nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="lote-ano-fim" className="text-xs font-semibold text-slate-700">
+                  Até (ano) *
+                </Label>
+                <Select value={String(anoFim)} onValueChange={(v) => setAnoFim(Number(v))}>
+                  <SelectTrigger id="lote-ano-fim" className="h-9 text-xs bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    {anosDisponiveis.map((a) => (
+                      <SelectItem key={a} value={String(a)} className="text-xs">
+                        {a}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <Label htmlFor="lote-mes" className="text-xs font-semibold text-slate-700">
+                  Mês *
+                </Label>
+                <Select value={String(mes)} onValueChange={(v) => setMes(Number(v))}>
+                  <SelectTrigger id="lote-mes" className="h-9 text-xs bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    {MESES.map((nome, i) => (
+                      <SelectItem key={i + 1} value={String(i + 1)} className="text-xs">
+                        {nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="lote-ano" className="text-xs font-semibold text-slate-700">
+                  Ano *
+                </Label>
+                <Select value={String(ano)} onValueChange={(v) => setAno(Number(v))}>
+                  <SelectTrigger id="lote-ano" className="h-9 text-xs bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60">
+                    {anosDisponiveis.map((a) => (
+                      <SelectItem key={a} value={String(a)} className="text-xs">
+                        {a}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          )}
           <Button
             onClick={buscar}
             disabled={buscando || !contaSel}
@@ -607,8 +724,10 @@ export function LancamentosAlterarLote() {
               </p>
               <p className="text-xs text-slate-500 mt-1">
                 A conta {contaSel?.codigo} — {contaSel?.nome} não possui lançamentos em{' '}
-                {MESES[mes - 1]}/{ano} no escopo atual. Verifique o período ou o filtro global de
-                empresa/grupo.
+                {modoPeriodo
+                  ? `${MESES[mesIni - 1]}/${anoIni} a ${MESES[mesFim - 1]}/${anoFim}`
+                  : `${MESES[mes - 1]}/${ano}`}{' '}
+                no escopo atual. Verifique o período ou o filtro global de empresa/grupo.
               </p>
             </CardContent>
           </Card>
