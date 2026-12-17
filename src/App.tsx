@@ -55,6 +55,7 @@ const ClienteRentabilidade = lazy(() => import('./pages/ClienteRentabilidade'))
 const ClienteBalanco = lazy(() => import('./pages/ClienteBalanco'))
 const ClienteCrescimento = lazy(() => import('./pages/ClienteCrescimento'))
 const GerencialDashboardExecutivo = lazy(() => import('./pages/GerencialDashboardExecutivo'))
+const LucratividadeCentroCusto = lazy(() => import('./pages/LucratividadeCentroCusto'))
 const GerencialDashboardBi = lazy(() => import('./pages/GerencialDashboardBi'))
 const ClienteDashboardBi = lazy(() => import('./pages/ClienteDashboardBi'))
 const GerencialIndicadores = lazy(() => import('./pages/GerencialIndicadores'))
@@ -599,6 +600,14 @@ const App = () => (
                           element={
                             <ModuloRoute modulo="gerencial_dashboard_executivo">
                               <GerencialDashboardExecutivo />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gerencial/lucratividade-centro-custo"
+                          element={
+                            <ModuloRoute modulo="gerencial_lucratividade_centro">
+                              <LucratividadeCentroCusto />
                             </ModuloRoute>
                           }
                         />

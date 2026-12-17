@@ -37,6 +37,7 @@ export type ModuloSistema =
   | 'gerencial_rentabilidade'
   | 'gerencial_dashboard_bi'
   | 'gerencial_dashboard_executivo'
+  | 'gerencial_lucratividade_centro'
   | 'gerencial_indicadores'
   | 'gerencial_termometro_insolvencia'
   | 'gerencial_indicadores_avancados'
@@ -106,6 +107,7 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'gerencial_rentabilidade',
       'gerencial_dashboard_bi',
       'gerencial_dashboard_executivo',
+      'gerencial_lucratividade_centro',
       'gerencial_indicadores',
       'gerencial_termometro_insolvencia',
       'gerencial_indicadores_avancados',
@@ -163,6 +165,7 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'gerencial_rentabilidade',
       'gerencial_dashboard_bi',
       'gerencial_dashboard_executivo',
+      'gerencial_lucratividade_centro',
       'gerencial_indicadores',
       'gerencial_termometro_insolvencia',
       'gerencial_indicadores_avancados',
@@ -207,6 +210,7 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'gerencial_rentabilidade',
       'gerencial_dashboard_bi',
       'gerencial_dashboard_executivo',
+      'gerencial_lucratividade_centro',
       'gerencial_indicadores',
       'gerencial_termometro_insolvencia',
       'gerencial_indicadores_avancados',

@@ -724,6 +724,26 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
         ],
       },
       {
+        id: 'gerencial-lucratividade-centro-custo',
+        name: 'Lucratividade por Centro de Custo',
+        path: '/gerencial/lucratividade-centro-custo',
+        icon: PieChart,
+        descricao:
+          'Relatório de lucratividade por centro de custo com KPIs, ranking, participação e drill-down mensal por centro, reagindo ao filtro global de empresa/grupo/ano',
+        modulo: 'gerencial_lucratividade_centro',
+        badge: 'Novo',
+        badgeVariant: 'cyan',
+        destaque: true,
+        palavrasChave: [
+          'lucratividade centro de custo',
+          'rentabilidade centro de custo',
+          'resultado por centro',
+          'margem por centro',
+          'ranking centros de custo',
+          'drill-down centro',
+        ],
+      },
+      {
         id: 'gerencial-indicadores',
         name: 'Indicadores',
         path: '/gerencial/indicadores',
