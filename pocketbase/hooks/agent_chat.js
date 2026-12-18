@@ -24,17 +24,22 @@ routerAdd(
         const userGrupos = authUser.getStringSlice('grupos_empresariais') || []
         if (userGrupos.includes(rawGrupoId)) return true
 
+        // Grupo só é liberado se pertencer às empresas vinculadas ao usuário autenticado
+        let grupoRecord = null
         try {
-          const grupoRecord = app.findRecordById('grupos_empresariais', rawGrupoId)
-          const empDoGrupo = grupoRecord.getStringSlice('empresas') || []
-          const userEmpresas = authUser.getStringSlice('empresas') || []
-          const legadoEmp = authUser.getString('empresa')
-          if (legadoEmp) userEmpresas.push(legadoEmp)
+          grupoRecord = app.findRecordById('grupos_empresariais', rawGrupoId)
+        } catch (_) {
+          grupoRecord = null
+        }
+        if (!grupoRecord) return false
 
-          const intersec = empDoGrupo.some((id) => userEmpresas.includes(id))
-          if (intersec) return true
-        } catch (_) {}
-        return false
+        const empDoGrupo = grupoRecord.getStringSlice('empresas') || []
+        const userEmpresas = authUser.getStringSlice('empresas') || []
+        const legadoEmp = authUser.getString('empresa')
+        if (legadoEmp) userEmpresas.push(legadoEmp)
+
+        const pertence = empDoGrupo.some((id) => userEmpresas.includes(id))
+        return pertence
       }
 
       const userEmpresas = authUser.getStringSlice('empresas') || []

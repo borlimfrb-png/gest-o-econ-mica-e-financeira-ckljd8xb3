@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T00:40:06.498Z",
+  "generatedAt": "2026-12-18T13:25:11.556Z",
   "collections": [
     {
       "name": "users",
@@ -3646,8 +3646,8 @@
       "name": "grupos_empresariais",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != \"\"",
-        "view": "@request.auth.id != \"\"",
+        "list": "@request.auth.role = \"admin\" || @request.auth.empresas.id ?= empresas || @request.auth.empresas ?= empresas || @request.auth.empresa ?= empresas",
+        "view": "@request.auth.role = \"admin\" || @request.auth.empresas.id ?= empresas || @request.auth.empresas ?= empresas || @request.auth.empresa ?= empresas",
         "create": "@request.auth.id != \"\" && @request.auth.role != \"cliente\"",
         "update": "@request.auth.id != \"\" && @request.auth.role != \"cliente\"",
         "delete": "@request.auth.id != \"\" && @request.auth.role != \"cliente\""
