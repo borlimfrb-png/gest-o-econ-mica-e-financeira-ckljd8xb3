@@ -48,6 +48,8 @@ import {
   Printer,
   RotateCcw,
   ClipboardList,
+  Loader2,
+  Save,
 } from 'lucide-react'
 import {
   calcularHistoricoAno,
@@ -402,8 +404,8 @@ export default function PlanejamentoFinanceiro12Meses() {
       if (!premissas) return
       try {
         const registro = await cenariosPlanejamentoService.criar({
-          empresaId: isGrupoAtivo ? undefined : selectedEmpresaId || idsAlvo[0],
-          grupoId: isGrupoAtivo ? grupoAtivo?.id : undefined,
+          empresa: isGrupoAtivo ? undefined : selectedEmpresaId || idsAlvo[0],
+          grupo: isGrupoAtivo ? grupoAtivo?.id : undefined,
           anoBase,
           nome,
           cor,
@@ -694,7 +696,6 @@ export default function PlanejamentoFinanceiro12Meses() {
                 premissas={premissasEfetivas}
                 historico={historico}
                 onChange={setPremissas}
-                somenteLeitura={emCenarioSalvo}
               />
             </CardContent>
           </Card>
@@ -732,13 +733,13 @@ export default function PlanejamentoFinanceiro12Meses() {
               <h3 className="mb-2 text-sm font-semibold">
                 Receita × Despesas × Resultado (12 meses)
               </h3>
-              <GraficoProjecaoMensal meses={projecao.meses} />
+              <GraficoProjecaoMensal meses={projecaoExibida.meses} />
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-4">
               <h3 className="mb-2 text-sm font-semibold">Composição das despesas</h3>
-              <GraficoComposicaoDespesas meses={projecao.meses} />
+              <GraficoComposicaoDespesas meses={projecaoExibida.meses} />
             </CardContent>
           </Card>
         </div>
@@ -747,7 +748,9 @@ export default function PlanejamentoFinanceiro12Meses() {
         {comparativo && <SecaoComparativoPlanejadoRealizado comparativo={comparativo} />}
 
         {/* ---------- Comparação de cenários (lado a lado) ---------- */}
-        {comparacaoCenarios && <SecaoComparacaoCenarios comparacao={comparacaoCenarios} />}
+        {comparacaoCenarios && (
+          <SecaoComparacaoCenarios comparacao={comparacaoCenarios} idCenarioAtivo={cenarioAtivo} />
+        )}
 
         {/* ---------- Tabela editável ---------- */}
         <section aria-label="Projeção mês a mês">

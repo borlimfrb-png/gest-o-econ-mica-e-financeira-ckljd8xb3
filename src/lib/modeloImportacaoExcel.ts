@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx'
 import type { PlanoContaRecord } from '@/types/finance'
 import { parseBrlNumber } from './pdfParser'
-import { compararCodigosHierarquicos } from './dreGerencialTypes'
+import { compararCodigosHierarquicos, compararCentroTipoConta } from './dreGerencialTypes'
 
 export interface LinhaModeloExcelLancamentos {
   'Codigo Plano': string
@@ -457,6 +457,41 @@ export interface OpcoesDownloadModelo12MesesColunas {
 }
 
 /**
+ * Ordena o plano de contas NA MESMA SEQUÊNCIA exibida em /plano-contas:
+ * 1º centro de custo (sequência definida em /contas, depois código e nome),
+ * 2º tipo de despesa, 3º conta contábil (ordem manual do drag & drop,
+ * código hierárquico e nome) — regra da DRE Gerencial (compararCentroTipoConta).
+ */
+function ordenarPlanoContasSequenciaPlano(itens: PlanoContaRecord[]): PlanoContaRecord[] {
+  return [...itens].sort((a, b) => {
+    const contaA = a.expand?.conta
+    const contaB = b.expand?.conta
+    return compararCentroTipoConta(
+      {
+        codigo: contaA?.codigo || a.codigo_empresa || a.codigo,
+        nome: contaA?.nome || a.descricao || '',
+        ordem: contaA?.ordem ?? null,
+        centroNome: a.expand?.centro?.nome || null,
+        centroCodigo: a.expand?.centro?.codigo || null,
+        centroSequencia: a.expand?.centro?.sequencia ?? null,
+        tipoDespesaNome: a.expand?.tipo_despesa?.nome || null,
+        tipoDespesaCodigo: a.expand?.tipo_despesa?.codigo || null,
+      },
+      {
+        codigo: contaB?.codigo || b.codigo_empresa || b.codigo,
+        nome: contaB?.nome || b.descricao || '',
+        ordem: contaB?.ordem ?? null,
+        centroNome: b.expand?.centro?.nome || null,
+        centroCodigo: b.expand?.centro?.codigo || null,
+        centroSequencia: b.expand?.centro?.sequencia ?? null,
+        tipoDespesaNome: b.expand?.tipo_despesa?.nome || null,
+        tipoDespesaCodigo: b.expand?.tipo_despesa?.codigo || null,
+      },
+    )
+  })
+}
+
+/**
  * Gera a planilha modelo Excel contendo os 12 meses como COLUNAS (Janeiro a Dezembro).
  * Uma linha por conta contábil do Plano de Contas da empresa/grupo.
  */
@@ -479,7 +514,8 @@ export function gerarPlanilhaModelo12MesesColunas(opcoes?: OpcoesDownloadModelo1
     : 'empresa'
 
   if (plano.length > 0) {
-    const planoOrdenado = ordenarPlanoContasHierarquico(plano)
+    // Ordem igual à tela /plano-contas: centro (sequência) → tipo de despesa → conta
+    const planoOrdenado = ordenarPlanoContasSequenciaPlano(plano)
 
     // 1. Aba principal: Lançamentos com 12 Meses em Colunas
     const rows12Meses: LinhaModeloExcel12MesesColunas[] = planoOrdenado.map((pc) => {
