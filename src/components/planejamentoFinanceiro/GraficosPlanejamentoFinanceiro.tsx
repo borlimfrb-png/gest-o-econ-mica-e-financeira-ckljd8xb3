@@ -14,6 +14,7 @@ import {
   Cell,
 } from 'recharts'
 import type { MesProjetado } from '@/lib/planejamentoFinanceiroCalculo'
+import type { ComparativoResultado } from '@/lib/planejamentoFinanceiroComparativo'
 
 const fmtCompacto = (v: number) => {
   const abs = Math.abs(v)
@@ -123,6 +124,55 @@ export function GraficoComposicaoDespesas({ meses }: PropsGraficos) {
           <Tooltip formatter={(v) => tooltipFormatter(v as number)} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
         </PieChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/**
+ * Comparativo Planejado × Realizado: barras agrupadas por mês (receita e
+ * resultado) no padrão visual dos gráficos da tela. Meses sem realizado
+ * simplesmente não têm barra do lado "realizado".
+ */
+export function GraficoComparativoPlanejadoRealizado({
+  comparativo,
+}: {
+  comparativo: ComparativoResultado
+}) {
+  const dados = comparativo.meses.map((m) => ({
+    mes: m.label,
+    'Receita planejada': Number(m.planejado.receita.toFixed(2)),
+    'Receita realizada':
+      m.realizado.receita === null ? undefined : Number(m.realizado.receita.toFixed(2)),
+    'Resultado planejado': Number(m.planejado.resultado.toFixed(2)),
+    'Resultado realizado':
+      m.realizado.resultado === null ? undefined : Number(m.realizado.resultado.toFixed(2)),
+  }))
+
+  return (
+    <div
+      className="h-72 w-full"
+      role="img"
+      aria-label="Gráfico de barras comparando planejado e realizado por mês"
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={dados} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+          <XAxis dataKey="mes" tick={{ fontSize: 11 }} />
+          <YAxis tickFormatter={fmtCompacto} tick={{ fontSize: 11 }} width={52} />
+          <Tooltip formatter={(v) => tooltipFormatter(v as number)} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Area
+            type="monotone"
+            dataKey="Receita planejada"
+            fill="#93c5fd"
+            stroke="#2563eb"
+            fillOpacity={0.2}
+          />
+          <Bar dataKey="Receita realizada" fill="#2563eb" radius={[3, 3, 0, 0]} />
+          <Bar dataKey="Resultado planejado" fill="#a7f3d0" radius={[3, 3, 0, 0]} />
+          <Bar dataKey="Resultado realizado" fill="#059669" radius={[3, 3, 0, 0]} />
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   )

@@ -58,6 +58,8 @@ import {
   type HistoricoAno,
   type PlanejamentoFinanceiroResultado,
 } from '@/lib/planejamentoFinanceiroCalculo'
+import { calcularComparativo, calcularRealizadoAno } from '@/lib/planejamentoFinanceiroComparativo'
+import { SecaoComparativoPlanejadoRealizado } from '@/components/planejamentoFinanceiro/SecaoComparativo'
 import { lancamentosService, contasService, planoContasService } from '@/services/financeService'
 import type { LancamentoRecord, ContaRecord, PlanoContaRecord } from '@/types/finance'
 import { parseNumeroBrl, formatarNumeroBrl } from '@/lib/inputValorBrl'
@@ -112,6 +114,7 @@ export default function PlanejamentoFinanceiro12Meses() {
   const [lancamentos, setLancamentos] = useState<LancamentoRecord[]>([])
   const [contas, setContas] = useState<ContaRecord[]>([])
   const [planoContas, setPlanoContas] = useState<PlanoContaRecord[]>([])
+  const [lancamentosRealizado, setLancamentosRealizado] = useState<LancamentoRecord[]>([])
   const [carregando, setCarregando] = useState(true)
   const [recarga, setRecarga] = useState(0)
 
@@ -132,26 +135,40 @@ export default function PlanejamentoFinanceiro12Meses() {
     }
     setCarregando(true)
     const dataFim = `${anoBase}-12-31`
+    const dataInicioRealizado = `${anoBase + 1}-01-01`
+    const dataFimRealizado = `${anoBase + 1}-12-31`
     try {
       if (ids.length === 1) {
-        const [lanc, cont, plano] = await Promise.all([
+        const [lanc, cont, plano, lancReal] = await Promise.all([
           lancamentosService.getAll({ empresaId: ids[0], dataFim }),
           contasService.getAll({ empresaId: ids[0] }),
           planoContasService.getAll({ empresaId: ids[0] }),
+          lancamentosService.getAll({
+            empresaId: ids[0],
+            dataInicio: dataInicioRealizado,
+            dataFim: dataFimRealizado,
+          }),
         ])
         setLancamentos(lanc)
         setContas(cont)
         setPlanoContas(plano)
+        setLancamentosRealizado(lancReal)
       } else {
-        const [lanc, cont, plano] = await Promise.all([
+        const [lanc, cont, plano, lancReal] = await Promise.all([
           lancamentosService.getAll({ empresasIds: ids, dataFim }),
           contasService.getAll(),
           planoContasService.getAll(),
+          lancamentosService.getAll({
+            empresasIds: ids,
+            dataInicio: dataInicioRealizado,
+            dataFim: dataFimRealizado,
+          }),
         ])
         const idsSet = new Set(ids)
         setLancamentos(lanc)
         setContas(cont.filter((c) => !c.empresa || idsSet.has(c.empresa)))
         setPlanoContas(plano.filter((p) => !p.empresa || idsSet.has(p.empresa)))
+        setLancamentosRealizado(lancReal)
       }
     } catch (e) {
       console.error(e)
@@ -199,6 +216,28 @@ export default function PlanejamentoFinanceiro12Meses() {
     if (!historico || !historico.temDados || !premissas) return null
     return projetar(historico, premissas, overrides)
   }, [historico, premissas, overrides])
+
+  // ===== Comparativo Planejado × Realizado (camada nova, não altera a
+  // projeção): realizado = DRE real do ANO DA PROJEÇÃO (anoBase + 1), lido
+  // com a mesma classificação do histórico. Recalcula sozinho quando mudam
+  // premissas/overrides (planejado), filtro global (recarga/ids/ano) e
+  // realtime de lançamentos (recarga).
+  const comparativo = useMemo(() => {
+    if (!projecao) return null
+    const anoProjecao = projecao.anoProjecao
+    const realizadoPorMes = calcularRealizadoAno(
+      lancamentosRealizado,
+      contas,
+      planoContas,
+      anoProjecao,
+    )
+    return calcularComparativo(
+      anoProjecao,
+      projecao.meses,
+      realizadoPorMes,
+      premissas?.saldoInicialCaixa ?? 0,
+    )
+  }, [projecao, lancamentosRealizado, contas, planoContas, premissas])
 
   const empresaNome =
     isGrupoAtivo && grupoAtivo
@@ -445,6 +484,9 @@ export default function PlanejamentoFinanceiro12Meses() {
             </CardContent>
           </Card>
         </div>
+
+        {/* ---------- Comparativo Planejado × Realizado ---------- */}
+        {comparativo && <SecaoComparativoPlanejadoRealizado comparativo={comparativo} />}
 
         {/* ---------- Tabela editável ---------- */}
         <section aria-label="Projeção mês a mês">
