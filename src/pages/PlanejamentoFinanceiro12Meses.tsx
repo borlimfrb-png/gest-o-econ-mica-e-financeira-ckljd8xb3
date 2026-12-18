@@ -68,6 +68,14 @@ import {
   GraficoComposicaoDespesas,
 } from '@/components/planejamentoFinanceiro/GraficosPlanejamentoFinanceiro'
 import { PainelPremissas } from '@/components/planejamentoFinanceiro/PainelPremissas'
+import {
+  CenariosPlanejamento,
+  type CenarioChip,
+} from '@/components/planejamentoFinanceiro/CenariosPlanejamento'
+import { SecaoComparacaoCenarios } from '@/components/planejamentoFinanceiro/SecaoComparacaoCenarios'
+import { compararCenarios, type CenarioParaComparacao } from '@/lib/planejamentoFinanceiroCenarios'
+import { cenariosPlanejamentoService } from '@/services/cenariosPlanejamentoService'
+import type { CenarioPlanejamentoRecord } from '@/types/finance'
 
 const QTDE_ANOS_PASSADOS = 4
 const hoje = new Date()
@@ -202,6 +210,49 @@ export default function PlanejamentoFinanceiro12Meses() {
   const [chaveBasePremissas, setChaveBasePremissas] = useState('')
   const chaveBase = `${idsChave}|${anoBase}`
 
+  // ===== Cenários alternativos =================================================
+  // 'base' = premissas vivas (histórico derivado + edições atuais); um id de
+  // registro = premissas/overrides salvos no cenário (substituem os vivos).
+  const ID_CENARIO_BASE = 'base'
+  const [cenarioAtivo, setCenarioAtivo] = useState<string>(ID_CENARIO_BASE)
+  const [cenariosSalvos, setCenariosSalvos] = useState<CenarioPlanejamentoRecord[]>([])
+  const [cenariosCarregando, setCenariosCarregando] = useState(true)
+
+  const carregarCenarios = useCallback(async () => {
+    if (idsAlvo.length === 0) {
+      setCenariosSalvos([])
+      setCenariosCarregando(false)
+      return
+    }
+    setCenariosCarregando(true)
+    try {
+      const lista = await cenariosPlanejamentoService.getAll({
+        empresaId: isGrupoAtivo ? undefined : selectedEmpresaId || idsAlvo[0],
+        grupoId: isGrupoAtivo ? grupoAtivo?.id : undefined,
+        anoBase,
+      })
+      setCenariosSalvos(lista)
+      // Cenário excluído (por outra aba) não pode ficar pendente como ativo.
+      setCenarioAtivo((atual) =>
+        atual !== ID_CENARIO_BASE && !lista.some((c) => c.id === atual) ? ID_CENARIO_BASE : atual,
+      )
+    } catch (e) {
+      console.error(e)
+      toastRef.current({
+        title: 'Erro ao carregar cenários',
+        description: 'Não foi possível ler os cenários salvos deste escopo.',
+        variant: 'destructive',
+      })
+    } finally {
+      setCenariosCarregando(false)
+    }
+    // idsChave (string) evita loop quando empresasIdsAtivas muda de referência.
+  }, [idsChave, anoBase, isGrupoAtivo, grupoAtivo, selectedEmpresaId])
+
+  useEffect(() => {
+    void carregarCenarios()
+  }, [carregarCenarios])
+
   // Ao trocar a base histórica (empresa/grupo/ano), derivar premissas padrão
   // e limpar overrides. Edições de premissa NÃO rederivam (só a base muda).
   useEffect(() => {
@@ -217,14 +268,88 @@ export default function PlanejamentoFinanceiro12Meses() {
     return projetar(historico, premissas, overrides)
   }, [historico, premissas, overrides])
 
+  // ===== Premissas/overrides EFETIVOS (cenário ativo sobre os vivos) ===========
+  // Ao selecionar um cenário salvo, as premissas DELE substituem as vivas e
+  // tudo (gráficos, tabela, KPIs, comparativo) recalcula na hora; ao voltar
+  // ao Base, as vivas retornam intactas.
+  const cenarioSalvoAtivo = cenariosSalvos.find((c) => c.id === cenarioAtivo) || null
+  const premissasEfetivas: Premissas | null = useMemo(() => {
+    const salv = cenarioSalvoAtivo?.premissas as
+      | { premissas?: Premissas; overrides?: Overrides }
+      | undefined
+    return salv?.premissas && typeof salv.premissas === 'object' ? salv.premissas : premissas
+  }, [cenarioSalvoAtivo, premissas])
+  const overridesEfetivos: Overrides = useMemo(() => {
+    const salv = cenarioSalvoAtivo?.premissas as
+      | { premissas?: Premissas; overrides?: Overrides }
+      | undefined
+    return salv?.overrides && typeof salv.overrides === 'object' ? salv.overrides : overrides
+  }, [cenarioSalvoAtivo, overrides])
+  const emCenarioSalvo = cenarioAtivo !== ID_CENARIO_BASE && cenarioSalvoAtivo !== null
+  // Edição de célula em cenário salvo: base de edição local (parte dos overrides
+  // do cenário; ao salvar, o objeto completo é gravado de volta no cenário).
+  const [cenarioOverridesEdicao, setCenarioOverridesEdicao] = useState<Overrides | null>(null)
+  const [salvandoCenario, setSalvandoCenario] = useState(false)
+  useEffect(() => {
+    setCenarioOverridesEdicao(null)
+  }, [cenarioAtivo])
+  const overridesEdicaoEfetivos: Overrides = useMemo(
+    () => cenarioOverridesEdicao ?? overridesEfetivos,
+    [cenarioOverridesEdicao, overridesEfetivos],
+  )
+  const salvarNoCenarioAtivo = useCallback(async () => {
+    if (!cenarioSalvoAtivo || !premissasEfetivas) return
+    setSalvandoCenario(true)
+    try {
+      await cenariosPlanejamentoService.atualizar(cenarioSalvoAtivo.id, {
+        premissas: {
+          premissas: premissasEfetivas,
+          overrides: cenarioOverridesEdicao ?? overridesEfetivos,
+        },
+      })
+      setCenariosSalvos((l) =>
+        l.map((c) =>
+          c.id === cenarioSalvoAtivo.id
+            ? {
+                ...c,
+                premissas: {
+                  premissas: premissasEfetivas,
+                  overrides: cenarioOverridesEdicao ?? overridesEfetivos,
+                },
+              }
+            : c,
+        ),
+      )
+      setCenarioOverridesEdicao(null)
+      toastRef.current({
+        title: 'Cenário atualizado',
+        description: `Premissas salvas em "${cenarioSalvoAtivo.nome}".`,
+      })
+    } catch (e) {
+      console.error(e)
+      toastRef.current({
+        title: 'Erro ao salvar no cenário',
+        description: 'Não foi possível gravar as premissas no cenário.',
+        variant: 'destructive',
+      })
+    } finally {
+      setSalvandoCenario(false)
+    }
+  }, [cenarioSalvoAtivo, premissasEfetivas, cenarioOverridesEdicao, overridesEfetivos])
+
+  const projecaoAtiva: PlanejamentoFinanceiroResultado | null = useMemo(() => {
+    if (!historico || !historico.temDados || !premissasEfetivas) return null
+    return projetar(historico, premissasEfetivas, overridesEdicaoEfetivos)
+  }, [historico, premissasEfetivas, overridesEdicaoEfetivos])
+
   // ===== Comparativo Planejado × Realizado (camada nova, não altera a
   // projeção): realizado = DRE real do ANO DA PROJEÇÃO (anoBase + 1), lido
   // com a mesma classificação do histórico. Recalcula sozinho quando mudam
   // premissas/overrides (planejado), filtro global (recarga/ids/ano) e
   // realtime de lançamentos (recarga).
   const comparativo = useMemo(() => {
-    if (!projecao) return null
-    const anoProjecao = projecao.anoProjecao
+    if (!projecaoAtiva) return null
+    const anoProjecao = projecaoAtiva.anoProjecao
     const realizadoPorMes = calcularRealizadoAno(
       lancamentosRealizado,
       contas,
@@ -233,11 +358,105 @@ export default function PlanejamentoFinanceiro12Meses() {
     )
     return calcularComparativo(
       anoProjecao,
-      projecao.meses,
+      projecaoAtiva.meses,
       realizadoPorMes,
-      premissas?.saldoInicialCaixa ?? 0,
+      premissasEfetivas?.saldoInicialCaixa ?? 0,
     )
-  }, [projecao, lancamentosRealizado, contas, planoContas, premissas])
+  }, [projecaoAtiva, lancamentosRealizado, contas, planoContas, premissasEfetivas])
+
+  // ===== Comparação lado a lado (Base + salvos) — mesma lib (projetar) ======
+  const comparacaoCenarios = useMemo(() => {
+    if (!historico || !historico.temDados) return null
+    const lista: CenarioParaComparacao[] = []
+    if (premissas) {
+      lista.push({
+        id: ID_CENARIO_BASE,
+        nome: 'Base',
+        cor: '#64748b',
+        premissas,
+        overrides,
+        base: true,
+      })
+    }
+    for (const c of cenariosSalvos) {
+      const salv = c.premissas as { premissas?: Premissas; overrides?: Overrides } | undefined
+      if (!salv?.premissas || typeof salv.premissas !== 'object') continue
+      lista.push({
+        id: c.id,
+        nome: c.nome,
+        cor: c.cor,
+        premissas: salv.premissas,
+        overrides: (salv.overrides && typeof salv.overrides === 'object'
+          ? salv.overrides
+          : {}) as Overrides,
+        base: false,
+      })
+    }
+    return lista.length > 1 ? compararCenarios(historico, lista) : null
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historico, premissas, overrides, cenariosSalvos])
+
+  // ===== Ações de cenário ======================================================
+  const salvarComoCenario = useCallback(
+    async (nome: string, cor: string) => {
+      if (!premissas) return
+      try {
+        const registro = await cenariosPlanejamentoService.criar({
+          empresaId: isGrupoAtivo ? undefined : selectedEmpresaId || idsAlvo[0],
+          grupoId: isGrupoAtivo ? grupoAtivo?.id : undefined,
+          anoBase,
+          nome,
+          cor,
+          premissas: { premissas, overrides },
+        })
+        setCenariosSalvos((l) => [registro, ...l])
+        setCenarioAtivo(registro.id)
+        toastRef.current({
+          title: 'Cenário salvo',
+          description: `"${nome}" criado com as premissas atuais.`,
+        })
+      } catch (e) {
+        console.error(e)
+        toastRef.current({
+          title: 'Erro ao salvar cenário',
+          description: 'Não foi possível salvar o cenário.',
+          variant: 'destructive',
+        })
+      }
+    },
+    [premissas, overrides, anoBase, isGrupoAtivo, grupoAtivo, selectedEmpresaId, idsAlvo],
+  )
+
+  const editarCenario = useCallback(async (id: string, nome: string, cor: string) => {
+    try {
+      await cenariosPlanejamentoService.atualizar(id, { nome, cor })
+      setCenariosSalvos((l) => l.map((c) => (c.id === id ? { ...c, nome, cor } : c)))
+      toastRef.current({ title: 'Cenário atualizado' })
+    } catch (e) {
+      console.error(e)
+      toastRef.current({
+        title: 'Erro ao atualizar cenário',
+        description: 'Não foi possível salvar as alterações do cenário.',
+        variant: 'destructive',
+      })
+    }
+  }, [])
+
+  const excluirCenario = useCallback(async (id: string) => {
+    try {
+      await cenariosPlanejamentoService.excluir(id)
+      setCenariosSalvos((l) => l.filter((c) => c.id !== id))
+      setCenarioAtivo((atual) => (atual === id ? ID_CENARIO_BASE : atual))
+      toastRef.current({ title: 'Cenário excluído' })
+    } catch (e) {
+      console.error(e)
+      toastRef.current({
+        title: 'Erro ao excluir cenário',
+        description: 'Não foi possível excluir o cenário.',
+        variant: 'destructive',
+      })
+    }
+  }, [])
 
   const empresaNome =
     isGrupoAtivo && grupoAtivo
@@ -311,12 +530,14 @@ export default function PlanejamentoFinanceiro12Meses() {
     )
   }
 
-  if (!historico || !projecao || !premissas) return null
+  if (!historico || !projecao || !premissas || !premissasEfetivas) return null
+  // Em cenário salvo, o que é exibido é a projeção do cenário.
+  const projecaoExibida = projecaoAtiva ?? projecao
 
   const kpis = [
     {
       titulo: 'Receita total projetada',
-      valor: fmtMoeda(projecao.receitaTotal),
+      valor: fmtMoeda(projecaoExibida.receitaTotal),
       detalhe: `Histórico ${anoBase}: ${fmtMoeda(historico.receitaTotal)}`,
       icone: TrendingUp,
       cor: 'text-sky-600',
@@ -324,7 +545,7 @@ export default function PlanejamentoFinanceiro12Meses() {
     },
     {
       titulo: 'Despesas totais projetadas',
-      valor: fmtMoeda(projecao.despesasTotais),
+      valor: fmtMoeda(projecaoExibida.despesasTotais),
       detalhe: `Histórico ${anoBase}: ${fmtMoeda(historico.despesasFixasTotal + historico.despesasVariaveisTotal)}`,
       icone: TrendingDown,
       cor: 'text-rose-600',
@@ -332,15 +553,18 @@ export default function PlanejamentoFinanceiro12Meses() {
     },
     {
       titulo: 'Lucro projetado e margem média',
-      valor: fmtMoeda(projecao.resultadoTotal),
-      detalhe: `Margem média: ${fmtPct(projecao.margemMediaPct)} — Histórico ${anoBase}: ${fmtMoeda(historico.resultadoTotal)}`,
+      valor: fmtMoeda(projecaoExibida.resultadoTotal),
+      detalhe: `Margem média: ${fmtPct(projecaoExibida.margemMediaPct)} — Histórico ${anoBase}: ${fmtMoeda(historico.resultadoTotal)}`,
       icone: BarChart3,
-      cor: projecao.resultadoTotal >= 0 ? 'text-emerald-600' : 'text-rose-600',
-      bg: projecao.resultadoTotal >= 0 ? 'bg-emerald-50' : 'bg-rose-50',
+      cor: projecaoExibida.resultadoTotal >= 0 ? 'text-emerald-600' : 'text-rose-600',
+      bg: projecaoExibida.resultadoTotal >= 0 ? 'bg-emerald-50' : 'bg-rose-50',
     },
     {
       titulo: 'Ponto de equilíbrio médio (projetado)',
-      valor: projecao.pontoEquilibrioMedio === null ? '—' : fmtMoeda(projecao.pontoEquilibrioMedio),
+      valor:
+        projecaoExibida.pontoEquilibrioMedio === null
+          ? '—'
+          : fmtMoeda(projecaoExibida.pontoEquilibrioMedio),
       detalhe: `Histórico: ${historico.pontoEquilibrioMedio === null ? '—' : fmtMoeda(historico.pontoEquilibrioMedio)}`,
       icone: Landmark,
       cor: 'text-violet-600',
@@ -348,9 +572,42 @@ export default function PlanejamentoFinanceiro12Meses() {
     },
   ]
 
+  const chipsCenarios: CenarioChip[] = [
+    { id: ID_CENARIO_BASE, nome: 'Base', cor: '#64748b', base: true },
+    ...cenariosSalvos.map((c) => ({ id: c.id, nome: c.nome, cor: c.cor, base: false })),
+  ]
+
   return (
     <div className="space-y-6 pb-8 print:space-y-3 print:p-0 print:m-0">
       <ImpressaoAjusteLargura />
+
+      {/* ---------- Cenários alternativos ---------- */}
+      <CenariosPlanejamento
+        cenarios={chipsCenarios}
+        idAtivo={cenarioAtivo}
+        carregando={cenariosCarregando}
+        onSalvarComo={salvarComoCenario}
+        onEditar={editarCenario}
+        onExcluir={excluirCenario}
+        onSelect={setCenarioAtivo}
+      />
+      {emCenarioSalvo && (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-dashed px-3 py-1.5 text-xs text-slate-600 print:hidden">
+          <span>
+            Exibindo o cenário <strong>{cenarioSalvoAtivo?.nome}</strong> — os gráficos, KPIs e a
+            tabela mensal refletem as premissas dele.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 text-xs"
+            onClick={() => setCenarioAtivo(ID_CENARIO_BASE)}
+          >
+            Voltar ao Base
+          </Button>
+        </div>
+      )}
 
       {/* ---------- Cabeçalho + ações ---------- */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:mb-2">
@@ -434,9 +691,10 @@ export default function PlanejamentoFinanceiro12Meses() {
                 </Button>
               </div>
               <PainelPremissas
-                premissas={premissas}
+                premissas={premissasEfetivas}
                 historico={historico}
                 onChange={setPremissas}
+                somenteLeitura={emCenarioSalvo}
               />
             </CardContent>
           </Card>
@@ -488,24 +746,51 @@ export default function PlanejamentoFinanceiro12Meses() {
         {/* ---------- Comparativo Planejado × Realizado ---------- */}
         {comparativo && <SecaoComparativoPlanejadoRealizado comparativo={comparativo} />}
 
+        {/* ---------- Comparação de cenários (lado a lado) ---------- */}
+        {comparacaoCenarios && <SecaoComparacaoCenarios comparacao={comparacaoCenarios} />}
+
         {/* ---------- Tabela editável ---------- */}
         <section aria-label="Projeção mês a mês">
           <Card>
             <CardContent className="pt-4">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="text-sm font-semibold">
-                  Projeção mês a mês — {projecao.anoProjecao}
+                  Projeção mês a mês — {projecaoExibida.anoProjecao}
+                  {emCenarioSalvo && cenarioSalvoAtivo ? (
+                    <span
+                      className="ml-2 inline-block h-2.5 w-2.5 rounded-full align-middle"
+                      style={{ backgroundColor: cenarioSalvoAtivo.cor }}
+                      aria-hidden="true"
+                    />
+                  ) : null}
                 </h3>
-                {Object.keys(overrides).length > 0 && (
+                {emCenarioSalvo ? (
                   <Button
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    className="text-xs text-slate-500 print:hidden"
-                    onClick={() => setOverrides({})}
+                    className="text-xs print:hidden"
+                    disabled={salvandoCenario}
+                    onClick={() => void salvarNoCenarioAtivo()}
                   >
-                    <RotateCcw className="mr-1 h-3 w-3" aria-hidden="true" />
-                    Restaurar cálculo
+                    {salvandoCenario ? (
+                      <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Save className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    Salvar no cenário
                   </Button>
+                ) : (
+                  Object.keys(overrides).length > 0 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs text-slate-500 print:hidden"
+                      onClick={() => setOverrides({})}
+                    >
+                      <RotateCcw className="mr-1 h-3 w-3" aria-hidden="true" />
+                      Restaurar cálculo
+                    </Button>
+                  )
                 )}
               </div>
               <div className="overflow-x-auto">
@@ -513,7 +798,7 @@ export default function PlanejamentoFinanceiro12Meses() {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="sticky left-0 bg-white text-xs">Linha</TableHead>
-                      {projecao.meses.map((m) => (
+                      {projecaoExibida.meses.map((m) => (
                         <TableHead key={m.indice} className="text-center text-xs">
                           {m.label}
                         </TableHead>
@@ -538,11 +823,11 @@ export default function PlanejamentoFinanceiro12Meses() {
                         <TableCell className="sticky left-0 bg-white text-xs font-medium">
                           {nome}
                         </TableCell>
-                        {projecao.meses.map((m) => {
+                        {projecaoExibida.meses.map((m) => {
                           const bruto = m[campo] as number | null
                           if (editavel) {
                             const overrideAtual =
-                              overrides[String(m.indice)]?.[
+                              overridesEdicaoEfetivos[String(m.indice)]?.[
                                 campo === 'receita' ? 'receita' : 'despesasFixas'
                               ]
                             const difere =
@@ -568,9 +853,21 @@ export default function PlanejamentoFinanceiro12Meses() {
                                   }
                                   onChange={(e) => {
                                     const n = parseNumeroBrl(e.target.value)
+                                    if (emCenarioSalvo) {
+                                      // Edição vai para o cenário ativo: base local
+                                      // de edição = overrides do cenário (não os vivos).
+                                      setCenarioOverridesEdicao((o) => {
+                                        const chave = String(m.indice)
+                                        const atual = { ...(o?.[chave] ?? {}) }
+                                        if (campo === 'receita') atual.receita = n ?? 0
+                                        else atual.despesasFixas = n ?? 0
+                                        return { ...(o ?? {}), [chave]: atual }
+                                      })
+                                      return
+                                    }
                                     setOverrides((o) => {
                                       const chave = String(m.indice)
-                                      const atual = { ...o[chave] }
+                                      const atual = { ...(o[chave] ?? {}) }
                                       if (campo === 'receita') atual.receita = n ?? 0
                                       else atual.despesasFixas = n ?? 0
                                       return { ...o, [chave]: atual }
@@ -601,23 +898,23 @@ export default function PlanejamentoFinanceiro12Meses() {
                         })}
                         <TableCell className="bg-slate-50 text-right text-xs font-semibold tabular-nums">
                           {campo === 'margemPct'
-                            ? fmtPct(projecao.margemMediaPct)
+                            ? fmtPct(projecaoExibida.margemMediaPct)
                             : campo === 'caixaAcumulado'
-                              ? fmtMoeda(projecao.caixaFinal)
+                              ? fmtMoeda(projecaoExibida.caixaFinal)
                               : campo === 'pontoEquilibrio'
-                                ? projecao.pontoEquilibrioMedio === null
+                                ? projecaoExibida.pontoEquilibrioMedio === null
                                   ? '—'
-                                  : fmtMoeda(projecao.pontoEquilibrioMedio)
+                                  : fmtMoeda(projecaoExibida.pontoEquilibrioMedio)
                                 : fmtMoeda(
                                     campo === 'receita'
-                                      ? projecao.receitaTotal
+                                      ? projecaoExibida.receitaTotal
                                       : campo === 'despesasFixas'
-                                        ? projecao.despesasFixasTotal
+                                        ? projecaoExibida.despesasFixasTotal
                                         : campo === 'despesasVariaveis'
-                                          ? projecao.despesasVariaveisTotal
+                                          ? projecaoExibida.despesasVariaveisTotal
                                           : campo === 'investimentos'
-                                            ? projecao.investimentosTotal
-                                            : projecao.resultadoTotal,
+                                            ? projecaoExibida.investimentosTotal
+                                            : projecaoExibida.resultadoTotal,
                                   )}
                         </TableCell>
                       </TableRow>
@@ -629,10 +926,10 @@ export default function PlanejamentoFinanceiro12Meses() {
                       <TableCell
                         colSpan={12}
                         className={`text-right text-sm font-bold tabular-nums ${
-                          projecao.caixaFinal >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                          projecaoExibida.caixaFinal >= 0 ? 'text-emerald-600' : 'text-rose-600'
                         }`}
                       >
-                        {fmtMoeda(projecao.caixaFinal)}
+                        {fmtMoeda(projecaoExibida.caixaFinal)}
                       </TableCell>
                     </TableRow>
                   </TableFooter>

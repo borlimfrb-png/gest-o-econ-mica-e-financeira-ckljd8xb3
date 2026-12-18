@@ -485,6 +485,23 @@ export interface MetaDespesaMensalRecord extends RecordModel {
   updated?: string
 }
 
+/** Cenário alternativo do Planejamento Financeiro 12 Meses (coleção `cenarios_planejamento`). */
+export interface CenarioPlanejamentoRecord extends RecordModel {
+  user: string
+  /** Empresa ativa quando o filtro global está em uma empresa (vazio com grupo). */
+  empresa?: string
+  /** Grupo ativo quando o filtro global está em um grupo (vazio com empresa). */
+  grupo?: string
+  ano_base: number
+  nome: string
+  /** Cor de identificação do chip/aba, ex. "#22c55e". */
+  cor: string
+  /** { premissas: Premissas, overrides: Overrides } — mesma forma da lib de cálculo. */
+  premissas: { premissas: unknown; overrides: unknown }
+  created?: string
+  updated?: string
+}
+
 /** Tipos de meta anual da Análise Geral (coleção `metas_lucro`, migrações 0120/0121). */
 export type TipoMetaGeral = 'lucro' | 'faturamento' | 'fluxo'
 
