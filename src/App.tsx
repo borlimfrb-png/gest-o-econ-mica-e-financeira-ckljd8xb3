@@ -101,6 +101,7 @@ const BalancedScorecard = lazy(() => import('./pages/BalancedScorecard'))
 const SetoresMercado = lazy(() => import('./pages/SetoresMercado'))
 const CadastroSetores = lazy(() => import('./pages/CadastroSetores'))
 const PlanejamentoEconomico = lazy(() => import('./pages/PlanejamentoEconomico'))
+const PlanejamentoFinanceiro12Meses = lazy(() => import('./pages/PlanejamentoFinanceiro12Meses'))
 const AnaliseGeral = lazy(() => import('./pages/AnaliseGeral'))
 const Configuracoes = lazy(() => import('./pages/Configuracoes'))
 const GruposEmpresariais = lazy(() => import('./pages/GruposEmpresariais'))
@@ -933,6 +934,14 @@ const App = () => (
                           element={
                             <ModuloRoute modulo="planejamento">
                               <PlanejamentoEconomico />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gerencial/planejamento-financeiro-12-meses"
+                          element={
+                            <ModuloRoute modulo="gerencial_planejamento_financeiro_12m">
+                              <PlanejamentoFinanceiro12Meses />
                             </ModuloRoute>
                           }
                         />

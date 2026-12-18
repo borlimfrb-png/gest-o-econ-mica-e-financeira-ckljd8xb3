@@ -3,10 +3,15 @@
  *
  * Projeção de 12 meses derivada do histórico real do sistema (matriz DRE),
  * com premissas ajustáveis, tabela editável inline, KPIs, gráficos,
- * impressão total e exportação Excel. Tudo em memória — sem persistência.
+ * impressão (vertical/horizontal) e exportação Excel. Tudo em memória —
+ * sem persistência.
+ *
+ * Padrão das telas gerenciais (LucratividadeCentroCusto): empresa/grupo
+ * resolvidos pelo FilterContext (NUNCA useParams().id), impressão via
+ * lib/impressao, Excel via BotaoExportarExcel lendo o mesmo DOM do PDF.
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFilter } from '@/contexts/FilterContext'
 import { useToast } from '@/hooks/use-toast'
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
@@ -31,11 +36,9 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ImpressaoAjusteLargura } from '@/components/impressao/ImpressaoAjusteLargura'
-import { ControleOrientacaoImpressao } from '@/components/impressao/ControleOrientacaoImpressao'
+import { ImpressaoAjusteLargura, ControleOrientacaoImpressao } from '@/lib/impressao'
 import { DocumentPrintFooter } from '@/components/DocumentPrintFooter'
 import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
-import { extrairParaExcel } from '@/lib/exportadorExcel'
 import {
   TrendingUp,
   TrendingDown,
@@ -45,22 +48,18 @@ import {
   Printer,
   RotateCcw,
   ClipboardList,
-  Loader2,
 } from 'lucide-react'
 import {
   calcularHistoricoAno,
   premissasPadrao,
   projetar,
-  labelMes,
   type Premissas,
   type Overrides,
-} from '@/lib/planejamentoFinanceiroCalculo'
-import type {
-  HistoricoAno,
-  PlanejamentoFinanceiroResultado,
+  type HistoricoAno,
+  type PlanejamentoFinanceiroResultado,
 } from '@/lib/planejamentoFinanceiroCalculo'
 import { lancamentosService, contasService, planoContasService } from '@/services/financeService'
-import type { LancamentoRecord, ContaRecord, PlanoContaRecord } from '@/services/financeService'
+import type { LancamentoRecord, ContaRecord, PlanoContaRecord } from '@/types/finance'
 import { parseNumeroBrl, formatarNumeroBrl } from '@/lib/inputValorBrl'
 import {
   GraficoProjecaoMensal,
@@ -68,7 +67,8 @@ import {
 } from '@/components/planejamentoFinanceiro/GraficosPlanejamentoFinanceiro'
 import { PainelPremissas } from '@/components/planejamentoFinanceiro/PainelPremissas'
 
-const ANOS_Atras = 4
+const QTDE_ANOS_PASSADOS = 4
+const hoje = new Date()
 
 const fmtMoeda = (v: number) =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
@@ -79,60 +79,101 @@ const fmtPct = (v: number | null | undefined) =>
     : `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`
 
 export default function PlanejamentoFinanceiro12Meses() {
-  const { empresaAtiva, empresasIdsAtivas, empresasAtivas } = useFilter()
+  const {
+    selectedEmpresaId,
+    selectedEmpresa,
+    isGrupoAtivo,
+    grupoAtivo,
+    selectedAno,
+    empresasIdsAtivas,
+  } = useFilter()
   const { toast } = useToast()
-  useRealtimeDebounced('planejamento-financeiro')
 
-  const hoje = useMemo(() => new Date(), [])
-  const [anoBase, setAnoBase] = useState(() => hoje.getFullYear())
+  // Empresas-alvo da projeção: grupo ativo soma as empresas (NUNCA filtrar
+  // lancamentos por 'grupo-XXX'); empresa ativa é consulta direta.
+  const idsAlvo = useMemo(() => {
+    if (isGrupoAtivo && grupoAtivo?.empresas && grupoAtivo.empresas.length > 0) {
+      return grupoAtivo.empresas
+    }
+    if (selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-')) {
+      return [selectedEmpresaId]
+    }
+    if (empresasIdsAtivas.length > 0) return empresasIdsAtivas
+    return []
+  }, [isGrupoAtivo, grupoAtivo, selectedEmpresaId, empresasIdsAtivas])
+  const idsChave = idsAlvo.join(',')
+
+  const [anoBase, setAnoBase] = useState(selectedAno)
+  // O filtro global de exercício muda o ano-base da projeção.
+  useEffect(() => {
+    setAnoBase(selectedAno)
+  }, [selectedAno])
+
   const [lancamentos, setLancamentos] = useState<LancamentoRecord[]>([])
   const [contas, setContas] = useState<ContaRecord[]>([])
   const [planoContas, setPlanoContas] = useState<PlanoContaRecord[]>([])
   const [carregando, setCarregando] = useState(true)
+  const [recarga, setRecarga] = useState(0)
 
-  useEffect(() => {
-    let ativo = true
-    async function carregar() {
-      if (!empresaAtiva && (empresasIdsAtivas?.length ?? 0) === 0) {
-        if (ativo) {
-          setLancamentos([])
-          setContas([])
-          setPlanoContas([])
-          setCarregando(false)
-        }
-        return
-      }
-      if (ativo) setCarregando(true)
-      try {
-        const ids = empresaAtiva ? [empresaAtiva.id] : (empresasIdsAtivas ?? [])
-        const anoFim = `${anoBase}-12-31`
+  // Realtime debounced: rajadas de edição em lançamentos reprojetam após 1,5s.
+  useRealtimeDebounced('lancamentos', () => setRecarga((r) => r + 1))
+
+  const toastRef = useRef(toast)
+  toastRef.current = toast
+
+  const carregarDados = useCallback(async () => {
+    const ids = idsChave ? idsChave.split(',') : []
+    if (ids.length === 0) {
+      setLancamentos([])
+      setContas([])
+      setPlanoContas([])
+      setCarregando(false)
+      return
+    }
+    setCarregando(true)
+    const dataFim = `${anoBase}-12-31`
+    try {
+      if (ids.length === 1) {
         const [lanc, cont, plano] = await Promise.all([
-          lancamentosService.getAll({ empresasIds: ids, dataFim: anoFim }),
-          contasService.getAll({ empresasIds: ids }),
-          planoContasService.getAll({ empresasIds: ids }),
+          lancamentosService.getAll({ empresaId: ids[0], dataFim }),
+          contasService.getAll({ empresaId: ids[0] }),
+          planoContasService.getAll({ empresaId: ids[0] }),
         ])
-        if (!ativo) return
         setLancamentos(lanc)
         setContas(cont)
         setPlanoContas(plano)
-      } catch (e) {
-        console.error(e)
-        if (ativo) {
-          toast({
-            title: 'Erro ao carregar dados',
-            description: 'Não foi possível ler os lançamentos do ano-base.',
-            variant: 'destructive',
-          })
-        }
-      } finally {
-        if (ativo) setCarregando(false)
+      } else {
+        const [lanc, cont, plano] = await Promise.all([
+          lancamentosService.getAll({ empresasIds: ids, dataFim }),
+          contasService.getAll(),
+          planoContasService.getAll(),
+        ])
+        const idsSet = new Set(ids)
+        setLancamentos(lanc)
+        setContas(cont.filter((c) => !c.empresa || idsSet.has(c.empresa)))
+        setPlanoContas(plano.filter((p) => !p.empresa || idsSet.has(p.empresa)))
       }
+    } catch (e) {
+      console.error(e)
+      toastRef.current({
+        title: 'Erro ao carregar dados',
+        description: 'Não foi possível ler os lançamentos do ano-base.',
+        variant: 'destructive',
+      })
+    } finally {
+      setCarregando(false)
     }
-    carregar()
+  }, [idsChave, anoBase])
+
+  useEffect(() => {
+    let ativo = true
+    carregarDados().then(() => {
+      if (!ativo) return
+    })
     return () => {
       ativo = false
     }
-  }, [empresaAtiva, empresasIdsAtivas, anoBase, toast])
+  }, [carregarDados, recarga])
 
   const historico: HistoricoAno | null = useMemo(
     () => calcularHistoricoAno(lancamentos, contas, planoContas, anoBase),
@@ -141,99 +182,34 @@ export default function PlanejamentoFinanceiro12Meses() {
 
   const [premissas, setPremissas] = useState<Premissas | null>(null)
   const [overrides, setOverrides] = useState<Overrides>({})
+  const [chaveBasePremissas, setChaveBasePremissas] = useState('')
+  const chaveBase = `${idsChave}|${anoBase}`
 
-  // Ao trocar a base histórica, derivar premissas padrão (a menos que o usuário
-  // já esteja editando — recalcular sugestão ao trocar empresa/ano explicitamente).
+  // Ao trocar a base histórica (empresa/grupo/ano), derivar premissas padrão
+  // e limpar overrides. Edições de premissa NÃO rederivam (só a base muda).
   useEffect(() => {
-    if (historico) {
+    if (historico && chaveBase !== chaveBasePremissas) {
       setPremissas(premissasPadrao(historico))
       setOverrides({})
+      setChaveBasePremissas(chaveBase)
     }
-  }, [historico.ano, historico.temDados]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chaveBase, chaveBasePremissas, historico])
 
   const projecao: PlanejamentoFinanceiroResultado | null = useMemo(() => {
     if (!historico || !historico.temDados || !premissas) return null
     return projetar(historico, premissas, overrides)
   }, [historico, premissas, overrides])
 
-  const empresaNome = empresaAtiva
-    ? empresaAtiva.nome
-    : (empresasAtivas?.map((e) => e.nome).join(' + ') ?? 'Grupo')
-  const escopoEmpresa = Boolean(empresaAtiva || (empresasIdsAtivas && empresasIdsAtivas.length > 0))
+  const empresaNome =
+    isGrupoAtivo && grupoAtivo
+      ? `Grupo ${grupoAtivo.nome}`
+      : selectedEmpresa
+        ? selectedEmpresa.nome || selectedEmpresa.nome_fantasia || 'Empresa Ativa'
+        : 'Todas as empresas (Consolidado)'
+
   const temDados = Boolean(historico?.temDados)
 
-  function exportar() {
-    if (!historico || !projecao || !premissas) return
-    extrairParaExcel({
-      nomeBaseArquivo: 'planejamento-financeiro',
-      nomeEmpresa: empresaNome,
-      ano: projecao.anoProjecao,
-      abas: [
-        {
-          nome: 'Premissas',
-          colunas: ['Premissa', 'Valor'],
-          linhas: [
-            ['Crescimento mensal da receita (%)', premissas.crescimentoReceitaPct],
-            ['Reajuste mensal das despesas fixas (%)', premissas.reajusteFixasPct],
-            ['Despesas variáveis (% da receita)', premissas.percVariaveisPct],
-            ['Saldo inicial de caixa (R$)', premissas.saldoInicialCaixa],
-            ...premissas.investimentosMensais.map((v, i) => [
-              `Investimento ${labelMes(i)} (R$)`,
-              v,
-            ]),
-          ],
-        },
-        {
-          nome: 'Projeção 12 meses',
-          colunas: [
-            'Mês',
-            'Receita (R$)',
-            'Despesas fixas (R$)',
-            'Despesas variáveis (R$)',
-            'Investimentos (R$)',
-            'Resultado (R$)',
-            'Margem (%)',
-            'Caixa acumulado (R$)',
-            'Ponto de equilíbrio (R$)',
-          ],
-          linhas: projecao.meses.map((m) => [
-            m.label,
-            m.receita,
-            m.despesasFixas,
-            m.despesasVariaveis,
-            m.investimentos,
-            m.resultado,
-            m.margemPct ?? '',
-            m.caixaAcumulado,
-            m.pontoEquilibrio ?? '',
-          ]),
-        },
-        {
-          nome: 'Histórico',
-          colunas: [
-            'Mês',
-            'Receita (R$)',
-            'Despesas fixas (R$)',
-            'Despesas variáveis (R$)',
-            'Resultado (R$)',
-            'Margem contribuição (R$)',
-            'Ponto de equilíbrio (R$)',
-          ],
-          linhas: historico.meses.map((m) => [
-            m.label,
-            m.receita,
-            m.despesasFixas,
-            m.despesasVariaveis,
-            m.resultado,
-            m.margemContribuicao,
-            m.pontoEquilibrio ?? '',
-          ]),
-        },
-      ],
-    })
-  }
-
-  if (!escopoEmpresa) {
+  if (idsAlvo.length === 0) {
     return (
       <div className="flex min-h-[60dvh] items-center justify-center">
         <Card className="max-w-md">
@@ -251,7 +227,7 @@ export default function PlanejamentoFinanceiro12Meses() {
 
   if (carregando) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4" aria-busy="true" aria-live="polite">
         <Skeleton className="h-9 w-96" />
         <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -280,13 +256,14 @@ export default function PlanejamentoFinanceiro12Meses() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {Array.from({ length: ANOS_Atras + 1 }, (_, i) => hoje.getFullYear() - i).map(
-                  (a) => (
-                    <SelectItem key={a} value={String(a)}>
-                      {a}
-                    </SelectItem>
-                  ),
-                )}
+                {Array.from(
+                  { length: QTDE_ANOS_PASSADOS + 1 },
+                  (_, i) => hoje.getFullYear() - i,
+                ).map((a) => (
+                  <SelectItem key={a} value={String(a)}>
+                    {a}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </CardContent>
@@ -333,248 +310,302 @@ export default function PlanejamentoFinanceiro12Meses() {
   ]
 
   return (
-    <ImpressaoAjusteLargura>
-      <div className="space-y-6 print:space-y-3">
-        {/* ---------- Cabeçalho ---------- */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:mb-2">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Planejamento Financeiro 12 Meses</h1>
-            <p className="text-sm text-slate-500">
-              Projeção de {projecao.anoProjecao} derivada do histórico de {anoBase} — {empresaNome}
-            </p>
+    <div className="space-y-6 pb-8 print:space-y-3 print:p-0 print:m-0">
+      <ImpressaoAjusteLargura />
+
+      {/* ---------- Cabeçalho + ações ---------- */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:mb-2">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Planejamento Financeiro 12 Meses</h1>
+          <p className="text-sm text-slate-500">
+            Projeção de {projecao.anoProjecao} derivada do histórico de {anoBase} — {empresaNome}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <div className="flex items-center gap-2">
+            <Label htmlFor="ano-base" className="text-xs text-slate-500">
+              Ano-base
+            </Label>
+            <Select value={String(anoBase)} onValueChange={(v) => setAnoBase(Number(v))}>
+              <SelectTrigger id="ano-base" className="h-9 w-24">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Array.from(
+                  { length: QTDE_ANOS_PASSADOS + 1 },
+                  (_, i) => hoje.getFullYear() - i,
+                ).map((a) => (
+                  <SelectItem key={a} value={String(a)}>
+                    {a}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            <div className="flex items-center gap-2">
-              <Label htmlFor="ano-base" className="text-xs text-slate-500">
-                Ano-base
-              </Label>
-              <Select value={String(anoBase)} onValueChange={(v) => setAnoBase(Number(v))}>
-                <SelectTrigger id="ano-base" className="h-9 w-24">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Array.from({ length: ANOS_Atras + 1 }, (_, i) => hoje.getFullYear() - i).map(
-                    (a) => (
-                      <SelectItem key={a} value={String(a)}>
-                        {a}
-                      </SelectItem>
-                    ),
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-            <ControleOrientacaoImpressao />
-            <BotaoExportarExcel
-              aoClicar={exportar}
-              desabilitado={!temDados}
-              tooltip="Exporta premissas, projeção 12 meses e histórico"
-            />
-            <Button variant="outline" size="sm" onClick={() => window.print()}>
-              <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
+          <ControleOrientacaoImpressao />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 px-2.5 text-xs gap-1.5"
+            onClick={() => window.print()}
+          >
+            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+            <span className="hidden lg:inline">Imprimir / Salvar PDF</span>
+            <span className="lg:hidden" aria-hidden="true">
               Imprimir
-            </Button>
-          </div>
+            </span>
+          </Button>
+          <BotaoExportarExcel
+            documentId="planejamento-financeiro-document"
+            tituloRelatorio="Planejamento Financeiro 12 Meses"
+            nomeBaseArquivo="planejamento-financeiro"
+            exercicio={projecao.anoProjecao}
+            desabilitado={carregando || !temDados}
+          />
+        </div>
+      </div>
+
+      <div id="planejamento-financeiro-document" className="space-y-6 print:space-y-3">
+        {/* Cabeçalho do documento (impressão/Excel) */}
+        <div className="hidden print:block">
+          <h2 className="text-lg font-bold text-[#0B1F3A]">Planejamento Financeiro 12 Meses</h2>
+          <p className="text-xs text-slate-600">
+            {empresaNome} • Projeção {projecao.anoProjecao} (base {anoBase})
+          </p>
         </div>
 
         {/* ---------- Premissas ---------- */}
-        <Card>
-          <CardContent className="pt-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Premissas ajustáveis</h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-xs text-slate-500"
-                onClick={() => {
-                  setPremissas(premissasPadrao(historico))
-                  setOverrides({})
-                }}
-              >
-                <RotateCcw className="mr-1 h-3 w-3" aria-hidden="true" />
-                Restaurar cálculo
-              </Button>
-            </div>
-            <PainelPremissas premissas={premissas} historico={historico} onChange={setPremissas} />
-          </CardContent>
-        </Card>
+        <section aria-label="Premissas ajustáveis">
+          <Card>
+            <CardContent className="pt-4">
+              <div className="mb-3 flex items-center justify-between print:hidden">
+                <h3 className="text-sm font-semibold">Premissas ajustáveis</h3>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs text-slate-500"
+                  onClick={() => {
+                    setPremissas(premissasPadrao(historico))
+                    setOverrides({})
+                  }}
+                >
+                  <RotateCcw className="mr-1 h-3 w-3" aria-hidden="true" />
+                  Restaurar cálculo
+                </Button>
+              </div>
+              <PainelPremissas
+                premissas={premissas}
+                historico={historico}
+                onChange={setPremissas}
+              />
+            </CardContent>
+          </Card>
+        </section>
 
         {/* ---------- KPIs ---------- */}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {kpis.map((k) => (
-            <Card key={k.titulo}>
-              <CardContent className="pt-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-slate-500">{k.titulo}</p>
-                    <p className={`mt-1 truncate text-xl font-bold ${k.cor}`}>{k.valor}</p>
-                    <p className="mt-1 text-[11px] text-slate-400">{k.detalhe}</p>
-                  </div>
-                  <div className={`rounded-lg p-2 ${k.bg}`}>
-                    <k.icone className={`h-4 w-4 ${k.cor}`} aria-hidden="true" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <section aria-label="KPIs da projeção">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+            {kpis.map((k) => {
+              const Icone = k.icone
+              return (
+                <Card key={k.titulo}>
+                  <CardContent className="pt-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-slate-500">{k.titulo}</p>
+                        <p className={`mt-1 truncate text-xl font-bold ${k.cor}`}>{k.valor}</p>
+                        <p className="mt-1 text-[11px] text-slate-400">{k.detalhe}</p>
+                      </div>
+                      <div className={`rounded-lg p-2 ${k.bg}`}>
+                        <Icone className={`h-4 w-4 ${k.cor}`} aria-hidden="true" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              )
+            })}
+          </div>
+        </section>
 
         {/* ---------- Gráficos ---------- */}
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           <Card className="xl:col-span-2">
             <CardContent className="pt-4">
-              <h2 className="mb-2 text-sm font-semibold">
+              <h3 className="mb-2 text-sm font-semibold">
                 Receita × Despesas × Resultado (12 meses)
-              </h2>
+              </h3>
               <GraficoProjecaoMensal meses={projecao.meses} />
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-4">
-              <h2 className="mb-2 text-sm font-semibold">Composição das despesas</h2>
+              <h3 className="mb-2 text-sm font-semibold">Composição das despesas</h3>
               <GraficoComposicaoDespesas meses={projecao.meses} />
             </CardContent>
           </Card>
         </div>
 
         {/* ---------- Tabela editável ---------- */}
-        <Card>
-          <CardContent className="pt-4">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Projeção mês a mês — {projecao.anoProjecao}</h2>
-              {Object.keys(overrides).length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs text-slate-500"
-                  onClick={() => setOverrides({})}
-                >
-                  <RotateCcw className="mr-1 h-3 w-3" aria-hidden="true" />
-                  Restaurar cálculo
-                </Button>
-              )}
-            </div>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="sticky left-0 bg-white text-xs">Linha</TableHead>
-                    {projecao.meses.map((m) => (
-                      <TableHead key={m.indice} className="text-center text-xs">
-                        {m.label}
-                      </TableHead>
-                    ))}
-                    <TableHead className="text-center text-xs font-bold">TOTAL</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(
-                    [
-                      ['Receita projetada', 'receita', true],
-                      ['Despesas fixas reajustadas', 'despesasFixas', true],
-                      ['Despesas variáveis', 'despesasVariaveis', false],
-                      ['Investimentos', 'investimentos', false],
-                      ['Resultado projetado', 'resultado', false],
-                      ['Margem %', 'margemPct', false],
-                      ['Saldo de caixa acumulado', 'caixaAcumulado', false],
-                      ['Ponto de equilíbrio', 'pontoEquilibrio', false],
-                    ] as const
-                  ).map(([nome, campo, editavel]) => (
-                    <TableRow key={campo}>
-                      <TableCell className="sticky left-0 bg-white text-xs font-medium">
-                        {nome}
-                      </TableCell>
-                      {projecao.meses.map((m) => {
-                        const bruto = m[campo] as number | null
-                        if (editavel) {
-                          const overrideAtual =
-                            overrides[String(m.indice)]?.[
-                              campo === 'receita' ? 'receita' : 'despesasFixas'
-                            ]
-                          const difere =
-                            overrideAtual !== undefined &&
-                            Math.abs(
-                              (bruto ?? 0) -
-                                (m[
-                                  campo === 'receita'
-                                    ? 'receitaCalculada'
-                                    : 'despesasFixasCalculada'
-                                ] as number),
-                            ) > 0.004
+        <section aria-label="Projeção mês a mês">
+          <Card>
+            <CardContent className="pt-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold">
+                  Projeção mês a mês — {projecao.anoProjecao}
+                </h3>
+                {Object.keys(overrides).length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs text-slate-500 print:hidden"
+                    onClick={() => setOverrides({})}
+                  >
+                    <RotateCcw className="mr-1 h-3 w-3" aria-hidden="true" />
+                    Restaurar cálculo
+                  </Button>
+                )}
+              </div>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="sticky left-0 bg-white text-xs">Linha</TableHead>
+                      {projecao.meses.map((m) => (
+                        <TableHead key={m.indice} className="text-center text-xs">
+                          {m.label}
+                        </TableHead>
+                      ))}
+                      <TableHead className="text-center text-xs font-bold">TOTAL</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(
+                      [
+                        ['Receita projetada', 'receita', true],
+                        ['Despesas fixas reajustadas', 'despesasFixas', true],
+                        ['Despesas variáveis', 'despesasVariaveis', false],
+                        ['Investimentos', 'investimentos', false],
+                        ['Resultado projetado', 'resultado', false],
+                        ['Margem %', 'margemPct', false],
+                        ['Saldo de caixa acumulado', 'caixaAcumulado', false],
+                        ['Ponto de equilíbrio', 'pontoEquilibrio', false],
+                      ] as const
+                    ).map(([nome, campo, editavel]) => (
+                      <TableRow key={campo}>
+                        <TableCell className="sticky left-0 bg-white text-xs font-medium">
+                          {nome}
+                        </TableCell>
+                        {projecao.meses.map((m) => {
+                          const bruto = m[campo] as number | null
+                          if (editavel) {
+                            const overrideAtual =
+                              overrides[String(m.indice)]?.[
+                                campo === 'receita' ? 'receita' : 'despesasFixas'
+                              ]
+                            const difere =
+                              overrideAtual !== undefined &&
+                              Math.abs(
+                                (bruto ?? 0) -
+                                  (m[
+                                    campo === 'receita'
+                                      ? 'receitaCalculada'
+                                      : 'despesasFixasCalculada'
+                                  ] as number),
+                              ) > 0.004
+                            return (
+                              <TableCell key={m.indice} className="p-0.5">
+                                <Input
+                                  aria-label={`${nome} de ${m.label}`}
+                                  inputMode="decimal"
+                                  className={`h-8 px-1 text-right text-xs ${difere ? 'border-amber-400 bg-amber-50' : ''}`}
+                                  value={
+                                    overrideAtual !== undefined
+                                      ? formatarNumeroBrl(overrideAtual)
+                                      : formatarNumeroBrl(bruto ?? 0)
+                                  }
+                                  onChange={(e) => {
+                                    const n = parseNumeroBrl(e.target.value)
+                                    setOverrides((o) => {
+                                      const chave = String(m.indice)
+                                      const atual = { ...o[chave] }
+                                      if (campo === 'receita') atual.receita = n ?? 0
+                                      else atual.despesasFixas = n ?? 0
+                                      return { ...o, [chave]: atual }
+                                    })
+                                  }}
+                                />
+                              </TableCell>
+                            )
+                          }
+                          let texto: string
+                          if (bruto === null || bruto === undefined) texto = '—'
+                          else if (campo === 'margemPct') texto = fmtPct(bruto)
+                          else texto = fmtMoeda(bruto)
                           return (
-                            <TableCell key={m.indice} className="p-0.5">
-                              <Input
-                                aria-label={`${nome} de ${m.label}`}
-                                inputMode="decimal"
-                                className={`h-8 px-1 text-right text-xs ${difere ? 'border-amber-400 bg-amber-50' : ''}`}
-                                value={
-                                  overrideAtual !== undefined
-                                    ? formatarNumeroBrl(overrideAtual)
-                                    : formatarNumeroBrl(bruto ?? 0)
-                                }
-                                onChange={(e) => {
-                                  const n = parseNumeroBrl(e.target.value)
-                                  setOverrides((o) => {
-                                    const chave = String(m.indice)
-                                    const atual = { ...o[chave] }
-                                    if (campo === 'receita') atual.receita = n ?? 0
-                                    else atual.despesasFixas = n ?? 0
-                                    return { ...o, [chave]: atual }
-                                  })
-                                }}
-                              />
+                            <TableCell
+                              key={m.indice}
+                              className={`text-right text-xs tabular-nums ${
+                                campo === 'resultado' && bruto !== null
+                                  ? bruto >= 0
+                                    ? 'text-emerald-600'
+                                    : 'text-rose-600'
+                                  : ''
+                              }`}
+                            >
+                              {texto}
                             </TableCell>
                           )
-                        }
-                        let texto: string
-                        if (bruto === null || bruto === undefined) texto = '—'
-                        else if (campo === 'margemPct') texto = fmtPct(bruto)
-                        else texto = fmtMoeda(bruto)
-                        return (
-                          <TableCell
-                            key={m.indice}
-                            className={`text-right text-xs tabular-nums ${
-                              campo === 'resultado' && bruto !== null
-                                ? bruto >= 0
-                                  ? 'text-emerald-600'
-                                  : 'text-rose-600'
-                                : ''
-                            }`}
-                          >
-                            {texto}
-                          </TableCell>
-                        )
-                      })}
-                      <TableCell className="bg-slate-50 text-right text-xs font-semibold tabular-nums">
-                        {campo === 'margemPct'
-                          ? fmtPct(projecao.margemMediaPct)
-                          : campo === 'caixaAcumulado'
-                            ? fmtMoeda(projecao.caixaFinal)
-                            : campo === 'pontoEquilibrio'
-                              ? projecao.pontoEquilibrioMedio === null
-                                ? '—'
-                                : fmtMoeda(projecao.pontoEquilibrioMedio)
-                              : fmtMoeda(
-                                  campo === 'receita'
-                                    ? projecao.receitaTotal
-                                    : campo === 'despesasFixas'
-                                      ? projecao.despesasFixasTotal
-                                      : campo === 'despesasVariaveis'
-                                        ? projecao.despesasVariaveisTotal
-                                        : campo === 'investimentos'
-                                          ? projecao.investimentosTotal
-                                          : projecao.resultadoTotal,
-                                )}
+                        })}
+                        <TableCell className="bg-slate-50 text-right text-xs font-semibold tabular-nums">
+                          {campo === 'margemPct'
+                            ? fmtPct(projecao.margemMediaPct)
+                            : campo === 'caixaAcumulado'
+                              ? fmtMoeda(projecao.caixaFinal)
+                              : campo === 'pontoEquilibrio'
+                                ? projecao.pontoEquilibrioMedio === null
+                                  ? '—'
+                                  : fmtMoeda(projecao.pontoEquilibrioMedio)
+                                : fmtMoeda(
+                                    campo === 'receita'
+                                      ? projecao.receitaTotal
+                                      : campo === 'despesasFixas'
+                                        ? projecao.despesasFixasTotal
+                                        : campo === 'despesasVariaveis'
+                                          ? projecao.despesasVariaveisTotal
+                                          : campo === 'investimentos'
+                                            ? projecao.investimentosTotal
+                                            : projecao.resultadoTotal,
+                                  )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell className="text-xs font-bold">Caixa final projetado</TableCell>
+                      <TableCell
+                        colSpan={12}
+                        className={`text-right text-sm font-bold tabular-nums ${
+                          projecao.caixaFinal >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                        }`}
+                      >
+                        {fmtMoeda(projecao.caixaFinal)}
                       </TableCell>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </CardContent>
-        </Card>
+                  </TableFooter>
+                </Table>
+              </div>
+              <p className="mt-2 text-[11px] text-slate-400">
+                Receita e despesas fixas são editáveis célula a célula (célula âmbar = valor
+                manual). Variáveis = % da receita projetada; resultado desconta investimentos.
+              </p>
+            </CardContent>
+          </Card>
+        </section>
 
         <DocumentPrintFooter />
       </div>
-    </ImpressaoAjusteLargura>
+    </div>
   )
 }

@@ -1195,6 +1195,27 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
           'projeta contas',
         ],
       },
+      {
+        id: 'plan-financeiro-12m',
+        name: 'Planejamento Financeiro 12 Meses',
+        path: '/gerencial/planejamento-financeiro-12-meses',
+        icon: BrainCircuit,
+        descricao:
+          'Projeção de 12 meses montada a partir do histórico real do DRE Gerencial: receita, despesas, resultado e caixa acumulado com premissas ajustáveis',
+        modulo: 'gerencial_planejamento_financeiro_12m',
+        badge: 'Novo',
+        badgeVariant: 'blue',
+        palavrasChave: [
+          'planejamento financeiro',
+          '12 meses',
+          'projeção',
+          'orçamento',
+          'fluxo de caixa',
+          'caixa acumulado',
+          'premissas',
+          'investimentos',
+        ],
+      },
     ],
   },
 
