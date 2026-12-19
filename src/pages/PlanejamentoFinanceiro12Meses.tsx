@@ -3,7 +3,9 @@
  *
  * Projeção de 12 meses derivada do histórico real do sistema (matriz DRE),
  * com premissas ajustáveis, tabela editável inline, KPIs, gráficos,
- * impressão (vertical/horizontal) e exportação Excel. Tudo em memória —
+ * visões por aba (Resumo, Conta por conta, DRE, Fluxo de Caixa) derivadas
+ * da MESMA projeção ativa (cenário selecionado), impressão
+ * (vertical/horizontal) e exportação Excel. Tudo em memória —
  * sem persistência.
  *
  * Padrão das telas gerenciais (LucratividadeCentroCusto): empresa/grupo
@@ -17,6 +19,7 @@ import { useToast } from '@/hooks/use-toast'
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -75,6 +78,17 @@ import {
   type CenarioChip,
 } from '@/components/planejamentoFinanceiro/CenariosPlanejamento'
 import { SecaoComparacaoCenarios } from '@/components/planejamentoFinanceiro/SecaoComparacaoCenarios'
+import { SecaoContaAConta } from '@/components/planejamentoFinanceiro/SecaoContaAConta'
+import {
+  SecaoDreProjecao,
+  SecaoFluxoCaixaProjecao,
+} from '@/components/planejamentoFinanceiro/SecoesDreFluxoCaixa'
+import {
+  calcularDetalhePorConta,
+  calcularDreProjecao,
+  calcularFluxoCaixaProjecao,
+  type DetalheContasResultado,
+} from '@/lib/planejamentoFinanceiroDetalhe'
 import { compararCenarios, type CenarioParaComparacao } from '@/lib/planejamentoFinanceiroCenarios'
 import { cenariosPlanejamentoService } from '@/services/cenariosPlanejamentoService'
 import type { CenarioPlanejamentoRecord } from '@/types/finance'
@@ -443,6 +457,30 @@ export default function PlanejamentoFinanceiro12Meses() {
       })
     }
   }, [])
+
+  // ===== Detalhamento da projeção ativa (Conta a conta, DRE, Fluxo) ============
+  // Derivado da MESMA projecaoExibida (cenário selecionado): trocar cenário
+  // recalcula as três visões automaticamente.
+  const detalhePorConta: DetalheContasResultado | null = useMemo(() => {
+    if (!historico || !projecaoExibida) return null
+    return calcularDetalhePorConta(historico, projecaoExibida, lancamentos, contas, planoContas)
+  }, [historico, projecaoExibida, lancamentos, contas, planoContas])
+
+  const dreProjecao = useMemo(() => {
+    if (!detalhePorConta || !projecaoExibida) return null
+    return calcularDreProjecao(detalhePorConta, projecaoExibida)
+  }, [detalhePorConta, projecaoExibida])
+
+  const fluxoCaixaProjecao = useMemo(() => {
+    if (!detalhePorConta || !projecaoExibida || !premissasEfetivas) return null
+    return calcularFluxoCaixaProjecao(
+      detalhePorConta,
+      projecaoExibida,
+      premissasEfetivas.saldoInicialCaixa,
+    )
+  }, [detalhePorConta, projecaoExibida, premissasEfetivas])
+
+  const [abaAtiva, setAbaAtiva] = useState<'resumo' | 'conta' | 'dre' | 'fluxo'>('resumo')
 
   const excluirCenario = useCallback(async (id: string) => {
     try {

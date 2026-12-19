@@ -1,9 +1,12 @@
 import { TrendingDown, TrendingUp } from 'lucide-react'
-import { formatarMoeda, labelMes } from '@/lib/planejamentoFinanceiroCalculo'
+import { labelMes } from '@/lib/planejamentoFinanceiroCalculo'
 import type {
   DreProjecaoResultado,
   FluxoCaixaProjecaoResultado,
 } from '@/lib/planejamentoFinanceiroDetalhe'
+
+const fmtMoeda = (v: number) =>
+  v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 
 function CabecalhoMeses({ ano, extra }: { ano: number; extra?: string[] }) {
   return (
@@ -63,11 +66,11 @@ export function SecaoDreProjecao({ dre }: { dre: DreProjecaoResultado }) {
                 </td>
                 {l.valoresPorMes.map((v, i) => (
                   <td key={i} className="px-1.5 py-1.5 text-right tabular-nums whitespace-nowrap">
-                    {formatarMoeda(v)}
+                    {fmtMoeda(v)}
                   </td>
                 ))}
                 <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap border-l font-medium">
-                  {formatarMoeda(l.total)}
+                  {fmtMoeda(l.total)}
                 </td>
               </tr>
             ))}
@@ -84,7 +87,7 @@ export function SecaoDreProjecao({ dre }: { dre: DreProjecaoResultado }) {
                       : 'text-emerald-700 dark:text-emerald-400'
                   }`}
                 >
-                  {formatarMoeda(v)}
+                  {fmtMoeda(v)}
                 </td>
               ))}
               <td
@@ -94,7 +97,7 @@ export function SecaoDreProjecao({ dre }: { dre: DreProjecaoResultado }) {
                     : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
-                {formatarMoeda(dre.resultado.total)}
+                {fmtMoeda(dre.resultado.total)}
               </td>
             </tr>
             <tr>
@@ -140,7 +143,7 @@ export function SecaoFluxoCaixaProjecao({ fluxo }: { fluxo: FluxoCaixaProjecaoRe
       <p className="text-sm text-muted-foreground">
         Regime de competência da projeção assumido como caixa (entradas no mês da receita, saídas no
         mês da despesa). Saldo inicial:{' '}
-        <strong className="text-foreground">{formatarMoeda(fluxo.saldoInicial)}</strong>.
+        <strong className="text-foreground">{fmtMoeda(fluxo.saldoInicial)}</strong>.
       </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-md border bg-emerald-500/5 p-3">
@@ -148,7 +151,7 @@ export function SecaoFluxoCaixaProjecao({ fluxo }: { fluxo: FluxoCaixaProjecaoRe
             <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" /> Entradas do ano
           </p>
           <p className="text-lg font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
-            {formatarMoeda(fluxo.entradasTotal)}
+            {fmtMoeda(fluxo.entradasTotal)}
           </p>
         </div>
         <div className="rounded-md border bg-red-500/5 p-3">
@@ -156,7 +159,7 @@ export function SecaoFluxoCaixaProjecao({ fluxo }: { fluxo: FluxoCaixaProjecaoRe
             <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" /> Saídas do ano
           </p>
           <p className="text-lg font-semibold tabular-nums text-red-600 dark:text-red-400">
-            {formatarMoeda(fluxo.saidasTotal)}
+            {fmtMoeda(fluxo.saidasTotal)}
           </p>
         </div>
         <div className="rounded-md border p-3">
@@ -168,7 +171,7 @@ export function SecaoFluxoCaixaProjecao({ fluxo }: { fluxo: FluxoCaixaProjecaoRe
                 : 'text-emerald-700 dark:text-emerald-400'
             }`}
           >
-            {formatarMoeda(fluxo.saldoFinal)}
+            {fmtMoeda(fluxo.saldoFinal)}
           </p>
         </div>
       </div>
@@ -215,15 +218,15 @@ export function SecaoFluxoCaixaProjecao({ fluxo }: { fluxo: FluxoCaixaProjecaoRe
                         : ''
                     }`}
                   >
-                    {formatarMoeda(v)}
+                    {fmtMoeda(v)}
                   </td>
                 ))}
                 <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap border-l font-medium">
                   {linha.titulo === 'Saldo acumulado'
-                    ? formatarMoeda(fluxo.saldoFinal)
+                    ? fmtMoeda(fluxo.saldoFinal)
                     : linha.titulo === '(+) Entradas'
-                      ? formatarMoeda(fluxo.entradasTotal)
-                      : formatarMoeda(fluxo.saidasTotal)}
+                      ? fmtMoeda(fluxo.entradasTotal)
+                      : fmtMoeda(fluxo.saidasTotal)}
                 </td>
               </tr>
             ))}

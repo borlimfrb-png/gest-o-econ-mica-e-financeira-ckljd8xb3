@@ -1,7 +1,7 @@
 import React from 'react'
 import { ChevronDown, ChevronRight, CircleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { formatarMoeda, labelMes } from '@/lib/planejamentoFinanceiroCalculo'
+import { labelMes } from '@/lib/planejamentoFinanceiroCalculo'
 import type {
   DetalheContasResultado,
   LinhaContaProjetada,
@@ -14,6 +14,9 @@ interface SecaoContaAContaProps {
   despesasFixasAgregadas: number
   despesasVariaveisAgregadas: number
 }
+
+const fmtMoeda = (v: number) =>
+  v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
 
 /**
  * Visão CONTA A CONTA da projeção 12 meses: cada conta do plano de contas
@@ -132,11 +135,11 @@ export function SecaoContaAConta({
                   </td>
                   {bloco.valoresPorMes.map((v, i) => (
                     <td key={i} className="px-1.5 py-1.5 text-right tabular-nums whitespace-nowrap">
-                      {formatarMoeda(v)}
+                      {fmtMoeda(v)}
                     </td>
                   ))}
                   <td className="px-2 py-1.5 text-right tabular-nums font-semibold border-l whitespace-nowrap">
-                    {formatarMoeda(bloco.total)}
+                    {fmtMoeda(bloco.total)}
                   </td>
                 </tr>
               </React.Fragment>
@@ -167,11 +170,11 @@ function LinhaConta({ conta, rotulos }: { conta: LinhaContaProjetada; rotulos: s
           key={`${rotulos[i]}-${i}`}
           className="px-1.5 py-1.5 text-right tabular-nums whitespace-nowrap text-muted-foreground"
         >
-          {formatarMoeda(v)}
+          {fmtMoeda(v)}
         </td>
       ))}
       <td className="px-2 py-1.5 text-right tabular-nums whitespace-nowrap border-l font-medium">
-        {formatarMoeda(conta.total)}
+        {fmtMoeda(conta.total)}
       </td>
     </tr>
   )
