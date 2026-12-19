@@ -1,16 +1,26 @@
 /// <reference path="../pb_data/types.d.ts" />
 
+// Define o agente nativo 'importador-despesas' (classificação de despesas de
+// PDF/Excel contra o Plano de Contas da empresa).
+//
+// CORREÇÃO (19/12/2026): esta migração nunca havia sido aplicada e travava
+// TODOS os deploys do backend. Ela usava a forma antiga de $ai.agents.define —
+// chamada sem o `app` como primeiro argumento e com os campos `id`,
+// `system_prompt` e `collections`, que a API atual (Skip Cloud / PocketBase
+// v0.36) não aceita: o erro era
+//   "could not convert function call parameter 0: could not convert [object Object] to core.App"
+// A forma atual é `$ai.agents.define(app, { slug, name, description,
+// systemPrompt, tier, tools })`, com as coleções expostas em `tools`.
+// O conteúdo do prompt foi preservado, apenas convertido para o formato atual.
 migrate(
   (app) => {
-    // Define o agente nativo 'importador-despesas' especializado em classificar despesas,
-    // analisar itens extraídos de PDFs e planilhas Excel, sugerir ou validar correspondência
-    // no Plano de Contas e apoiar a geração de lançamentos financeiros.
-    $ai.agents.define({
-      id: 'importador-despesas',
+    $ai.agents.define(app, {
+      slug: 'importador-despesas',
       name: 'Agente Especialista em Importação e Classificação de Despesas',
       description:
         'Lê e interpreta despesas extraídas de arquivos PDF e planilhas Excel, classifica categorias contábeis e gerenciais, identifica correspondências com o Plano de Contas da empresa e sugere novos cadastros ou lançamentos rápidos.',
-      system_prompt: [
+      tier: 'fast',
+      systemPrompt: [
         'Você é o Agente Especialista em Importação e Gestão de Despesas do sistema GESTÃO ECONÔMICA E FINANCEIRA.',
         'Sua missão é auxiliar o usuário a importar, classificar e auditar despesas provenientes de PDFs (faturas, comprovantes, relatórios bancários, notas de despesas) e planilhas Excel (.xlsx, .xls).',
         '',
@@ -25,17 +35,18 @@ migrate(
         '5. Respostas em Português do Brasil (pt-BR), com clareza contábil, valores formatados (R$ 0,00) e datas em dd/mm/aaaa.',
         '6. Quando solicitado a classificar uma lista JSON de despesas em lote, retorne um JSON estruturado com sugestões de plano de contas, categoria e justificativa objetiva.',
       ].join('\n'),
-      collections: [
-        'plano_contas',
-        'contas',
-        'centros',
-        'tipos_despesa',
-        'lancamentos',
-        'empresas',
+      tools: [
+        { collection: 'plano_contas', perms: { read: true, list: true } },
+        { collection: 'contas', perms: { read: true, list: true } },
+        { collection: 'centros', perms: { read: true, list: true } },
+        { collection: 'tipos_despesa', perms: { read: true, list: true } },
+        { collection: 'lancamentos', perms: { read: true, list: true } },
+        { collection: 'empresas', perms: { read: true, list: true } },
       ],
     })
   },
   (app) => {
-    // Rollback
+    // Rollback: remove o agente definido por esta migração.
+    $ai.agents.delete(app, 'importador-despesas')
   },
 )
