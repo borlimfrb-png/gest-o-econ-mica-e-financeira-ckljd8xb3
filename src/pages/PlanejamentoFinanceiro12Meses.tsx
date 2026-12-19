@@ -358,6 +358,10 @@ export default function PlanejamentoFinanceiro12Meses() {
     return projetar(historico, premissasEfetivas, overridesEdicaoEfetivos)
   }, [historico, premissasEfetivas, overridesEdicaoEfetivos])
 
+  // Em cenário salvo, o que é exibido é a projeção do cenário.
+  // Declarado antes dos usos (detalhePorConta/DRE/Fluxo) para evitar TS2448.
+  const projecaoExibida = projecaoAtiva ?? projecao
+
   // ===== Comparativo Planejado × Realizado (camada nova, não altera a
   // projeção): realizado = DRE real do ANO DA PROJEÇÃO (anoBase + 1), lido
   // com a mesma classificação do histórico. Recalcula sozinho quando mudam
@@ -571,8 +575,6 @@ export default function PlanejamentoFinanceiro12Meses() {
   }
 
   if (!historico || !projecao || !premissas || !premissasEfetivas) return null
-  // Em cenário salvo, o que é exibido é a projeção do cenário.
-  const projecaoExibida = projecaoAtiva ?? projecao
 
   const kpis = [
     {
