@@ -4,12 +4,22 @@
  * Usa o MOTOR OFICIAL da Receita Federal (Calculadora de Tributos do Consumo,
  * consumo.tributos.gov.br): a operação é montada aqui, enviada pelo backend do
  * sistema (proxy sem CORS) e o resultado — valores, alíquotas efetivas, memória
- * de cálculo e erros por item — vem todo do motor. Nada é recalculado por
- * conta própria e nada é gravado.
+ * de cálculo e erros por item — vem todo do motor. Nada é recalculado por conta
+ * própria e nada é gravado.
  *
  * Ligada ao filtro global (empresa e exercício): o município/UF vêm do código
  * IBGE do cadastro da empresa; a data do fato gerador parte do exercício
  * selecionado.
+ *
+ * REGRAS DO MOTOR QUE A TELA PRECISA RESPEITAR (conferidas no código oficial):
+ * - NCM tem 8 dígitos; NBS tem 9.
+ * - `aliquotasNominais` são PROIBIDAS antes de 01/01/2027 (REG-036) e
+ *   OBRIGATÓRIAS a partir dela (REG-037).
+ * - NCM sujeito ao Imposto Seletivo exige o grupo `impostoSeletivo` (REG-013),
+ *   com CST/cClassTrib próprios do IS e a alíquota `adValorem`/`adRem` dentro de
+ *   `aliquotasNominais.impostoSeletivo`.
+ * - O cClassTrib precisa estar vinculado ao tipo de documento (tpDoc).
+ * - A base de CBS/IBS é derivada da base do IS + imposto informado.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
@@ -44,6 +54,7 @@ import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import { useToast } from '@/hooks/use-toast'
 import {
   calcularNoMotorOficial,
+  DIGITOS_CODIGO,
   exigeAliquotasNominais,
   formatarMoeda,
   formatarPercentual,
@@ -52,12 +63,14 @@ import {
   getAliquotaUniao,
   getClassificacoes,
   getCstCbsIbs,
+  getCstImpostoSeletivo,
   getMunicipios,
   getUfs,
   getVersaoMotor,
   numeroApi,
   parseValor,
   TIPOS_DOCUMENTO,
+  totaisDoResultado,
   ufDoCodigoIbge,
   type ClassificacaoTributaria,
   type CstGrupo,
@@ -65,7 +78,6 @@ import {
   type MunicipioRtc,
   type ObjetoResultadoRtc,
   type OperacaoRtc,
-  type TotalIbscbs,
   type UfRtc,
   type VersaoMotorRtc,
 } from '@/services/calculadoraRtcService'
@@ -87,6 +99,14 @@ type ItemForm = {
   pctCbs: string
   pctIbsEstadual: string
   pctIbsMunicipal: string
+  /* Imposto Seletivo — só quando o bem é sujeito ao IS */
+  isAtivo: boolean
+  isCst: string
+  isCClassTrib: string
+  isBaseCalculo: string
+  isAdValorem: string
+  isAdRem: string
+  isImpostoInformado: string
 }
 
 function novoItemForm(): ItemForm {
@@ -101,8 +121,15 @@ function novoItemForm(): ItemForm {
     quantidade: '',
     unidade: 'UN',
     pctCbs: '8,8',
-    pctIbsEstadual: '0,10',
+    pctIbsEstadual: '17,7',
     pctIbsMunicipal: '0',
+    isAtivo: false,
+    isCst: '000',
+    isCClassTrib: '000001',
+    isBaseCalculo: '',
+    isAdValorem: '',
+    isAdRem: '',
+    isImpostoInformado: '',
   }
 }
 
@@ -126,7 +153,7 @@ export default function CalculadoraReformaTributaria() {
   const { toast } = useToast()
 
   const [dataFatoGerador, setDataFatoGerador] = useState(`${selectedAno}-12-31`)
-  const [uf, setUf] = useState('SP')
+  const [uf, setUf] = useState('')
   const [municipioCodigo, setMunicipioCodigo] = useState('')
   const [tpDoc, setTpDoc] = useState(55)
   const [itens, setItens] = useState<ItemForm[]>([novoItemForm()])
@@ -134,6 +161,7 @@ export default function CalculadoraReformaTributaria() {
   const [ufs, setUfs] = useState<UfRtc[]>([])
   const [municipios, setMunicipios] = useState<MunicipioRtc[]>([])
   const [cstGrupos, setCstGrupos] = useState<CstGrupo[]>([])
+  const [cstIs, setCstIs] = useState<CstGrupo[]>([])
   const [classificacoes, setClassificacoes] = useState<ClassificacaoTributaria[]>([])
   const [versao, setVersao] = useState<VersaoMotorRtc | null>(null)
   const [aliquotas, setAliquotas] = useState<{
@@ -145,7 +173,7 @@ export default function CalculadoraReformaTributaria() {
   const [carregandoTabelas, setCarregandoTabelas] = useState(false)
   const [calculando, setCalculando] = useState(false)
   const [resultado, setResultado] = useState<ObjetoResultadoRtc[] | null>(null)
-  const [total, setTotal] = useState<TotalIbscbs | null>(null)
+  const [total, setTotal] = useState<ReturnType<typeof totaisDoResultado> | null>(null)
   const [erroGeral, setErroGeral] = useState<string | null>(null)
   const [memoriasAbertas, setMemoriasAbertas] = useState<Record<number, boolean>>({})
 
@@ -165,20 +193,27 @@ export default function CalculadoraReformaTributaria() {
     if (codigoIbgeCadastro.length === 7) setMunicipioCodigo(codigoIbgeCadastro)
   }, [ufCadastro, codigoIbgeCadastro])
 
+  // Sem cadastro de IBGE, abre em São Paulo para a tela nunca ficar sem UF.
+  useEffect(() => {
+    if (!uf && !ufCadastro) setUf('SP')
+  }, [uf, ufCadastro])
+
   /* -------------------------------- tabelas -------------------------------- */
 
   const carregarTabelas = useCallback(
     async (data: string) => {
       setCarregandoTabelas(true)
       try {
-        const [rUfs, rCst, rClas, rVersao] = await Promise.all([
+        const [rUfs, rCst, rCstIs, rClas, rVersao] = await Promise.all([
           getUfs(),
           getCstCbsIbs(data),
+          getCstImpostoSeletivo(data),
           getClassificacoes(data),
           getVersaoMotor(),
         ])
         if (Array.isArray(rUfs.dados)) setUfs(rUfs.dados)
         if (Array.isArray(rCst.dados)) setCstGrupos(rCst.dados)
+        if (Array.isArray(rCstIs.dados)) setCstIs(rCstIs.dados)
         if (Array.isArray(rClas.dados)) setClassificacoes(rClas.dados)
         if (rVersao.dados) setVersao(rVersao.dados)
       } catch (erro) {
@@ -235,7 +270,7 @@ export default function CalculadoraReformaTributaria() {
 
   /* --------------------------------- itens --------------------------------- */
 
-  const atualizarItem = (id: string, campo: keyof ItemForm, valor: string) =>
+  const atualizarItem = (id: string, campo: keyof ItemForm, valor: string | boolean) =>
     setItens((prev) => prev.map((it) => (it.id === id ? { ...it, [campo]: valor } : it)))
 
   const adicionarItem = () => setItens((prev) => [...prev, novoItemForm()])
@@ -254,16 +289,25 @@ export default function CalculadoraReformaTributaria() {
       return novo
     })
 
+  /** Classificações tributárias do CST escolhido, já filtradas pelo documento fiscal. */
   const classificacoesDoCst = useCallback(
-    (cst: string) => {
+    (cst: string, doc: number) => {
       const prefixo = (cst || '').slice(0, 3)
       const daTabela = classificacoes.filter((c) => c.codigo.startsWith(prefixo))
-      if (daTabela.length > 0) return daTabela
-      const grupo = cstGrupos.find((g) => g.codigo === prefixo)
-      return (grupo?.classificacoesTributarias ?? []).map((c) => ({
-        codigo: c.codigo,
-        descricao: c.descricao,
-      })) as ClassificacaoTributaria[]
+      const base: ClassificacaoTributaria[] =
+        daTabela.length > 0
+          ? daTabela
+          : ((cstGrupos.find((g) => g.codigo === prefixo)?.classificacoesTributarias ??
+              []) as ClassificacaoTributaria[])
+
+      const vinculadas = base.filter((c) => {
+        const tipos = c.tiposDfeClassificacao
+        if (!Array.isArray(tipos) || tipos.length === 0) return true
+        return tipos.some((t) => Number(t.tipo) === Number(doc))
+      })
+      // Se o filtro por documento esvaziar a lista, mostra todas: o erro do
+      // motor (REG-011 / REG-029) é mais claro do que uma lista vazia.
+      return vinculadas.length > 0 ? vinculadas : base
     },
     [classificacoes, cstGrupos],
   )
@@ -281,17 +325,24 @@ export default function CalculadoraReformaTributaria() {
       )
       return
     }
-    const semCodigo = itens.findIndex((it) => !/^\d{8}$/.test(it.codigo.trim()))
-    if (semCodigo >= 0) {
-      setErroGeral(
-        `Item ${semCodigo + 1}: informe o ${itens[semCodigo].nomenclatura === 'ncm' ? 'NCM' : 'NBS'} com 8 dígitos.`,
-      )
-      return
-    }
-    const semBase = itens.findIndex((it) => parseValor(it.baseCalculo) <= 0)
-    if (semBase >= 0) {
-      setErroGeral(`Item ${semBase + 1}: informe a base de cálculo (valor maior que zero).`)
-      return
+
+    for (let i = 0; i < itens.length; i++) {
+      const it = itens[i]
+      const digitos = DIGITOS_CODIGO[it.nomenclatura]
+      if (!new RegExp(`^\\d{${digitos}}$`).test(it.codigo.trim())) {
+        setErroGeral(
+          `Item ${i + 1}: informe o ${it.nomenclatura.toUpperCase()} com ${digitos} dígitos.`,
+        )
+        return
+      }
+      if (parseValor(it.baseCalculo) <= 0) {
+        setErroGeral(`Item ${i + 1}: informe a base de cálculo (valor maior que zero).`)
+        return
+      }
+      if (it.isAtivo && parseValor(it.isBaseCalculo) <= 0) {
+        setErroGeral(`Item ${i + 1}: com Imposto Seletivo ativo, informe a base de cálculo do IS.`)
+        return
+      }
     }
 
     const operacao: OperacaoRtc = {
@@ -302,26 +353,53 @@ export default function CalculadoraReformaTributaria() {
       uf,
       tpDoc,
       itens: itens.map<ItemRtc>((it, idx) => {
+        const baseCbsIbs = parseValor(it.baseCalculo)
         const item: ItemRtc = {
           numero: idx + 1,
           cst: it.cst,
           cClassTrib: it.cClassTrib,
-          baseCalculo: parseValor(it.baseCalculo),
+          baseCalculo: baseCbsIbs,
         }
         if (it.nomenclatura === 'ncm') item.ncm = it.codigo.trim()
         else item.nbs = it.codigo.trim()
+
         const qtd = parseValor(it.quantidade)
         if (qtd > 0) {
           item.quantidade = qtd
           item.unidade = it.unidade || 'UN'
         }
+
+        if (it.isAtivo) {
+          const baseIs = parseValor(it.isBaseCalculo)
+          item.impostoSeletivo = {
+            cst: it.isCst,
+            cClassTrib: it.isCClassTrib,
+            baseCalculo: baseIs,
+          }
+          const qtdIs = parseValor(it.quantidade)
+          if (qtdIs > 0) {
+            item.impostoSeletivo.quantidade = qtdIs
+            item.impostoSeletivo.unidade = it.unidade || 'UN'
+          }
+          const impostoInformado = parseValor(it.isImpostoInformado)
+          if (impostoInformado > 0) item.impostoSeletivo.impostoInformado = impostoInformado
+        }
+
         if (exigeNominais) {
+          const adValorem = parseValor(it.isAdValorem)
+          const adRem = parseValor(it.isAdRem)
           item.aliquotasNominais = {
             cbs: parseValor(it.pctCbs),
             ibsEstadual: parseValor(it.pctIbsEstadual),
             ibsMunicipal: parseValor(it.pctIbsMunicipal),
           }
+          if (it.isAtivo && (adValorem > 0 || adRem > 0)) {
+            item.aliquotasNominais.impostoSeletivo = {}
+            if (adValorem > 0) item.aliquotasNominais.impostoSeletivo.adValorem = adValorem
+            if (adRem > 0) item.aliquotasNominais.impostoSeletivo.adRem = adRem
+          }
         }
+
         return item
       }),
     }
@@ -332,7 +410,7 @@ export default function CalculadoraReformaTributaria() {
       const corpo = resposta?.resultado as
         | {
             objetos?: ObjetoResultadoRtc[]
-            total?: { tribCalc?: { IBSCBSTot?: TotalIbscbs } }
+            total?: Parameters<typeof totaisDoResultado>[0]
             detail?: string
             title?: string
           }
@@ -353,10 +431,9 @@ export default function CalculadoraReformaTributaria() {
       }
 
       setResultado(corpo.objetos)
-      const totalMotor = corpo.total?.tribCalc?.IBSCBSTot
-      setTotal(totalMotor ?? null)
+      setTotal(corpo.total ? totaisDoResultado(corpo.total) : null)
 
-      const algumErro = corpo.objetos.some((o) => !o.tribCalc?.IBSCBS)
+      const algumErro = corpo.objetos.some((o) => !o.tribCalc?.IBSCBS && !o.tribCalc?.IS)
       toast({
         variant: algumErro ? 'destructive' : undefined,
         title: algumErro ? 'Cálculo com inconsistências' : 'Cálculo concluído',
@@ -396,16 +473,18 @@ export default function CalculadoraReformaTributaria() {
           'NCM/NBS',
           'CST',
           'cClassTrib',
-          'Base (R$)',
+          'Base CBS/IBS (R$)',
           'CBS',
           'IBS UF',
           'IBS Mun',
           'IBS total',
+          'IS',
         ],
       ]
 
       for (const obj of resultado) {
         const g = obj.tribCalc?.IBSCBS?.gIBSCBS
+        const is = obj.tribCalc?.IS
         const item = itens[(obj.nObj ?? 1) - 1]
         if (!g) {
           linhas.push([
@@ -429,17 +508,20 @@ export default function CalculadoraReformaTributaria() {
           numeroApi(g.gIBSUF?.vIBSUF),
           numeroApi(g.gIBSMun?.vIBSMun),
           numeroApi(g.vIBS),
+          numeroApi(is?.vIS),
         ])
       }
 
       if (total) {
         linhas.push([])
         linhas.push(['TOTAL DA OPERAÇÃO'])
-        linhas.push(['Base CBS/IBS', numeroApi(total.vBCIBSCBS)])
-        linhas.push(['CBS', numeroApi(total.gCBS?.vCBS)])
-        linhas.push(['IBS estadual', numeroApi(total.gIBS?.gIBSUF?.vIBSUF)])
-        linhas.push(['IBS municipal', numeroApi(total.gIBS?.gIBSMun?.vIBSMun)])
-        linhas.push(['IBS total', numeroApi(total.gIBS?.vIBS)])
+        linhas.push(['Base CBS/IBS', total.base])
+        linhas.push(['CBS', total.cbs])
+        linhas.push(['IBS estadual', total.ibsUf])
+        linhas.push(['IBS municipal', total.ibsMun])
+        linhas.push(['IBS total', total.ibs])
+        linhas.push(['Imposto Seletivo', total.is])
+        linhas.push(['CBS + IBS + IS', total.tributos])
       }
 
       linhas.push([])
@@ -454,11 +536,12 @@ export default function CalculadoraReformaTributaria() {
         { wch: 12 },
         { wch: 7 },
         { wch: 11 },
-        { wch: 14 },
+        { wch: 16 },
         { wch: 13 },
         { wch: 13 },
         { wch: 13 },
         { wch: 13 },
+        { wch: 12 },
       ]
       const wb = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(wb, ws, 'Calculadora Reforma')
@@ -601,8 +684,8 @@ export default function CalculadoraReformaTributaria() {
             Dados da operação
           </CardTitle>
           <CardDescription className="text-xs">
-            O motor exige a data do fato gerador, a UF e o código IBGE do município. Quando o
-            cadastro da empresa tem o código IBGE, ele já vem preenchido.
+            O motor exige a data do fato gerador e o código IBGE do município. Quando o cadastro da
+            empresa tem o código IBGE, ele já vem preenchido.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -619,27 +702,6 @@ export default function CalculadoraReformaTributaria() {
                 className={inputCls}
               />
               <p className="text-[10px] text-slate-400 mt-1">{dataBR(dataFatoGerador)}</p>
-            </div>
-
-            <div>
-              <label className={labelCls} htmlFor="rtc-uf">
-                UF
-              </label>
-              <select
-                id="rtc-uf"
-                value={uf}
-                onChange={(e) => setUf(e.target.value)}
-                className={inputCls}
-              >
-                {(ufs.length ? ufs : [{ sigla: 'SP', codigo: 35, nome: 'São Paulo' }]).map((u) => (
-                  <option key={u.sigla} value={u.sigla}>
-                    {u.sigla} — {u.nome}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[10px] text-slate-400 mt-1">
-                {ufSelecionada ? `IBGE ${ufSelecionada.codigo}` : 'destino do consumo'}
-              </p>
             </div>
 
             <div>
@@ -663,6 +725,27 @@ export default function CalculadoraReformaTributaria() {
               </select>
               <p className="text-[10px] text-slate-400 mt-1">
                 {municipioCodigo ? `código ${municipioCodigo}` : 'obrigatório'}
+              </p>
+            </div>
+
+            <div>
+              <label className={labelCls} htmlFor="rtc-uf">
+                UF
+              </label>
+              <select
+                id="rtc-uf"
+                value={uf}
+                onChange={(e) => setUf(e.target.value)}
+                className={inputCls}
+              >
+                {(ufs.length ? ufs : [{ sigla: 'SP', codigo: 35, nome: 'São Paulo' }]).map((u) => (
+                  <option key={u.sigla} value={u.sigla}>
+                    {u.sigla} — {u.nome}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[10px] text-slate-400 mt-1">
+                {ufSelecionada ? `IBGE ${ufSelecionada.codigo}` : 'opcional no motor'}
               </p>
             </div>
 
@@ -701,7 +784,7 @@ export default function CalculadoraReformaTributaria() {
                 </span>
               </div>
               <div className="flex items-baseline justify-between sm:block">
-                <span className="text-slate-500">IBS estadual ({uf})</span>
+                <span className="text-slate-500">IBS estadual ({uf || '—'})</span>
                 <span className="font-bold text-slate-800 block">
                   {aliquotas.uf === null ? 'não publicada' : formatarPercentual(aliquotas.uf)}
                 </span>
@@ -735,7 +818,8 @@ export default function CalculadoraReformaTributaria() {
               Itens da operação
             </CardTitle>
             <CardDescription className="text-xs">
-              Cada item precisa de NCM (mercadoria) ou NBS (serviço), CST e cClassTrib.
+              Cada item precisa de NCM (8 dígitos, mercadoria) ou NBS (9 dígitos, serviço), CST e
+              cClassTrib.
             </CardDescription>
           </div>
           <Button
@@ -750,7 +834,14 @@ export default function CalculadoraReformaTributaria() {
         </CardHeader>
         <CardContent className="space-y-3">
           {itens.map((item, idx) => {
-            const opcoesClas = classificacoesDoCst(item.cst)
+            const opcoesClas = classificacoesDoCst(item.cst, tpDoc)
+            // Classificações do IS do CST de IS escolhido (mesmo prefixo de 3 dígitos).
+            const prefixoIs = (item.isCst || '').slice(0, 3)
+            const grupoIs = cstIs.find((g) => g.codigo === prefixoIs)
+            const opcoesClasIs = (grupoIs?.classificacoesTributarias ?? [])
+              .filter((c) => c.codigo.startsWith(prefixoIs))
+              .map((c) => ({ codigo: c.codigo, descricao: c.descricao }))
+            const digitos = DIGITOS_CODIGO[item.nomenclatura]
             return (
               <div key={item.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
                 <div className="flex items-center justify-between mb-2">
@@ -793,7 +884,16 @@ export default function CalculadoraReformaTributaria() {
                     <label className={labelCls}>Nomenclatura</label>
                     <select
                       value={item.nomenclatura}
-                      onChange={(e) => atualizarItem(item.id, 'nomenclatura', e.target.value)}
+                      onChange={(e) => {
+                        const valor = e.target.value as 'ncm' | 'nbs'
+                        // Trocar a nomenclatura zera o código: 8 e 9 dígitos não
+                        // são intercambiáveis e o motor recusa o código errado.
+                        setItens((prev) =>
+                          prev.map((it) =>
+                            it.id === item.id ? { ...it, nomenclatura: valor, codigo: '' } : it,
+                          ),
+                        )
+                      }}
                       className={inputCls}
                     >
                       <option value="ncm">NCM — mercadoria</option>
@@ -803,7 +903,7 @@ export default function CalculadoraReformaTributaria() {
 
                   <div>
                     <label className={labelCls}>
-                      Código {item.nomenclatura === 'ncm' ? 'NCM' : 'NBS'}
+                      Código {item.nomenclatura.toUpperCase()} ({digitos} dígitos)
                     </label>
                     <input
                       type="text"
@@ -888,44 +988,160 @@ export default function CalculadoraReformaTributaria() {
                   </div>
                 </div>
 
+                {/* Imposto Seletivo */}
+                <div className="mt-2.5 rounded-lg border border-slate-200 bg-white p-2.5">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={item.isAtivo}
+                      onChange={(e) => atualizarItem(item.id, 'isAtivo', e.target.checked)}
+                      className="w-3.5 h-3.5 accent-blue-600"
+                    />
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                      Bem sujeito ao Imposto Seletivo
+                    </span>
+                  </label>
+                  <p className="text-[10.5px] text-slate-500 mt-1 leading-snug">
+                    Marque para cigarros, bebidas alcoólicas, açucaradas, veículos, embarcações e
+                    bens minerais extraídos. O motor recusa o item sem este grupo quando o NCM é
+                    sujeito ao IS.
+                  </p>
+
+                  {item.isAtivo && (
+                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      <div>
+                        <label className={labelCls}>CST do IS</label>
+                        <select
+                          value={item.isCst}
+                          onChange={(e) => atualizarItem(item.id, 'isCst', e.target.value)}
+                          className={inputCls}
+                        >
+                          {(cstIs.length
+                            ? cstIs
+                            : [{ codigo: '000', descricao: 'Tributado com Imposto Seletivo' }]
+                          ).map((g) => (
+                            <option key={g.codigo} value={g.codigo}>
+                              {g.codigo} — {g.descricao}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls}>cClassTrib do IS</label>
+                        <select
+                          value={item.isCClassTrib}
+                          onChange={(e) => atualizarItem(item.id, 'isCClassTrib', e.target.value)}
+                          className={inputCls}
+                        >
+                          {opcoesClasIs.length === 0 && (
+                            <option value={item.isCClassTrib}>{item.isCClassTrib}</option>
+                          )}
+                          {opcoesClasIs.map((c) => (
+                            <option key={c.codigo} value={c.codigo}>
+                              {c.codigo} — {c.descricao}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Base do IS (R$)</label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={item.isBaseCalculo}
+                          onChange={(e) => atualizarItem(item.id, 'isBaseCalculo', e.target.value)}
+                          placeholder="1.000,00"
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>IS já destacado (R$)</label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={item.isImpostoInformado}
+                          onChange={(e) =>
+                            atualizarItem(item.id, 'isImpostoInformado', e.target.value)
+                          }
+                          placeholder="opcional"
+                          className={inputCls}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Alíquotas nominais (obrigatórias a partir de 2027) */}
                 {exigeNominais && (
-                  <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 rounded-lg bg-amber-50 border border-amber-200 p-2.5">
-                    <div className="sm:col-span-3 flex items-center gap-1.5">
+                  <div className="mt-2.5 rounded-lg bg-amber-50 border border-amber-200 p-2.5">
+                    <div className="flex items-center gap-1.5 mb-2">
                       <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                       <span className="text-[11px] text-amber-800 leading-snug">
                         Fato gerador a partir de 01/01/2027: as alíquotas nominais são obrigatórias
                         e o motor recusa o item sem elas.
                       </span>
                     </div>
-                    <div>
-                      <label className={labelCls}>CBS (%)</label>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={item.pctCbs}
-                        onChange={(e) => atualizarItem(item.id, 'pctCbs', e.target.value)}
-                        className={inputCls}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelCls}>IBS estadual (%)</label>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={item.pctIbsEstadual}
-                        onChange={(e) => atualizarItem(item.id, 'pctIbsEstadual', e.target.value)}
-                        className={inputCls}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelCls}>IBS municipal (%)</label>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={item.pctIbsMunicipal}
-                        onChange={(e) => atualizarItem(item.id, 'pctIbsMunicipal', e.target.value)}
-                        className={inputCls}
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className={labelCls}>CBS (%)</label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={item.pctCbs}
+                          onChange={(e) => atualizarItem(item.id, 'pctCbs', e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>IBS estadual (%)</label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={item.pctIbsEstadual}
+                          onChange={(e) => atualizarItem(item.id, 'pctIbsEstadual', e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>IBS municipal (%)</label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={item.pctIbsMunicipal}
+                          onChange={(e) =>
+                            atualizarItem(item.id, 'pctIbsMunicipal', e.target.value)
+                          }
+                          className={inputCls}
+                        />
+                      </div>
+                      {item.isAtivo && (
+                        <>
+                          <div>
+                            <label className={labelCls}>IS ad valorem (%)</label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={item.isAdValorem}
+                              onChange={(e) =>
+                                atualizarItem(item.id, 'isAdValorem', e.target.value)
+                              }
+                              placeholder="ex.: 5"
+                              className={inputCls}
+                            />
+                          </div>
+                          <div>
+                            <label className={labelCls}>IS ad rem (R$/unid.)</label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={item.isAdRem}
+                              onChange={(e) => atualizarItem(item.id, 'isAdRem', e.target.value)}
+                              placeholder="opcional"
+                              className={inputCls}
+                            />
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 )}
@@ -987,22 +1203,14 @@ export default function CalculadoraReformaTributaria() {
           </CardHeader>
           <CardContent className="space-y-4">
             {total && (
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <div className="grid grid-cols-2 lg:grid-cols-6 gap-2.5">
                 {[
-                  { rotulo: 'Base CBS/IBS', valor: formatarMoeda(numeroApi(total.vBCIBSCBS)) },
-                  { rotulo: 'CBS', valor: formatarMoeda(numeroApi(total.gCBS?.vCBS)) },
-                  {
-                    rotulo: 'IBS estadual',
-                    valor: formatarMoeda(numeroApi(total.gIBS?.gIBSUF?.vIBSUF)),
-                  },
-                  {
-                    rotulo: 'IBS municipal',
-                    valor: formatarMoeda(numeroApi(total.gIBS?.gIBSMun?.vIBSMun)),
-                  },
-                  {
-                    rotulo: 'CBS + IBS',
-                    valor: formatarMoeda(numeroApi(total.gCBS?.vCBS) + numeroApi(total.gIBS?.vIBS)),
-                  },
+                  { rotulo: 'Base CBS/IBS', valor: formatarMoeda(total.base) },
+                  { rotulo: 'CBS', valor: formatarMoeda(total.cbs) },
+                  { rotulo: 'IBS estadual', valor: formatarMoeda(total.ibsUf) },
+                  { rotulo: 'IBS municipal', valor: formatarMoeda(total.ibsMun) },
+                  { rotulo: 'Imposto Seletivo', valor: formatarMoeda(total.is) },
+                  { rotulo: 'CBS + IBS + IS', valor: formatarMoeda(total.tributos) },
                 ].map((c) => (
                   <div
                     key={c.rotulo}
@@ -1018,12 +1226,13 @@ export default function CalculadoraReformaTributaria() {
             )}
 
             {resultado.map((obj) => {
-              const g = obj.tribCalc?.IBSCBS?.gIBSCBS
               const ibs = obj.tribCalc?.IBSCBS
+              const g = ibs?.gIBSCBS
+              const is = obj.tribCalc?.IS
               const memoria = ibs?.memoriaCalculo ?? {}
               const item = itens[(obj.nObj ?? 1) - 1]
               const aberto = Boolean(memoriasAbertas[obj.nObj ?? 0])
-              const ok = Boolean(g)
+              const ok = Boolean(g) || Boolean(is)
 
               return (
                 <div key={obj.nObj} className="rounded-xl border border-slate-200">
@@ -1124,6 +1333,27 @@ export default function CalculadoraReformaTributaria() {
                                   </td>
                                 </tr>
                               ))}
+                              {is && (
+                                <tr className="border-t border-slate-100 bg-amber-50/60">
+                                  <td className="py-1.5 pr-2 font-semibold">Imposto Seletivo</td>
+                                  <td className="py-1.5 pr-2">
+                                    {is.CSTIS} / {is.cClassTribIS}
+                                  </td>
+                                  <td className="py-1.5 pr-2">
+                                    {formatarMoeda(numeroApi(is.vBCIS))}
+                                  </td>
+                                  <td className="py-1.5 pr-2">
+                                    {formatarPercentual(numeroApi(is.pIS))}
+                                  </td>
+                                  <td className="py-1.5 pr-2">—</td>
+                                  <td className="py-1.5 pr-2">
+                                    {formatarPercentual(numeroApi(is.pIS))}
+                                  </td>
+                                  <td className="py-1.5 text-right font-bold">
+                                    {formatarMoeda(numeroApi(is.vIS))}
+                                  </td>
+                                </tr>
+                              )}
                               <tr className="border-t-2 border-slate-200">
                                 <td className="py-2 font-bold" colSpan={6}>
                                   IBS total do item
@@ -1136,7 +1366,7 @@ export default function CalculadoraReformaTributaria() {
                           </table>
                         </div>
 
-                        {Object.keys(memoria).length > 0 && (
+                        {(Object.keys(memoria).length > 0 || is?.memoriaCalculo) && (
                           <div className="mt-2">
                             <button
                               type="button"
@@ -1165,6 +1395,16 @@ export default function CalculadoraReformaTributaria() {
                                     </p>
                                   </div>
                                 ))}
+                                {is?.memoriaCalculo && (
+                                  <div>
+                                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                                      Imposto Seletivo
+                                    </p>
+                                    <p className="text-xs text-slate-700 leading-relaxed">
+                                      {is.memoriaCalculo}
+                                    </p>
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1172,6 +1412,16 @@ export default function CalculadoraReformaTributaria() {
                       </>
                     ) : (
                       <div className="space-y-2">
+                        {is && (
+                          <div className="rounded-lg bg-amber-50 border border-amber-200 p-2.5">
+                            <p className="text-xs font-bold text-amber-900">
+                              Imposto Seletivo calculado: {formatarMoeda(numeroApi(is.vIS))}
+                            </p>
+                            <p className="text-[11px] text-amber-800 mt-0.5">
+                              CBS e IBS não foram calculados para este item — veja o motivo abaixo.
+                            </p>
+                          </div>
+                        )}
                         {(obj.erros ?? []).length === 0 && (
                           <p className="text-xs text-slate-600">
                             O motor não devolveu valores para este item.
@@ -1224,8 +1474,8 @@ export default function CalculadoraReformaTributaria() {
               regime regular, com memória de cálculo, alíquotas efetivas, reduções e erros por item.
             </li>
             <li>
-              <strong>Faz:</strong> usa as tabelas oficiais de CST, cClassTrib, NCM, NBS, municípios
-              e alíquotas de referência, consultadas na hora na fonte.
+              <strong>Faz:</strong> usa as tabelas oficiais de CST, cClassTrib, CST do IS, NCM, NBS,
+              municípios e alíquotas de referência, consultadas na hora na fonte.
             </li>
             <li>
               <strong>Fica fora:</strong> Simples Nacional e Simples Híbrido (o motor do regime

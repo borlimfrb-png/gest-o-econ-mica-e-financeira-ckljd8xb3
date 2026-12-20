@@ -31,7 +31,7 @@ import { useFilter } from '@/contexts/FilterContext'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import { useToast } from '@/hooks/use-toast'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
-import { useRealtime } from '@/hooks/use-realtime'
+import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import { SelectEmpresaOuGrupoItems } from '@/components/SelectEmpresaOuGrupoItems'
 import {
   centrosService,
@@ -115,30 +115,50 @@ export default function ReformaTributaria() {
       let planosPromise: Promise<PlanoContaRecord[]>
       let centrosPromise: Promise<any[]>
 
+      // A tela apura UM exercício (selectedAno): buscar só esse ano evita varrer a
+      // base inteira de lançamentos, que disparava 429 (Too Many Requests) na
+      // paginação de 1.000 registros por página.
+      const anoInicio = `${selectedAno}-01-01`
+      const anoFim = `${selectedAno}-12-31`
+
       if (isGrupoAtivo && grupoAtivo && grupoAtivo.empresas && grupoAtivo.empresas.length > 0) {
-        const empIds = new Set(grupoAtivo.empresas)
         const opts = { empresasIds: grupoAtivo.empresas }
-        lancsPromise = lancamentosService
-          .getAll({ expandRelations: true })
-          .then((list) => list.filter((l) => empIds.has(l.empresa)))
+        lancsPromise = lancamentosService.getAll({
+          ...opts,
+          dataInicio: anoInicio,
+          dataFim: anoFim,
+          expandRelations: true,
+        })
         contasPromise = contasService.getAll(opts)
         planosPromise = planoContasService.getAll(opts)
         centrosPromise = centrosService.getAll()
       } else if (selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-')) {
         lancsPromise = lancamentosService.getAll({
           empresaId: selectedEmpresaId,
+          dataInicio: anoInicio,
+          dataFim: anoFim,
           expandRelations: true,
         })
         contasPromise = contasService.getAll({ empresaId: selectedEmpresaId })
         planosPromise = planoContasService.getAll({ empresaId: selectedEmpresaId })
         centrosPromise = centrosService.getAll({ empresaId: selectedEmpresaId })
-      } else {
-        const empOpts =
-          empresasIdsAtivas.length > 0 ? { empresasIds: empresasIdsAtivas } : undefined
-        lancsPromise = lancamentosService.getAll({ expandRelations: true })
+      } else if (empresasIdsAtivas.length > 0) {
+        const empOpts = { empresasIds: empresasIdsAtivas }
+        lancsPromise = lancamentosService.getAll({
+          ...empOpts,
+          dataInicio: anoInicio,
+          dataFim: anoFim,
+          expandRelations: true,
+        })
         contasPromise = contasService.getAll(empOpts)
         planosPromise = planoContasService.getAll(empOpts)
         centrosPromise = centrosService.getAll()
+      } else {
+        // Sem empresa ativa não há o que apurar: não varrer a base inteira.
+        lancsPromise = Promise.resolve([])
+        contasPromise = Promise.resolve([])
+        planosPromise = Promise.resolve([])
+        centrosPromise = Promise.resolve([])
       }
 
       const [contasList, lancamentosList, planosList, centrosList] = await Promise.all([
@@ -174,10 +194,11 @@ export default function ReformaTributaria() {
     carregarDados()
   }, [selectedEmpresaId, isGrupoAtivo, grupoAtivo])
 
-  // Realtime
-  useRealtime<LancamentoRecord>('lancamentos', () => carregarDados())
-  useRealtime<ContaRecord>('contas', () => carregarDados())
-  useRealtime<PlanoContaRecord>('plano_contas', () => carregarDados())
+  // Realtime (com debounce: uma importação em lote dispara centenas de eventos
+  // e cada evento recarregava a tela inteira — origem das rajadas de requisição)
+  useRealtimeDebounced<LancamentoRecord>('lancamentos', () => carregarDados())
+  useRealtimeDebounced<ContaRecord>('contas', () => carregarDados())
+  useRealtimeDebounced<PlanoContaRecord>('plano_contas', () => carregarDados())
 
   // Executa o motor de cálculo da Reforma Tributária
   const resultado: ReformaTributariaResultado = useMemo(() => {

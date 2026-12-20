@@ -2,19 +2,39 @@
  * Acesso ao motor oficial de cálculo da Reforma Tributária do Consumo
  * (CBS / IBS / Imposto Seletivo) da Receita Federal.
  *
- * FONTE: Calculadora de Tributos do Consumo — projeto aberto da Receita
+ * FONTE: projeto aberto oficial da Receita
  * (github.com/ReceitaFederal/calculadora-rtc-regime-regular), instância de
  * produção restrita em consumo.tributos.gov.br. O cálculo é feito NA RECEITA:
  * este sistema não recalcula nada por conta própria, apenas envia a operação e
  * apresenta o resultado, a memória de cálculo e os erros por item.
  *
- * As funções falam com o próprio backend (/backend/v1/calculadora-rtc/*), e
- * não direto com a Receita, porque a API oficial não envia cabeçalho CORS —
- * o navegador bloquearia a chamada. Ver pocketbase/hooks/calculadora_rtc_*.js.
+ * As funções falam com o próprio backend (/backend/v1/calculadora-rtc/*), e não
+ * direto com a Receita, porque a API oficial não envia cabeçalho CORS — o
+ * navegador bloquearia a chamada. Ver pocketbase/hooks/calculadora_rtc_*.js.
+ *
+ * CONTRATO (conferido no código-fonte oficial do motor):
+ * - OperacaoInput: { id, versao, dhFatoGerador, municipio, uf?, tpDoc?, itens }
+ *   `municipio` é obrigatório; `uf` é opcional (2 caracteres).
+ * - ItemOperacaoInput: { numero, ncm?, nbs?, cst (3), cClassTrib (6),
+ *   baseCalculo?, quantidade?, unidade?, impostoSeletivo?, aliquotasNominais? }
+ *   NBS tem 9 dígitos e NCM 8.
+ * - aliquotasNominais: proibidas antes de 01/01/2027 (REG-036) e obrigatórias
+ *   a partir dela (REG-037). A do Imposto Seletivo usa { adValorem, adRem }.
+ * - impostoSeletivo: { cst, cClassTrib, baseCalculo, quantidade?, unidade?,
+ *   impostoInformado? } — obrigatório quando o NCM é sujeito ao IS (REG-013).
  */
 import pb from '@/lib/pocketbase/client'
 
 /* ============================== TIPOS ============================== */
+
+export interface ImpostoSeletivoItem {
+  cst: string
+  cClassTrib: string
+  baseCalculo: number
+  quantidade?: number
+  unidade?: string
+  impostoInformado?: number
+}
 
 export interface ItemRtc {
   numero: number
@@ -25,10 +45,12 @@ export interface ItemRtc {
   baseCalculo?: number
   quantidade?: number
   unidade?: string
+  impostoSeletivo?: ImpostoSeletivoItem
   aliquotasNominais?: {
     cbs: number
     ibsEstadual: number
     ibsMunicipal: number
+    impostoSeletivo?: { adValorem?: number; adRem?: number }
   }
 }
 
@@ -37,7 +59,7 @@ export interface OperacaoRtc {
   versao: string
   dhFatoGerador: string
   municipio: number
-  uf: string
+  uf?: string
   tpDoc?: number
   itens: ItemRtc[]
 }
@@ -67,6 +89,17 @@ export interface ResultadoIbscbsItem {
   memoriaCalculo?: Record<string, string>
 }
 
+/** Grupo do Imposto Seletivo devolvido pelo motor. */
+export interface ResultadoImpostoSeletivo {
+  CSTIS?: string
+  cClassTribIS?: string
+  vBCIS?: string
+  pIS?: string
+  vIS?: string
+  pISAdRem?: string
+  memoriaCalculo?: string
+}
+
 export interface ErroItemRtc {
   code?: string
   title?: string
@@ -77,7 +110,7 @@ export interface ErroItemRtc {
 export interface ObjetoResultadoRtc {
   nObj?: number
   estadoItem?: string
-  tribCalc?: { IBSCBS?: ResultadoIbscbsItem; IS?: Record<string, unknown> }
+  tribCalc?: { IBSCBS?: ResultadoIbscbsItem; IS?: ResultadoImpostoSeletivo }
   erros?: ErroItemRtc[]
 }
 
@@ -93,7 +126,12 @@ export interface TotalIbscbs {
 
 export interface ResultadoCalculoRtc {
   objetos?: ObjetoResultadoRtc[]
-  total?: { tribCalc?: { IBSCBSTot?: TotalIbscbs } }
+  total?: {
+    tribCalc?: {
+      IBSCBSTot?: TotalIbscbs
+      ISTot?: { vIS?: string }
+    }
+  }
 }
 
 export interface RespostaCalculoRtc {
@@ -102,19 +140,20 @@ export interface RespostaCalculoRtc {
   resultado?: ResultadoCalculoRtc | { detail?: string; title?: string } | null
 }
 
-export interface CstGrupo {
-  codigo: string
-  descricao: string
-  id?: number
-  classificacoesTributarias?: { codigo: string; descricao: string }[]
-}
-
 export interface ClassificacaoTributaria {
   codigo: string
   descricao: string
   descricaoTratamentoTributario?: string
   nomenclatura?: string
   possuiPercentualReducao?: boolean
+  tiposDfeClassificacao?: { tipo?: number; sigla?: string; descricao?: string }[]
+}
+
+export interface CstGrupo {
+  codigo: string
+  descricao: string
+  id?: number
+  classificacoesTributarias?: { codigo: string; descricao: string }[]
 }
 
 export interface UfRtc {
@@ -133,6 +172,14 @@ export interface VersaoMotorRtc {
   versaoApp?: string
   versaoDb?: string
   dataVersaoDb?: string
+}
+
+export interface TipoDfeRtc {
+  codigo: string
+  modelo: string
+  titulo: string
+  suportado?: boolean
+  permiteNcmZero?: boolean
 }
 
 /* ============================ CHAMADAS ============================ */
@@ -171,36 +218,28 @@ export const getUfs = () => consultarDados<UfRtc[]>('ufs')
 export const getMunicipios = (siglaUf: string) =>
   consultarDados<MunicipioRtc[]>('municipios', { siglaUf })
 export const getCstCbsIbs = (data: string) => consultarDados<CstGrupo[]>('cst-cbs-ibs', { data })
+export const getCstImpostoSeletivo = (data: string) =>
+  consultarDados<CstGrupo[]>('cst-is', { data })
 export const getClassificacoes = (data: string) =>
   consultarDados<ClassificacaoTributaria[]>('classificacoes', { data })
+export const getTiposDocumento = () => consultarDados<TipoDfeRtc[][]>('tipos-documento')
 
-/** Alíquota de referência. 404 = ainda não publicada para a data (é o caso de 2027 hoje). */
-export async function getAliquotaUniao(data: string): Promise<number | null> {
-  const r = await consultarDados<{ aliquotaReferencia?: number }>('aliquota-uniao', { data })
-  if (r.status !== 200 || !r.dados) return null
-  return typeof r.dados.aliquotaReferencia === 'number' ? r.dados.aliquotaReferencia : null
-}
-
-export async function getAliquotaUf(codigoUf: string, data: string): Promise<number | null> {
-  const r = await consultarDados<{ aliquotaReferencia?: number }>('aliquota-uf', {
-    codigoUf,
-    data,
-  })
-  if (r.status !== 200 || !r.dados) return null
-  return typeof r.dados.aliquotaReferencia === 'number' ? r.dados.aliquotaReferencia : null
-}
-
-export async function getAliquotaMunicipio(
-  codigoMunicipio: string,
-  data: string,
+/** Alíquota de referência. Vazia (404) = ainda não publicada para a data — é o caso de 2027 hoje. */
+async function aliquotaDeReferencia(
+  recurso: string,
+  params: Record<string, string>,
 ): Promise<number | null> {
-  const r = await consultarDados<{ aliquotaReferencia?: number }>('aliquota-municipio', {
-    codigoMunicipio,
-    data,
-  })
+  const r = await consultarDados<{ aliquotaReferencia?: number }>(recurso, params)
   if (r.status !== 200 || !r.dados) return null
-  return typeof r.dados.aliquotaReferencia === 'number' ? r.dados.aliquotaReferencia : null
+  const v = r.dados.aliquotaReferencia
+  return typeof v === 'number' ? v : null
 }
+
+export const getAliquotaUniao = (data: string) => aliquotaDeReferencia('aliquota-uniao', { data })
+export const getAliquotaUf = (codigoUf: string, data: string) =>
+  aliquotaDeReferencia('aliquota-uf', { codigoUf, data })
+export const getAliquotaMunicipio = (codigoMunicipio: string, data: string) =>
+  aliquotaDeReferencia('aliquota-municipio', { codigoMunicipio, data })
 
 /* ============================ AUXILIARES ============================ */
 
@@ -248,7 +287,10 @@ export function parseValor(texto: string): number {
   return Number.isFinite(n) && n >= 0 ? n : 0
 }
 
-/** Modelos de documento fiscal aceitos pelo motor (dados-abertos/dfe/grupos). */
+/** Tamanho do código por nomenclatura: NCM tem 8 dígitos, NBS tem 9. */
+export const DIGITOS_CODIGO = { ncm: 8, nbs: 9 } as const
+
+/** Documentos fiscais aceitos pelo motor (dados-abertos/dfe/grupos). tpDoc é opcional. */
 export const TIPOS_DOCUMENTO = [
   { valor: 55, rotulo: 'NF-e (55) — mercadorias' },
   { valor: 65, rotulo: 'NFC-e (65) — consumidor' },
@@ -288,4 +330,35 @@ export function ufDoCodigoIbge(codigoIbge: string): string | null {
   }
   const prefixo = String(codigoIbge || '').slice(0, 2)
   return mapa[prefixo] ?? null
+}
+
+/** Total de CBS + IBS + IS de um resultado (para os cartões de resumo). */
+export function totaisDoResultado(total: unknown): {
+  base: number
+  cbs: number
+  ibsUf: number
+  ibsMun: number
+  ibs: number
+  is: number
+  tributos: number
+} {
+  const t = (total ?? {}) as {
+    IBSCBSTot?: TotalIbscbs
+    ISTot?: { vIS?: string }
+  }
+  const ibs = t.IBSCBSTot
+  const cbs = numeroApi(ibs?.gCBS?.vCBS)
+  const ibsUf = numeroApi(ibs?.gIBS?.gIBSUF?.vIBSUF)
+  const ibsMun = numeroApi(ibs?.gIBS?.gIBSMun?.vIBSMun)
+  const ibsTotal = numeroApi(ibs?.gIBS?.vIBS)
+  const is = numeroApi(t.ISTot?.vIS)
+  return {
+    base: numeroApi(ibs?.vBCIBSCBS),
+    cbs,
+    ibsUf,
+    ibsMun,
+    ibs: ibsTotal,
+    is,
+    tributos: cbs + ibsTotal + is,
+  }
 }

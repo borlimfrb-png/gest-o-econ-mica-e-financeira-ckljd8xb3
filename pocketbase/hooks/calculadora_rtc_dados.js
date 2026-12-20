@@ -14,7 +14,6 @@ routerAdd('GET', '/backend/v1/calculadora-rtc/dados', (e) => {
   const codigoUf = String(q.get('codigoUf') || '')
   const codigoMunicipio = String(q.get('codigoMunicipio') || '')
   const siglaUf = String(q.get('siglaUf') || '')
-  const ncm = String(q.get('ncm') || '')
 
   let url = ''
   if (recurso === 'versao') {
@@ -28,8 +27,12 @@ routerAdd('GET', '/backend/v1/calculadora-rtc/dados', (e) => {
     url = base + '/dados-abertos/ufs/municipios?siglaUf=' + siglaUf
   } else if (recurso === 'cst-cbs-ibs') {
     url = base + '/dados-abertos/situacoes-tributarias/cbs-ibs?data=' + data
+  } else if (recurso === 'cst-is') {
+    url = base + '/dados-abertos/situacoes-tributarias/imposto-seletivo?data=' + data
   } else if (recurso === 'classificacoes') {
     url = base + '/dados-abertos/classificacoes-tributarias/cbs-ibs?data=' + data
+  } else if (recurso === 'tipos-documento') {
+    url = base + '/dados-abertos/dfe/grupos'
   } else if (recurso === 'aliquota-uniao') {
     url = base + '/dados-abertos/aliquota-uniao?data=' + data
   } else if (recurso === 'aliquota-uf') {
@@ -47,11 +50,6 @@ routerAdd('GET', '/backend/v1/calculadora-rtc/dados', (e) => {
       codigoMunicipio +
       '&data=' +
       data
-  } else if (recurso === 'ncm') {
-    if (ncm.length !== 8) {
-      return e.json(400, { erro: 'Informe o NCM com 8 digitos.' })
-    }
-    url = base + '/dados-abertos/ncm?ncm=' + ncm
   } else {
     return e.json(400, { erro: 'Recurso nao suportado: ' + recurso })
   }
