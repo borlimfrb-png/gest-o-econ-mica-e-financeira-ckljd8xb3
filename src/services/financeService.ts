@@ -1388,6 +1388,32 @@ export const lancamentosService = {
   },
 
   /**
+   * Primeira e última data de lançamento de uma empresa, em DUAS consultas de um
+   * registro cada. Substitui o padrão antigo de baixar a coleção inteira só para
+   * descobrir quais exercícios têm movimento — que estourava o limite de
+   * requisições (429) na paginação de 1.000 registros por página.
+   */
+  async getPrimeiraEUltimaData(
+    empresaId: string,
+  ): Promise<{ min: string | null; max: string | null }> {
+    const filtro = `empresa = '${empresaId}' && data != ''`
+    const [primeira, ultima] = await Promise.all([
+      pb
+        .collection('lancamentos')
+        .getList<LancamentoRecord>(1, 1, { filter: filtro, sort: 'data', fields: 'data' })
+        .catch(() => null),
+      pb
+        .collection('lancamentos')
+        .getList<LancamentoRecord>(1, 1, { filter: filtro, sort: '-data', fields: 'data' })
+        .catch(() => null),
+    ])
+    return {
+      min: primeira?.items?.[0]?.data || null,
+      max: ultima?.items?.[0]?.data || null,
+    }
+  },
+
+  /**
    * Grava múltiplos lançamentos em lote único e 100% atômico através do endpoint PocketBase
    * /backend/v1/lancamentos/lote. Se algum item falhar, tudo é cancelado no backend.
    */

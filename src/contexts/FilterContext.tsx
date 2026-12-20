@@ -337,7 +337,11 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const isGrupo = empresaId.startsWith('grupo-')
       const targetEmpresaId = isGrupo ? undefined : empresaId
 
-      const [bList, dreList, lancList] = await Promise.all([
+      // Os anos vêm dos balanços, da DRE e do ANO MAIS ANTIGO/MAIS NOVO de
+      // lançamento — duas consultas de 1 registro, em vez de baixar todos os
+      // lançamentos da empresa só para descobrir quais anos existem (isso
+      // estourava o limite de requisições com bases grandes).
+      const [bList, dreList, faixaLanc] = await Promise.all([
         targetEmpresaId
           ? balancosService.getByEmpresa(targetEmpresaId).catch(() => [] as BalancoRecord[])
           : Promise.resolve([] as BalancoRecord[]),
@@ -345,23 +349,27 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ? dreService.getByEmpresa(targetEmpresaId).catch(() => [])
           : Promise.resolve([]),
         targetEmpresaId
-          ? lancamentosService.getAll({ empresaId: targetEmpresaId }).catch(() => [] as any[])
-          : Promise.resolve([] as any[]),
+          ? lancamentosService
+              .getPrimeiraEUltimaData(targetEmpresaId)
+              .catch(() => ({ min: null, max: null }))
+          : Promise.resolve({ min: null, max: null }),
       ])
 
       setBalancosEmpresa(bList)
 
       const anosBalancos = bList.map((b) => b.ano).filter(Boolean)
       const anosDre = dreList.map((d: any) => d.ano).filter(Boolean)
-      const anosLancamentos = lancList
-        .map((l: any) => {
-          if (l.data) {
-            const y = new Date(l.data).getFullYear()
-            return isNaN(y) ? null : y
-          }
-          return null
-        })
-        .filter((y): y is number => typeof y === 'number' && y > 1900 && y < 2100)
+      const anosLancamentos: number[] = []
+      for (const dataLanc of [faixaLanc.min, faixaLanc.max]) {
+        if (!dataLanc) continue
+        const y = new Date(dataLanc).getFullYear()
+        if (!isNaN(y) && y > 1900 && y < 2100) anosLancamentos.push(y)
+      }
+      // Preenche a faixa entre o primeiro e o último ano com lançamento.
+      if (anosLancamentos.length === 2) {
+        const [menor, maior] = anosLancamentos.sort((a, b) => a - b)
+        for (let y = menor + 1; y < maior; y++) anosLancamentos.push(y)
+      }
 
       const anosCompletos = Array.from(
         new Set([...anosBalancos, ...anosDre, ...anosLancamentos]),
