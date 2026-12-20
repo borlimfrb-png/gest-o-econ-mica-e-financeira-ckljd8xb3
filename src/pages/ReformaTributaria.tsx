@@ -192,7 +192,8 @@ export default function ReformaTributaria() {
 
   useEffect(() => {
     carregarDados()
-  }, [selectedEmpresaId, isGrupoAtivo, grupoAtivo])
+    // selectedAno entra na lista: a busca agora é restrita ao exercício apurado.
+  }, [selectedEmpresaId, isGrupoAtivo, grupoAtivo, selectedAno])
 
   // Realtime (com debounce: uma importação em lote dispara centenas de eventos
   // e cada evento recarregava a tela inteira — origem das rajadas de requisição)
@@ -301,12 +302,19 @@ export default function ReformaTributaria() {
               </Badge>
             </div>
             <p className="text-xs text-slate-600 mt-0.5">
-              Simulação de apuração não-cumulativa com débito sobre saídas da DRE e crédito sobre
-              compras do Centro de Custo{' '}
+              Apuração não-cumulativa: débito sobre as saídas da DRE e crédito sobre as compras do
+              Centro de Custo{' '}
               <strong className="text-indigo-700 font-semibold">
                 {CENTRO_CUSTO_ENTRADAS_CODIGO}
               </strong>
-              .
+              . Usa as alíquotas de referência de 2026 (CBS 8,80% e IBS 17,68%) sobre a sua base
+              contábil.
+            </p>
+            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-2 leading-relaxed">
+              Atenção: 8,80% e 17,68% são as alíquotas de TRANSIÇÃO de 2026. A alíquota de
+              referência do regime pleno ainda não foi publicada pela Receita. Para o cálculo item a
+              item com as regras da LC 214/2025 e o Imposto Seletivo, use Análise Tributária →
+              Calculadora.
             </p>
           </div>
         </div>

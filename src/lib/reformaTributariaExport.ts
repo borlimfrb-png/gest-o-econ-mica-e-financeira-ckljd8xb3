@@ -130,7 +130,7 @@ export function exportarReformaTributariaExcel(
 
   rows.push({
     Col1: 'TOTAL CONSOLIDADO (CBS + IBS)',
-    Col2: '26,48%',
+    Col2: '26,48% (ref. 2026)',
     Col3: resultado.receitaBrutaSaidas,
     Col4: resultado.totalDebitos,
     Col5: resultado.entradasCC018,
@@ -269,7 +269,7 @@ export function exportarReformaTributariaCsv(
 
   csv += formatItem(resultado.cbs)
   csv += formatItem(resultado.ibs)
-  csv += `TOTAL COMBINADO;26,48%;${formatBrlValor(resultado.receitaBrutaSaidas)};${formatBrlValor(resultado.totalDebitos)};${formatBrlValor(resultado.entradasCC018)};${formatBrlValor(resultado.totalCreditos)};${formatBrlValor(resultado.saldoLiquido)};${resultado.tipoSaldo === 'a_recolher' ? 'A Recolher' : 'Saldo Credor'}\n\n`
+  csv += `TOTAL COMBINADO;26,48% (ref. 2026);${formatBrlValor(resultado.receitaBrutaSaidas)};${formatBrlValor(resultado.totalDebitos)};${formatBrlValor(resultado.entradasCC018)};${formatBrlValor(resultado.totalCreditos)};${formatBrlValor(resultado.saldoLiquido)};${resultado.tipoSaldo === 'a_recolher' ? 'A Recolher' : 'Saldo Credor'}\n\n`
 
   csv += `INDICADORES CONSOLIDADOS\n`
   csv += `Carga Efetiva;${resultado.cargaEfetivaPercent.toFixed(2).replace('.', ',')}%\n`
