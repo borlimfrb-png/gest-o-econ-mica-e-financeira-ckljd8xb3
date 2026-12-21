@@ -301,6 +301,11 @@ export default function AnaliseEmpresa() {
   const calcBAnterior = calcularBalanco(balancoAnterior)
   // Totais ao vivo do modal de novo lançamento (acompanham a digitação)
   const calcFormBalanco = calcularBalanco(formBalanco)
+  // Divergência Ativo × Passivo + PL do formulário (mesma unidade dos campos: R$ mil)
+  const difBalancoForm = calcFormBalanco.ativoTotal - calcFormBalanco.passivoEPL
+  const difBalancoAbs = Math.abs(difBalancoForm)
+  const balancoConferido = difBalancoAbs < 0.005
+  const balancoDivergenciaBloqueia = !balancoConferido && difBalancoAbs > 1
 
   const calcDAtual = calcularDre(dreAtual)
   const calcDAnterior = calcularDre(dreAnterior)
@@ -2753,6 +2758,39 @@ export default function AnaliseEmpresa() {
                 </div>
               </div>
 
+              {/* Alerta de conferência Ativo × Passivo + PL */}
+              {balancoConferido ? (
+                <div className="p-2.5 bg-emerald-50 border border-emerald-300 rounded-xl flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                  <span className="text-xs font-semibold text-emerald-800">
+                    Ativo e Passivo + PL conferem — diferença de {formatBrlMil(0)}.
+                  </span>
+                </div>
+              ) : (
+                <div
+                  role="alert"
+                  className={`p-2.5 rounded-xl border flex items-center gap-2 ${
+                    difBalancoAbs > 1 ? 'bg-red-50 border-red-300' : 'bg-amber-50 border-amber-300'
+                  }`}
+                >
+                  <AlertTriangle
+                    className={`h-4 w-4 shrink-0 ${
+                      difBalancoAbs > 1 ? 'text-red-700' : 'text-amber-700'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`text-xs font-semibold ${
+                      difBalancoAbs > 1 ? 'text-red-800' : 'text-amber-800'
+                    }`}
+                  >
+                    {difBalancoAbs > 1
+                      ? `Ativo e Passivo + PL não conferem — diferença de ${formatBrlMil(difBalancoForm)}. Revise os lançamentos antes de salvar.`
+                      : `Pequena diferença de ${formatBrlMil(difBalancoForm)} entre Ativo e Passivo + PL — revise os lançamentos (tolerância de até ${formatBrlMil(1)}).`}
+                  </span>
+                </div>
+              )}
+
               {/* Grupo Ativo */}
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
                 <span className="font-bold text-slate-800">
@@ -3009,10 +3047,19 @@ export default function AnaliseEmpresa() {
               </Button>
               <Button
                 type="submit"
-                disabled={savingModal}
+                disabled={savingModal || balancoDivergenciaBloqueia}
+                title={
+                  balancoDivergenciaBloqueia
+                    ? `Balanço divergente — diferença de ${formatBrlMil(difBalancoForm)} entre Ativo e Passivo + PL. Corrija para salvar.`
+                    : undefined
+                }
                 className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs h-8"
               >
-                {savingModal ? 'Cadastrando...' : 'Gravar Exercício Completo'}
+                {savingModal
+                  ? 'Cadastrando...'
+                  : balancoDivergenciaBloqueia
+                    ? 'Salvar bloqueado — balanço divergente'
+                    : 'Gravar Exercício Completo'}
               </Button>
             </DialogFooter>
           </form>
