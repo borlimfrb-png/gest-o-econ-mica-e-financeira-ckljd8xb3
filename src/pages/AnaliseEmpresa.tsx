@@ -299,6 +299,8 @@ export default function AnaliseEmpresa() {
   // Cálculos
   const calcBAtual = calcularBalanco(balancoAtual)
   const calcBAnterior = calcularBalanco(balancoAnterior)
+  // Totais ao vivo do modal de novo lançamento (acompanham a digitação)
+  const calcFormBalanco = calcularBalanco(formBalanco)
 
   const calcDAtual = calcularDre(dreAtual)
   const calcDAnterior = calcularDre(dreAnterior)
@@ -395,15 +397,14 @@ export default function AnaliseEmpresa() {
     }
   }
 
-  // Abertura de Modal de Novo Lançamento (Ano + Mês com Balanço + DRE)
-  const openNovoLancamentoModal = () => {
-    const currentAno = anosDisponiveis.length > 0 ? anosDisponiveis[0] : new Date().getFullYear()
-    setNovoAno(currentAno)
-    setNovoMes(new Date().getMonth() + 1)
+  // Preenche o formulário do modal com zeros ou com o balanço já gravado do
+  // período — reabrir o modal mostra os mesmos valores salvos.
+  const preencherFormBalancoDoPeriodo = (ano: number, mes: number) => {
+    const existente = balancos.find((b) => b.ano === ano && (b.mes ?? 12) === mes)
     setFormBalanco({
       empresa: id,
-      ano: currentAno,
-      mes: new Date().getMonth() + 1,
+      ano,
+      mes,
       caixa_equivalentes: 0,
       aplicacoes_financeiras: 0,
       contas_receber: 0,
@@ -425,7 +426,17 @@ export default function AnaliseEmpresa() {
       reservas_lucros: 0,
       lucros_acumulados: 0,
       vinculos_contas: {},
+      ...(existente ? { ...existente, empresa: id, ano, mes } : {}),
     })
+  }
+
+  // Abertura de Modal de Novo Lançamento (Ano + Mês com Balanço + DRE)
+  const openNovoLancamentoModal = () => {
+    const currentAno = anosDisponiveis.length > 0 ? anosDisponiveis[0] : new Date().getFullYear()
+    const mesInicial = new Date().getMonth() + 1
+    setNovoAno(currentAno)
+    setNovoMes(mesInicial)
+    preencherFormBalancoDoPeriodo(currentAno, mesInicial)
     setFormDre({
       empresa: id,
       ano: currentAno,
@@ -2691,7 +2702,11 @@ export default function AnaliseEmpresa() {
                     min={2000}
                     max={2100}
                     value={novoAno}
-                    onChange={(e) => setNovoAno(Number(e.target.value || 0))}
+                    onChange={(e) => {
+                      const a = Number(e.target.value || 0)
+                      setNovoAno(a)
+                      if (a > 0) preencherFormBalancoDoPeriodo(a, novoMes)
+                    }}
                     className="h-8 text-xs bg-white w-24 font-bold"
                     required
                   />
@@ -2700,7 +2715,14 @@ export default function AnaliseEmpresa() {
                   <Label className="font-bold text-slate-800 text-xs shrink-0">
                     Mês de Competência:
                   </Label>
-                  <Select value={String(novoMes)} onValueChange={(val) => setNovoMes(Number(val))}>
+                  <Select
+                    value={String(novoMes)}
+                    onValueChange={(val) => {
+                      const m = Number(val)
+                      setNovoMes(m)
+                      preencherFormBalancoDoPeriodo(novoAno, m)
+                    }}
+                  >
                     <SelectTrigger className="h-8 w-36 bg-white text-xs font-semibold">
                       <SelectValue />
                     </SelectTrigger>
@@ -2712,6 +2734,22 @@ export default function AnaliseEmpresa() {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+              </div>
+
+              {/* Totais ao vivo (Ativo × Passivo) — incluem Obrigações Tributárias e Outros Passivos Circulantes */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
+                  <span className="font-bold text-emerald-900 text-xs">Total do Ativo</span>
+                  <strong className="font-mono text-sm text-emerald-900">
+                    {formatBrlMil(calcFormBalanco.ativoTotal)}
+                  </strong>
+                </div>
+                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between">
+                  <span className="font-bold text-amber-900 text-xs">Total do Passivo + PL</span>
+                  <strong className="font-mono text-sm text-amber-900">
+                    {formatBrlMil(calcFormBalanco.passivoEPL)}
+                  </strong>
                 </div>
               </div>
 
@@ -2833,11 +2871,31 @@ export default function AnaliseEmpresa() {
                     />
                   </div>
                   <div>
-                    <Label className="text-[10px]">Obrigações Trab./Trib.</Label>
+                    <Label className="text-[10px]">Obrigações Trab.</Label>
                     <InputValorBrl
                       value={formBalanco.obrigacoes_trabalhistas}
                       onValueChange={(v) =>
                         setFormBalanco((p) => ({ ...p, obrigacoes_trabalhistas: v ?? 0 }))
+                      }
+                      className="h-7 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[10px]">Obrigações Tributárias</Label>
+                    <InputValorBrl
+                      value={formBalanco.obrigacoes_tributarias}
+                      onValueChange={(v) =>
+                        setFormBalanco((p) => ({ ...p, obrigacoes_tributarias: v ?? 0 }))
+                      }
+                      className="h-7 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[10px]">Outros Passivos Circulantes</Label>
+                    <InputValorBrl
+                      value={formBalanco.outros_passivo_circulante}
+                      onValueChange={(v) =>
+                        setFormBalanco((p) => ({ ...p, outros_passivo_circulante: v ?? 0 }))
                       }
                       className="h-7 text-xs bg-white"
                     />
