@@ -3,8 +3,8 @@
  *
  * Projeção de 12 meses derivada do histórico real do sistema (matriz DRE),
  * com premissas ajustáveis, tabela editável inline, KPIs, gráficos,
- * visões por aba (Resumo, Conta por conta, DRE, Fluxo de Caixa) derivadas
- * da MESMA projeção ativa (cenário selecionado), impressão
+ * três visões derivadas da MESMA projeção ativa (cenário selecionado):
+ * Conta por conta, DRE projetada e Fluxo de Caixa projetado — impressão
  * (vertical/horizontal) e exportação Excel. Tudo em memória —
  * sem persistência.
  *
@@ -19,7 +19,6 @@ import { useToast } from '@/hooks/use-toast'
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -484,8 +483,6 @@ export default function PlanejamentoFinanceiro12Meses() {
     )
   }, [detalhePorConta, projecaoExibida, premissasEfetivas])
 
-  const [abaAtiva, setAbaAtiva] = useState<'resumo' | 'conta' | 'dre' | 'fluxo'>('resumo')
-
   const excluirCenario = useCallback(async (id: string) => {
     try {
       await cenariosPlanejamentoService.excluir(id)
@@ -791,6 +788,22 @@ export default function PlanejamentoFinanceiro12Meses() {
         {comparacaoCenarios && (
           <SecaoComparacaoCenarios comparacao={comparacaoCenarios} idCenarioAtivo={cenarioAtivo} />
         )}
+
+        {/* ---------- Visões do motor novo (conta a conta, DRE, Fluxo) -------
+            As três visões derivam da MESMA projeção do cenário ativo
+            (detalhePorConta → DRE → Fluxo): os totais batem entre si.
+            Cada <section> folha vira uma aba do Excel (exportadorExcel) e
+            imprime como parte do documento da página. */}
+        {detalhePorConta && (
+          <SecaoContaAConta
+            detalhe={detalhePorConta}
+            receitaAgregada={projecaoExibida.receitaTotal}
+            despesasFixasAgregadas={projecaoExibida.despesasFixasTotal}
+            despesasVariaveisAgregadas={projecaoExibida.despesasVariaveisTotal}
+          />
+        )}
+        {dreProjecao && <SecaoDreProjecao dre={dreProjecao} />}
+        {fluxoCaixaProjecao && <SecaoFluxoCaixaProjecao fluxo={fluxoCaixaProjecao} />}
 
         {/* ---------- Tabela editável ---------- */}
         <section aria-label="Projeção mês a mês">

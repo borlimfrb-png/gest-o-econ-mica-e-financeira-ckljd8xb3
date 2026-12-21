@@ -1,6 +1,7 @@
 import React from 'react'
-import { ChevronDown, ChevronRight, CircleAlert } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleAlert, FileSpreadsheet } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { labelMes } from '@/lib/planejamentoFinanceiroCalculo'
 import type {
   DetalheContasResultado,
@@ -43,8 +44,10 @@ export function SecaoContaAConta({
   return (
     <section aria-label="Projeção conta a conta" className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        A receita e os grupos de despesa (fixas e variáveis) do cenário ativo são rateados entre as
-        contas na proporção do histórico real de cada conta. Ano da projeção:{' '}
+        Cada conta COM lançamentos no histórico do ano-base é projetada individualmente pela própria
+        história (média mensal da própria conta com as premissas do cenário ativo — fator de receita
+        para receitas e variáveis, fator de reajuste para fixas e financeiras). Contas sem movimento
+        no período ficam fora da tabela. Ano da projeção:{' '}
         <strong className="text-foreground">{detalhe.anoProjecao}</strong>.
       </p>
 
@@ -53,7 +56,8 @@ export function SecaoContaAConta({
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
             Há lançamentos do histórico sem classificação DRE no plano de contas — eles aparecem no
-            bloco “Não classificados” e NÃO entram no rateio (defina a classificação em Contas).
+            bloco “Não classificados” e NÃO entram na DRE projetada (defina a classificação em
+            Contas).
           </span>
         </div>
       )}
@@ -62,11 +66,18 @@ export function SecaoContaAConta({
         <div className="flex items-start gap-2 rounded-md border border-muted bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            Investimentos e resultados financeiros do cenário não têm conta no plano de contas e
-            ficam fora do detalhe por conta — a soma das contas pode divergir do agregado.
+            Investimentos do cenário não têm conta no plano de contas e ficam fora do detalhe por
+            conta, e o bloco de não classificados não entra no agregado — a soma das contas pode
+            divergir levemente do agregado.
           </span>
         </div>
       )}
+
+      <p className="hidden items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 print:flex">
+        <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        Blocos recolhidos no PDF: as linhas de todas as contas aparecem completas na planilha Excel
+        (aba “Projeção conta a conta”) e podem ser abertas aqui antes de imprimir.
+      </p>
 
       <div className="overflow-x-auto rounded-md border">
         <table className="w-full text-xs">
@@ -96,7 +107,7 @@ export function SecaoContaAConta({
             {detalhe.blocos.length === 0 && (
               <tr>
                 <td colSpan={14} className="px-3 py-8 text-center text-muted-foreground">
-                  Sem histórico classificado no ano-base para derivar o rateio por conta.
+                  Sem contas com lançamentos no histórico do ano-base.
                 </td>
               </tr>
             )}
@@ -124,11 +135,14 @@ export function SecaoContaAConta({
                     </Button>
                   </td>
                 </tr>
-                {(abertos[bloco.classificacao] ?? false)
-                  ? bloco.contas.map((conta) => (
-                      <LinhaConta conta={conta} key={conta.contaId} rotulos={rotulos} />
-                    ))
-                  : null}
+                {bloco.contas.map((conta) => (
+                  <LinhaConta
+                    conta={conta}
+                    key={conta.contaId}
+                    rotulos={rotulos}
+                    oculta={!abertos[bloco.classificacao]}
+                  />
+                ))}
                 <tr className="border-b">
                   <td className="sticky left-0 z-10 bg-background px-2 py-1.5 pl-7 font-medium">
                     {abertos[bloco.classificacao] ? 'Total do bloco' : bloco.titulo}
@@ -151,9 +165,18 @@ export function SecaoContaAConta({
   )
 }
 
-function LinhaConta({ conta, rotulos }: { conta: LinhaContaProjetada; rotulos: string[] }) {
+function LinhaConta({
+  conta,
+  rotulos,
+  oculta,
+}: {
+  conta: LinhaContaProjetada
+  rotulos: string[]
+  /** Bloco colapsado: linha oculta na tela, mas presente na impressão/Excel. */
+  oculta?: boolean
+}) {
   return (
-    <tr className="border-b hover:bg-muted/20">
+    <tr className={cn('border-b hover:bg-muted/20', oculta && 'hidden print:table-row')}>
       <td className="sticky left-0 z-10 bg-background px-2 py-1.5 pl-7 max-w-[260px]">
         <span
           className="block truncate"
