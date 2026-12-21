@@ -1,23 +1,26 @@
 /**
  * Camada de detalhamento do Planejamento Financeiro 12 Meses:
- * CONTA A CONTA, DRE e FLUXO DE CAIXA — camada NOVA por cima do motor
- * existente (planejamentoFinanceiroCalculo), sem alterar qualquer valor
- * da projeção agregada.
+ * CONTA A CONTA, DRE e FLUXO DE CAIXA.
  *
- * Regra central: a projeção agregada do cenário ativo (receita, fixas,
- * variáveis por mês) é distribuída ENTRE AS CONTAS na proporção do
- * histórico real de cada conta (matriz oficial da DRE Gerencial,
- * calcularDreGerencialMatriz — mesma classificação de receita/fixas/
- * variáveis do histórico). A conta sem histórico de seu grupo fica
- * fora do rateio (proporção zero); se o grupo inteiro não tem
- * histórico, o grupo inteiro fica sem detalhe por conta.
+ * Regra central — projeção CONTA POR CONTA: cada conta COM lançamentos no
+ * histórico do ano-base (mesma matriz oficial da DRE Gerencial,
+ * calcularDreGerencialMatriz — mesmas regras de estorno, exclusões e plano
+ * de contas) é projetada pela MÉDIA MENSAL DELA PRÓPRIA (meses com movimento;
+ * mês vazio não puxa a média), aplicando as premissas do cenário ativo
+ * conforme a natureza da conta:
+ *  - Receita / Receita Financeira: média própria × fator de receita do mês
+ *    (crescimento composto do cenário, incluindo overrides manuais);
+ *  - Despesa Variável: média própria × fator de receita (no motor agregado as
+ *    variáveis acompanham a receita projetada);
+ *  - Despesa Fixa / Despesa Financeira: média própria × fator de despesa fixa
+ *    do mês (reajuste composto do cenário, incluindo overrides);
+ *  - Não classificadas: média própria mantida (sem natureza para aplicar
+ *    premissa), em bloco próprio com aviso.
  *
- * DRE projetada: mesma estrutura de grupos da DRE Gerencial
- * (GRUPOS_DRE_ORDEM), com contas não classificadas em bloco próprio.
- * Fluxo de caixa: entradas = receitas projetadas (grupos com sinal +1),
- * saídas = despesas e investimentos (sinal −1 + investimentos da
- * premissa), saldo do mês = entradas − saídas, acumulado inicia no
- * saldo inicial de caixa (mesma base da projeção).
+ * Contas SEM lançamento no histórico não aparecem (a matriz oficial ignora
+ * contas sem movimento no período). A soma das contas projetadas alimenta a
+ * DRE projetada e o Fluxo de Caixa — fonte única: calcularDreProjecao e
+ * calcularFluxoCaixaProjecao derivam SEMPRE do detalhe por conta.
  */
 
 import { calcularDreGerencialMatriz } from './dreGerencialCalculo'
@@ -25,7 +28,6 @@ import {
   GRUPOS_DRE_ORDEM,
   TITULOS_GRUPOS_DRE,
   SINAL_MULTIPLICADOR_GRUPO,
-  compararContasDre,
   type ClassificacaoDre,
 } from './dreGerencialTypes'
 import {
@@ -35,7 +37,7 @@ import {
 } from './planejamentoFinanceiroCalculo'
 import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
 
-/** Linha de uma conta projetada: 12 meses + total do ano. */
+/** Linha de uma conta projetada: histórico real + projeção 12 meses + total. */
 export interface LinhaContaProjetada {
   contaId: string
   nome: string
@@ -43,7 +45,10 @@ export interface LinhaContaProjetada {
   classificacao: ClassificacaoDre | 'NaoClassificado'
   centroNome?: string
   ordem?: number | null // ordem manual do DnD de /contas
-  valoresPorMes: number[] // índice 0..11 do ano da projeção
+  /** Valores REAIS por mês do ano-base (mesma classificação da DRE). */
+  historicoPorMes: number[]
+  historicoTotal: number
+  valoresPorMes: number[] // projeção, índice 0..11 do ano da projeção
   total: number
 }
 
@@ -53,14 +58,17 @@ export interface BlocoContaProjetada {
   /** +1 entrada / −1 saída (para a DRE exibir sinal e o fluxo separar). */
   sinal: number
   contas: LinhaContaProjetada[]
-  valoresPorMes: number[] // total do bloco por mês
+  valoresPorMes: number[] // total do bloco por mês (projeção)
   total: number
+  historicoPorMes: number[] // total do bloco por mês (real do ano-base)
+  historicoTotal: number
 }
 
 export interface DetalheContasResultado {
+  anoBase: number
   anoProjecao: number
   blocos: BlocoContaProjetada[]
-  /** Conferência: soma de todas as contas por mês (= projeção agregada). */
+  /** Conferência: soma de todas as contas projetadas por mês. */
   conferenciaPorMes: number[]
 }
 
@@ -101,19 +109,22 @@ export interface FluxoCaixaProjecaoResultado {
   saldoFinal: number
 }
 
+type MetaConta = Omit<
+  LinhaContaProjetada,
+  'historicoPorMes' | 'historicoTotal' | 'valoresPorMes' | 'total'
+>
+
 /**
- * Deriva, do histórico real (matriz DRE), o peso de cada conta dentro do
- * seu grupo DRE: mapa classificação → (contaId → {peso, meta}).
+ * Histórico REAL de cada conta com movimento no ano-base, na ordem oficial
+ * (blocos da DRE → centro de custo → tipo de despesa → conta, ordem já
+ * aplicada pela matriz). Mapa contaId → { meta, valores por mês (assinados) }.
  */
-function pesosPorGrupo(
+function coletarHistoricoContas(
   lancamentos: LancamentoRecord[],
   contas: ContaRecord[],
   planoContas: PlanoContaRecord[] | undefined,
   anoBase: number,
-): Map<
-  string,
-  Map<string, { peso: number; meta: Omit<LinhaContaProjetada, 'valoresPorMes' | 'total'> }>
-> {
+): Map<string, { meta: MetaConta; porMes: number[] }> {
   const mesesAnoBase = Array.from({ length: 12 }, (_, i) => ({
     ano: anoBase,
     mes: i + 1,
@@ -125,86 +136,68 @@ function pesosPorGrupo(
     tipoRelatorio: 'dre',
   })
 
-  const mapa = new Map<
-    string,
-    Map<string, { peso: number; meta: Omit<LinhaContaProjetada, 'valoresPorMes' | 'total'> }>
-  >()
+  const mapa = new Map<string, { meta: MetaConta; porMes: number[] }>()
   const registrar = (
-    bloco: string,
-    contaId: string,
-    nome: string,
-    codigo: string | undefined,
     classificacao: ClassificacaoDre | 'NaoClassificado',
-    centroNome: string | undefined,
-    ordem: number | null | undefined,
-    total: number,
+    c: {
+      id: string
+      nome: string
+      codigo?: string
+      centroNome?: string
+      ordem?: number | null
+      valoresPorMes: Record<string, number>
+    },
   ) => {
-    let porConta = mapa.get(bloco)
-    if (!porConta) {
-      porConta = new Map()
-      mapa.set(bloco, porConta)
+    let entry = mapa.get(c.id)
+    if (!entry) {
+      entry = {
+        meta: {
+          contaId: c.id,
+          nome: c.nome,
+          codigo: c.codigo,
+          classificacao,
+          centroNome: c.centroNome,
+          ordem: c.ordem ?? null,
+        },
+        porMes: Array.from({ length: 12 }, () => 0),
+      }
+      mapa.set(c.id, entry)
     }
-    const atual = porConta.get(contaId)
-    porConta.set(contaId, {
-      peso: (atual?.peso ?? 0) + total,
-      meta: atual?.meta ?? {
-        contaId,
-        nome,
-        codigo,
-        classificacao,
-        centroNome,
-        ordem: ordem ?? null,
-      },
-    })
+    for (let i = 0; i < 12; i += 1) {
+      const chave = `${anoBase}-${String(i + 1).padStart(2, '0')}`
+      entry.porMes[i] += c.valoresPorMes[chave] || 0
+    }
   }
 
   for (const grupo of matriz.grupos) {
-    for (const c of grupo.contas) {
-      registrar(
-        grupo.classificacao,
-        c.id,
-        c.nome,
-        c.codigo,
-        grupo.classificacao,
-        c.centroNome,
-        c.ordem,
-        Math.abs(c.totalPeriodo),
-      )
-    }
+    for (const c of grupo.contas) registrar(grupo.classificacao, c)
   }
-  for (const c of matriz.naoClassificados.contas) {
-    registrar(
-      'NaoClassificado',
-      c.id,
-      c.nome,
-      c.codigo,
-      'NaoClassificado',
-      c.centroNome,
-      c.ordem,
-      Math.abs(c.totalPeriodo),
-    )
-  }
+  for (const c of matriz.naoClassificados.contas) registrar('NaoClassificado', c)
 
-  // Converte total absoluto em peso relativo dentro do bloco.
-  for (const [bloco, porConta] of mapa) {
-    const soma = Array.from(porConta.values()).reduce((s, v) => s + v.peso, 0)
-    if (soma <= 0) {
-      mapa.delete(bloco)
-      continue
-    }
-    for (const [id, v] of porConta) {
-      porConta.set(id, { ...v, peso: v.peso / soma })
-    }
-  }
   return mapa
 }
 
+/** Fator mensal do cenário ativo conforme a natureza do bloco. */
+function fatorDoBloco(
+  classificacao: ClassificacaoDre | 'NaoClassificado',
+  i: number,
+  fatorReceita: number[],
+  fatorFixas: number[],
+): number {
+  if (classificacao === 'Despesa Fixa' || classificacao === 'Despesa Financeira') {
+    return fatorFixas[i]
+  }
+  if (classificacao === 'NaoClassificado') return 1 // média mantida, sem premissa
+  return fatorReceita[i] // Receita, Receita Financeira e Despesa Variável
+}
+
 /**
- * Detalha a projeção ativa CONTA A CONTA: cada grupo agregado do cenário
- * (receita, fixas, variáveis) é rateado entre as contas do grupo na
- * proporção do histórico real. Investimentos não têm conta no plano de
- * contas: ficam fora do detalhe por conta e aparecem apenas na DRE e no
- * Fluxo de Caixa.
+ * Detalha a projeção ativa CONTA A CONTA: cada conta com movimento no
+ * histórico é projetada pela média mensal DELA PRÓPRIA com as premissas do
+ * cenário ativo (fatores mensais derivados da projeção agregada — crescimento
+ * de receita, reajuste de fixas e overrides manuais). Investimentos não têm
+ * conta no plano de contas: ficam fora do detalhe por conta e aparecem apenas
+ * na DRE e no Fluxo de Caixa.
  */
 export function calcularDetalhePorConta(
   historico: HistoricoAno,
@@ -213,56 +206,53 @@ export function calcularDetalhePorConta(
   contas: ContaRecord[],
   planoContas: PlanoContaRecord[] | undefined,
 ): DetalheContasResultado {
-  const pesos = pesosPorGrupo(lancamentos, contas, planoContas, historico.ano)
+  const historicoContas = coletarHistoricoContas(lancamentos, contas, planoContas, historico.ano)
 
-  const linhas = new Map<string, LinhaContaProjetada>()
-  for (const porConta of pesos.values()) {
-    for (const [contaId, { meta }] of porConta) {
-      if (!linhas.has(contaId)) {
-        linhas.set(contaId, {
-          ...meta,
-          valoresPorMes: Array.from({ length: 12 }, () => 0),
-          total: 0,
-        })
-      }
-    }
-  }
+  // Fatores mensais do cenário ativo (mesma base do motor agregado):
+  // receita — média dos meses COM receita; fixas — média simples do ano.
+  const mesesComReceita = historico.meses.filter((m) => m.receita > 0)
+  const receitaBase =
+    mesesComReceita.length > 0
+      ? mesesComReceita.reduce((s, m) => s + m.receita, 0) / mesesComReceita.length
+      : 0
+  const fixasBase = historico.despesasFixasTotal / 12
+  const fatorReceita = projecao.meses.map((m) => (receitaBase > 0 ? m.receita / receitaBase : 0))
+  const fatorFixas = projecao.meses.map((m) => (fixasBase > 0 ? m.despesasFixas / fixasBase : 0))
 
-  // Agregados projetados por mês do cenário ativo.
-  const agregados: Record<string, number[]> = {
-    Receita: projecao.meses.map((m) => m.receita),
-    'Despesa Variável': projecao.meses.map((m) => m.despesasVariaveis),
-    'Despesa Fixa': projecao.meses.map((m) => m.despesasFixas),
-    'Despesa Financeira': Array.from({ length: 12 }, () => 0),
-    'Receita Financeira': Array.from({ length: 12 }, () => 0),
-    NaoClassificado: Array.from({ length: 12 }, () => 0),
-  }
-
-  for (const [bloco, porConta] of pesos) {
-    const agregado = agregados[bloco]
-    if (!agregado) continue
-    for (const [contaId, { peso }] of porConta) {
-      if (peso <= 0) continue
-      const linha = linhas.get(contaId)
-      if (!linha) continue
-      for (let i = 0; i < 12; i += 1) {
-        const parcela = agregado[i] * peso
-        linha.valoresPorMes[i] += parcela
-        linha.total += parcela
-      }
-    }
+  const linhas: LinhaContaProjetada[] = []
+  for (const { meta, porMes } of historicoContas.values()) {
+    // Média mensal da PRÓPRIA conta: meses com movimento (|valor| > 0);
+    // mês sem lançamento não puxa a média. Base em valor absoluto (estornos
+    // de um mês não anulam a base da projeção).
+    const comMovimento = porMes.filter((v) => v !== 0)
+    const base =
+      comMovimento.length > 0
+        ? comMovimento.reduce((s, v) => s + Math.abs(v), 0) / comMovimento.length
+        : 0
+    const valoresPorMes = Array.from({ length: 12 }, (_, i) => {
+      const fator = fatorDoBloco(meta.classificacao, i, fatorReceita, fatorFixas)
+      return base * fator
+    })
+    linhas.push({
+      ...meta,
+      historicoPorMes: [...porMes],
+      historicoTotal: porMes.reduce((s, v) => s + v, 0),
+      valoresPorMes,
+      total: valoresPorMes.reduce((s, v) => s + v, 0),
+    })
   }
 
   // Blocos na ordem oficial da DRE (mesma da tela irmã), com o título oficial.
   const blocos: BlocoContaProjetada[] = []
   const conferenciaPorMes = Array.from({ length: 12 }, () => 0)
   for (const clf of [...GRUPOS_DRE_ORDEM, 'NaoClassificado' as const]) {
-    const contasDoBloco = Array.from(linhas.values())
-      .filter((l) => l.classificacao === clf)
-      .sort((a, b) => compararContasDre(a, b))
+    const contasDoBloco = linhas.filter((l) => l.classificacao === clf)
     if (contasDoBloco.length === 0) continue
     const valoresPorMes = Array.from({ length: 12 }, (_, i) =>
       contasDoBloco.reduce((s, l) => s + l.valoresPorMes[i], 0),
+    )
+    const historicoPorMes = Array.from({ length: 12 }, (_, i) =>
+      contasDoBloco.reduce((s, l) => s + l.historicoPorMes[i], 0),
     )
     for (let i = 0; i < 12; i += 1) conferenciaPorMes[i] += valoresPorMes[i]
     blocos.push({
@@ -275,10 +265,13 @@ export function calcularDetalhePorConta(
       contas: contasDoBloco,
       valoresPorMes,
       total: valoresPorMes.reduce((s, v) => s + v, 0),
+      historicoPorMes,
+      historicoTotal: historicoPorMes.reduce((s, v) => s + v, 0),
     })
   }
 
   return {
+    anoBase: historico.ano,
     anoProjecao: projecao.anoProjecao,
     blocos,
     conferenciaPorMes,
@@ -286,10 +279,10 @@ export function calcularDetalhePorConta(
 }
 
 /**
- * DRE projetada: mesmas linhas/grupos da DRE Gerencial, com os valores do
- * cenário ativo. Resultado = receitas − despesas − investimentos (o
- * investimento não tem conta no plano de contas, mas é despesa do
- * planejamento e entra no resultado, igual à projeção agregada).
+ * DRE projetada: mesmas linhas/grupos da DRE Gerencial, com os valores da
+ * SOMA das contas projetadas (fonte única). Resultado = receitas − despesas
+ * − investimentos (o investimento não tem conta no plano de contas, mas é
+ * despesa do planejamento e entra no resultado, igual à projeção agregada).
  */
 export function calcularDreProjecao(
   detalhe: DetalheContasResultado,
