@@ -484,10 +484,12 @@ export default function AdminUsuarios() {
         .finally(() => loadData())
     } catch (err: any) {
       console.error('Erro ao editar usuário:', err)
+      // Mantém o modal aberto: o admin corrige (ex.: e-mail duplicado) e
+      // salva de novo — nunca sucesso falso.
       toast({
         variant: 'destructive',
         title: 'Erro ao atualizar usuário',
-        description: err?.message || 'Não foi possível salvar as alterações.',
+        description: lerMensagemErro(err) || 'Não foi possível salvar as alterações.',
       })
     } finally {
       setEditing(false)

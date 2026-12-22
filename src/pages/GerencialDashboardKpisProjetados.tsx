@@ -97,7 +97,11 @@ import {
   ROTULO_SEM_CENTRO,
   type DrillDownCentros,
 } from '@/lib/dashboardKpisDrillDown'
-import { refiltrarPorCentro, filtrarHistoricoPorCentro } from '@/lib/dashboardKpisFiltroCentro'
+import {
+  refiltrarPorCentro,
+  filtrarHistoricoPorCentro,
+  filtrarDetalhePorCentro,
+} from '@/lib/dashboardKpisFiltroCentro'
 import { Building2, SlidersHorizontal } from 'lucide-react'
 import {
   ModalDrillDownCentros,
@@ -166,17 +170,8 @@ export default function GerencialDashboardKpisProjetados() {
     setAnoBase(selectedAno)
   }, [selectedAno])
 
-  // Mapa plano_contas.id → nome do centro (mesma fonte do drill-down: a
-  // matriz oficial da DRE resolve centroNome por pc.expand.centro.nome).
-  // Chave do seletor = centroNome exato que o drill-down agrega.
-  const mapaCentroPorPlano = useMemo(() => {
-    const mapa = new Map<string, string>()
-    for (const pc of planoContas) {
-      const nomeCentro = pc.expand?.centro?.nome?.trim()
-      if (nomeCentro) mapa.set(pc.id, nomeCentro)
-    }
-    return mapa
-  }, [planoContas])
+  // Estado do seletor de centro persiste entre trocas de cenário/empresa/ano
+  const [centroFiltro, setCentroFiltro] = useState('todos')
 
   const [lancamentos, setLancamentos] = useState<LancamentoRecord[]>([])
   const [contas, setContas] = useState<ContaRecord[]>([])
@@ -407,36 +402,55 @@ export default function GerencialDashboardKpisProjetados() {
     return calcularDetalhePorConta(historico, projecaoExibida, lancamentos, contas, planoContas)
   }, [historico, projecaoExibida, lancamentos, contas, planoContas])
 
+  // ===== Filtro por Centro de Custo (seletor no cabeçalho) ====================
+  // Valor: 'todos' ou o centroNome exatamente como a lib do drill-down o
+  // produz (linha.centroNome?.trim() || 'Sem Centro'). centroFiltro é
+  // declarado no topo do componente (persiste entre cenários/anos).
+
+  const centrosDisponiveis: string[] = useMemo(() => {
+    if (!detalhePorConta) return []
+    const nomes = new Set<string>()
+    for (const bloco of detalhePorConta.blocos) {
+      for (const conta of bloco.contas) {
+        nomes.add(conta.centroNome?.trim() || 'Sem Centro')
+      }
+    }
+    return Array.from(nomes).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  }, [detalhePorConta])
+
+  const centroValido = centroFiltro === 'todos' || centrosDisponiveis.includes(centroFiltro)
+
+  const nomeCentroFiltrado = centroFiltro === 'todos' ? null : centroValido ? centroFiltro : null
+
   const historicoFiltrado: HistoricoAno | null = useMemo(() => {
-    if (!historico || !centroValido || centroFiltro === 'todos') return historico
-    return filtrarHistoricoPorCentro(
-      historico,
-      lancamentos,
-      contas,
-      mapaCentroPorPlano,
-      centroFiltro,
-    )
-  }, [historico, centroFiltro, centroValido, lancamentos, contas, mapaCentroPorPlano])
+    if (!historico || !detalhePorConta) return historico
+    return filtrarHistoricoPorCentro(historico, detalhePorConta, centroFiltro)
+  }, [historico, detalhePorConta, centroFiltro])
 
   const projecaoFiltrada: PlanejamentoFinanceiroResultado | null = useMemo(() => {
-    if (!detalhePorConta || !projecaoExibida || !premissasEfetivas || !centroValido)
-      return projecaoExibida
+    if (!detalhePorConta || !projecaoExibida || !premissasEfetivas) return projecaoExibida
     return refiltrarPorCentro(detalhePorConta, projecaoExibida, premissasEfetivas, centroFiltro)
-  }, [detalhePorConta, projecaoExibida, premissasEfetivas, centroFiltro, centroValido])
+  }, [detalhePorConta, projecaoExibida, premissasEfetivas, centroFiltro])
 
   const dreProjecao = useMemo(() => {
     if (!detalhePorConta || !projecaoFiltrada) return null
-    return calcularDreProjecao(detalhePorConta, projecaoFiltrada)
-  }, [detalhePorConta, projecaoFiltrada])
+    if (centroFiltro === 'todos') return calcularDreProjecao(detalhePorConta, projecaoFiltrada)
+    return calcularDreProjecao(
+      filtrarDetalhePorCentro(detalhePorConta, centroFiltro),
+      projecaoFiltrada,
+    )
+  }, [detalhePorConta, projecaoFiltrada, centroFiltro])
 
   const fluxoCaixaProjecao = useMemo(() => {
     if (!detalhePorConta || !projecaoFiltrada || !premissasEfetivas) return null
     return calcularFluxoCaixaProjecao(
-      detalhePorConta,
+      centroFiltro === 'todos'
+        ? detalhePorConta
+        : filtrarDetalhePorCentro(detalhePorConta, centroFiltro),
       projecaoFiltrada,
       premissasEfetivas.saldoInicialCaixa,
     )
-  }, [detalhePorConta, projecaoFiltrada, premissasEfetivas])
+  }, [detalhePorConta, projecaoFiltrada, premissasEfetivas, centroFiltro])
 
   // ===== Drill-down por centro de custo (MESMA projeção conta a conta) ========
   // Calculado sempre no topo (nunca condicional — regra de hooks do app): deriva
@@ -457,11 +471,8 @@ export default function GerencialDashboardKpisProjetados() {
   // Com 'todos' é a mesma projeção inteira (comportamento idêntico ao anterior);
   // com um centro selecionado, o kpis/pxr derivam do histórico+projeção do centro.
   const kpis = useMemo(
-    () =>
-      historicoFiltrado && projecaoFiltrada
-        ? calcularKpisProjetados(historicoFiltrado, projecaoFiltrada)
-        : null,
-    [historicoFiltrado, projecaoFiltrada],
+    () => (projecaoFiltrada ? calcularKpisProjetados(projecaoFiltrada) : null),
+    [projecaoFiltrada],
   )
   const pxr = useMemo(
     () =>
@@ -470,23 +481,6 @@ export default function GerencialDashboardKpisProjetados() {
         : null,
     [historicoFiltrado, projecaoFiltrada],
   )
-
-  // ===== Filtro por Centro de Custo (seletor no cabeçalho) ====================
-  // Valor: 'todos' ou o centroNome exatamente como a lib do drill-down o
-  // produz (linha.centroNome?.trim() || 'Sem Centro'). Estado persistente:
-  // trocar de cenário/empresa/ano NÃO reseta o seletor (recalcula junto).
-  const [centroFiltro, setCentroFiltro] = useState('todos')
-
-  const centrosDisponiveis: string[] = useMemo(() => {
-    if (!drillDownCentros) return []
-    const nomes = new Set<string>()
-    for (const item of drillDownCentros.itens) nomes.add(item.centroNome)
-    return Array.from(nomes).sort((a, b) => a.localeCompare(b, 'pt-BR'))
-  }, [drillDownCentros])
-
-  const centroValido = centroFiltro === 'todos' || centrosDisponiveis.includes(centroFiltro)
-
-  const nomeCentroFiltrado = centroFiltro === 'todos' ? null : centroValido ? centroFiltro : null
 
   const empresaNome =
     isGrupoAtivo && grupoAtivo

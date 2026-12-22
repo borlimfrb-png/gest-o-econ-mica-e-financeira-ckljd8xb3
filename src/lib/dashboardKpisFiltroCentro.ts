@@ -28,9 +28,6 @@ import {
   type ClassificacaoDre,
 } from './dreGerencialTypes'
 import type { HistoricoAno, PlanejamentoFinanceiroResultado } from './planejamentoFinanceiroCalculo'
-import type { LancamentoRecord, ContaRecord, PlanoContaRecord } from '@/types/finance'
-import { calcularHistoricoAno } from './planejamentoFinanceiroCalculo'
-import { calcularDreGerencialMatriz } from './dreGerencialCalculo'
 
 const ZEROS12 = Array.from({ length: 12 }, () => 0)
 
@@ -101,53 +98,27 @@ export function filtrarDetalhePorCentro(
 }
 
 /**
- * Histórico real refiltrado (ano informado) a partir dos lançamentos, com a
- * MESMA matriz oficial da DRE (calcularDreGerencialMatriz) que o motor usa —
- * regras de estorno, exclusões e plano de contas idênticas. O centro de cada
+ * Histórico real refiltrado a partir do detalhe conta a conta (mesma cadeia
+ * do motor), só as contas do centro selecionado. O centro de cada
  * conta vem do plano de contas (plano_contas.centro → expand.centro.nome),
  * mesma regra do drill-down: sem centro = fora ('Sem Centro' nunca entra aqui).
  */
 function calcularHistoricoDoDetalhe(
-  lancamentos: LancamentoRecord[],
-  contas: ContaRecord[],
-  planoContas: PlanoContaRecord[],
-  ano: number,
+  historicoCompleto: HistoricoAno,
+  detalhe: DetalheContasResultado,
   centroNome: string,
 ): HistoricoAno {
-  const historicoCompleto = calcularHistoricoAno(lancamentos, contas, planoContas, ano)
-
   const alvo = centroNome.trim()
   if (!alvo || alvo === 'Sem Centro') return historicoCompleto
 
-  const mesesAno = Array.from({ length: 12 }, (_, i) => ({
-    ano,
-    mes: i + 1,
-    chave: `${ano}-${String(i + 1).padStart(2, '0')}`,
-    rotuloCurto: '',
-    rotuloCompleto: '',
-  }))
-  const matriz = calcularDreGerencialMatriz(lancamentos, contas, mesesAno, planoContas, {
-    tipoRelatorio: 'dre',
-  })
-
-  const soContasDoCentro = (contasGrupo: Array<{ centroNome?: string; totalPeriodo: number }>) =>
-    contasGrupo.filter((c) => (c.centroNome?.trim() || 'Sem Centro') === alvo)
+  const det = filtrarDetalhePorCentro(detalhe, alvo)
+  const somaBlocoMes = (clf: ClassificacaoDre, i: number) =>
+    det.blocos.filter((b) => b.classificacao === clf).reduce((s, b) => s + b.valoresPorMes[i], 0)
 
   const meses = historicoCompleto.meses.map((m, i) => {
-    const chave = `${ano}-${String(i + 1).padStart(2, '0')}`
-    const receita = soContasDoCentro(
-      matriz.grupos.find((g) => g.classificacao === 'Receita')?.contas ?? [],
-    ).reduce((s, c) => s + (c.valoresPorMes[chave] || 0), 0)
-    const despesasVariaveis = soContasDoCentro(
-      matriz.grupos.find((g) => g.classificacao === 'Despesa Variável')?.contas ?? [],
-    ).reduce((s, c) => s + (c.valoresPorMes[chave] || 0), 0)
-    const despesasFixas = soContasDoCentro(
-      matriz.grupos
-        .filter(
-          (g) => g.classificacao === 'Despesa Fixa' || g.classificacao === 'Despesa Financeira',
-        )
-        .flatMap((g) => g.contas),
-    ).reduce((s, c) => s + (c.valoresPorMes[chave] || 0), 0)
+    const receita = somaBlocoMes('Receita', i)
+    const despesasVariaveis = somaBlocoMes('Despesa Variável', i)
+    const despesasFixas = somaBlocoMes('Despesa Fixa', i) + somaBlocoMes('Despesa Financeira', i)
     const margemContribuicao = receita - despesasVariaveis
     const margemContribuicaoPct = receita > 0 ? (margemContribuicao / receita) * 100 : null
     // PE = Fixas ÷ MC% — somente com MC% positiva (regra contábil da tela irmã)
@@ -157,7 +128,7 @@ function calcularHistoricoDoDetalhe(
         : null
 
     return {
-      chave,
+      chave: m.chave,
       label: m.label,
       receita,
       despesasFixas,
@@ -188,7 +159,7 @@ function calcularHistoricoDoDetalhe(
   const pesValidos = meses.map((m) => m.pontoEquilibrio).filter((v): v is number => v !== null)
 
   return {
-    ano,
+    ano: historicoCompleto.ano,
     meses,
     receitaTotal,
     despesasFixasTotal,
@@ -205,40 +176,15 @@ function calcularHistoricoDoDetalhe(
 }
 
 /**
- * Histórico real do ano-base refiltrado: mesma matriz oficial da DRE, só
+ * Histórico real do ano-base refiltrado: mesma cadeia, só
  * contas do centro selecionado.
  */
 export function filtrarHistoricoPorCentro(
-  _historico: HistoricoAno,
-  lancamentos: LancamentoRecord[],
-  contas: ContaRecord[],
-  planoContas: PlanoContaRecord[],
+  historico: HistoricoAno,
+  detalhe: DetalheContasResultado,
   centroNome: string,
 ): HistoricoAno {
-  const alvo = centroNome.trim()
-  if (!alvo) return _historico
-  void _historico.ano
-  return calcularHistoricoDoDetalhe(lancamentos, contas, planoContas, _historico.ano, centroNome)
-}
-
-/**
- * Realizado do ano da PROJEÇÃO refiltrado (alimentado ao comparativo P×R):
- * mesma cadeia, meses do ano seguinte ao ano-base.
- */
-export function filtrarRealizadoProximoPorCentro(
-  lancamentosRealizado: LancamentoRecord[],
-  contas: ContaRecord[],
-  planoContas: PlanoContaRecord[],
-  anoRealizado: number,
-  centroNome: string,
-): HistoricoAno {
-  return calcularHistoricoDoDetalhe(
-    lancamentosRealizado,
-    contas,
-    planoContas,
-    anoRealizado,
-    centroNome,
-  )
+  return calcularHistoricoDoDetalhe(historico, detalhe, centroNome)
 }
 
 /**
