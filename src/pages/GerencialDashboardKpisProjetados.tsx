@@ -456,10 +456,14 @@ export default function GerencialDashboardKpisProjetados() {
   // Calculado sempre no topo (nunca condicional — regra de hooks do app): deriva
   // do detalhePorConta do cenário ativo, então trocar cenário/empresa/ano
   // recalcula junto. O modal apenas consome o resultado pronto.
-  const drillDownCentros: DrillDownCentros | null = useMemo(
-    () => (detalhePorConta ? calcularDrillDownCentros(detalhePorConta) : null),
-    [detalhePorConta],
-  )
+  const drillDownCentros: DrillDownCentros | null = useMemo(() => {
+    if (!detalhePorConta) return null
+    const fonte =
+      centroFiltro === 'todos'
+        ? detalhePorConta
+        : filtrarDetalhePorCentro(detalhePorConta, centroFiltro)
+    return calcularDrillDownCentros(fonte)
+  }, [detalhePorConta, centroFiltro])
   const [drillAberto, setDrillAberto] = useState(false)
   const [kpiDrill, setKpiDrill] = useState<KpiDrill>('receita')
   const abrirDrill = useCallback((kpi: KpiDrill) => {
@@ -866,7 +870,7 @@ export default function GerencialDashboardKpisProjetados() {
           onOpenChange={setDrillAberto}
           kpi={kpiDrill}
           drill={drillDownCentros}
-          meses={projecaoExibida.meses}
+          meses={projecaoFiltrada.meses}
           nomeEmpresa={empresaNome}
           anoProjecao={projecaoExibida.anoProjecao}
           carregando={false}
@@ -890,7 +894,7 @@ export default function GerencialDashboardKpisProjetados() {
                   Detalhe por centro
                 </Button>
               </div>
-              <GraficoProjecaoMensal meses={projecaoExibida.meses} />
+              <GraficoProjecaoMensal meses={projecaoFiltrada.meses} />
             </CardContent>
           </Card>
           <Card>
@@ -909,7 +913,7 @@ export default function GerencialDashboardKpisProjetados() {
                   Detalhe por centro
                 </Button>
               </div>
-              <GraficoComposicaoDespesas meses={projecaoExibida.meses} />
+              <GraficoComposicaoDespesas meses={projecaoFiltrada.meses} />
             </CardContent>
           </Card>
         </div>
@@ -919,14 +923,14 @@ export default function GerencialDashboardKpisProjetados() {
           <Card>
             <CardContent className="pt-4">
               <h3 className="mb-3 text-sm font-semibold">
-                Projeção mês a mês — {projecaoExibida.anoProjecao}
+                Projeção mês a mês — {projecaoFiltrada.anoProjecao}
               </h3>
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/40">
                       <TableHead className="sticky left-0 bg-muted/40 text-xs">Linha</TableHead>
-                      {projecaoExibida.meses.map((m) => (
+                      {projecaoFiltrada.meses.map((m) => (
                         <TableHead key={m.indice} className="text-center text-xs">
                           {m.label}
                         </TableHead>
@@ -951,7 +955,7 @@ export default function GerencialDashboardKpisProjetados() {
                         <TableCell className="sticky left-0 bg-background text-xs font-medium">
                           {nome}
                         </TableCell>
-                        {projecaoExibida.meses.map((m) => {
+                        {projecaoFiltrada.meses.map((m) => {
                           const bruto = m[campo] as number | null
                           return (
                             <TableCell
@@ -974,23 +978,23 @@ export default function GerencialDashboardKpisProjetados() {
                         })}
                         <TableCell className="bg-slate-50 text-right text-xs font-semibold tabular-nums">
                           {campo === 'margemPct'
-                            ? fmtPct(projecaoExibida.margemMediaPct)
+                            ? fmtPct(projecaoFiltrada.margemMediaPct)
                             : campo === 'caixaAcumulado'
-                              ? fmtMoeda(projecaoExibida.caixaFinal)
+                              ? fmtMoeda(projecaoFiltrada.caixaFinal)
                               : campo === 'pontoEquilibrio'
-                                ? projecaoExibida.pontoEquilibrioMedio === null
+                                ? projecaoFiltrada.pontoEquilibrioMedio === null
                                   ? '—'
-                                  : fmtMoeda(projecaoExibida.pontoEquilibrioMedio)
+                                  : fmtMoeda(projecaoFiltrada.pontoEquilibrioMedio)
                                 : fmtMoeda(
                                     campo === 'receita'
-                                      ? projecaoExibida.receitaTotal
+                                      ? projecaoFiltrada.receitaTotal
                                       : campo === 'despesasFixas'
-                                        ? projecaoExibida.despesasFixasTotal
+                                        ? projecaoFiltrada.despesasFixasTotal
                                         : campo === 'despesasVariaveis'
-                                          ? projecaoExibida.despesasVariaveisTotal
+                                          ? projecaoFiltrada.despesasVariaveisTotal
                                           : campo === 'investimentos'
-                                            ? projecaoExibida.investimentosTotal
-                                            : projecaoExibida.resultadoTotal,
+                                            ? projecaoFiltrada.investimentosTotal
+                                            : projecaoFiltrada.resultadoTotal,
                                   )}
                         </TableCell>
                       </TableRow>
@@ -1015,7 +1019,7 @@ export default function GerencialDashboardKpisProjetados() {
                     <TableHeader>
                       <TableRow className="bg-muted/40">
                         <TableHead className="sticky left-0 bg-muted/40 text-xs">Linha</TableHead>
-                        {projecaoExibida.meses.map((m) => (
+                        {projecaoFiltrada.meses.map((m) => (
                           <TableHead key={m.indice} className="text-center text-xs">
                             {m.label}
                           </TableHead>
@@ -1094,7 +1098,7 @@ export default function GerencialDashboardKpisProjetados() {
             <Card>
               <CardContent className="pt-4">
                 <h3 className="mb-3 text-sm font-semibold">
-                  Fluxo de caixa projetado — {projecaoExibida.anoProjecao}
+                  Fluxo de caixa projetado — {projecaoFiltrada.anoProjecao}
                 </h3>
                 <div className="overflow-x-auto">
                   <Table>
@@ -1144,10 +1148,10 @@ export default function GerencialDashboardKpisProjetados() {
                         <TableCell
                           colSpan={12}
                           className={`text-right text-sm font-bold tabular-nums ${
-                            projecaoExibida.caixaFinal >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                            projecaoFiltrada.caixaFinal >= 0 ? 'text-emerald-600' : 'text-rose-600'
                           }`}
                         >
-                          {fmtMoeda(projecaoExibida.caixaFinal)}
+                          {fmtMoeda(projecaoFiltrada.caixaFinal)}
                         </TableCell>
                       </TableRow>
                     </TableFooter>

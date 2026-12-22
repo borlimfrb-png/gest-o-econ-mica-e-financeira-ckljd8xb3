@@ -100,7 +100,7 @@ export interface DadosCnpj {
 }
 
 export type ResultadoCnpj =
-  | { ok: true; dados: DadosCnpj }
+  | { ok: true; dados: DadosCnpj; motivo?: undefined }
   | { ok: false; motivo: 'invalido' | 'nao_encontrado' | 'falha' | 'nao_configurado' }
 
 /** Converte "SAO SEBASTIAO DO CAI" em "São Sebastião do Cai" (mantém siglas curtas). */
@@ -215,7 +215,7 @@ export interface EnderecoCep {
 }
 
 export type ResultadoCep =
-  | { ok: true; endereco: EnderecoCep }
+  | { ok: true; endereco: EnderecoCep; motivo?: undefined }
   | { ok: false; motivo: 'incompleto' | 'nao_encontrado' | 'falha' }
 
 /**
