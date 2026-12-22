@@ -103,6 +103,9 @@ const SetoresMercado = lazy(() => import('./pages/SetoresMercado'))
 const CadastroSetores = lazy(() => import('./pages/CadastroSetores'))
 const PlanejamentoEconomico = lazy(() => import('./pages/PlanejamentoEconomico'))
 const PlanejamentoFinanceiro12Meses = lazy(() => import('./pages/PlanejamentoFinanceiro12Meses'))
+const GerencialDashboardKpisProjetados = lazy(
+  () => import('./pages/GerencialDashboardKpisProjetados'),
+)
 const AnaliseGeral = lazy(() => import('./pages/AnaliseGeral'))
 const Configuracoes = lazy(() => import('./pages/Configuracoes'))
 const GruposEmpresariais = lazy(() => import('./pages/GruposEmpresariais'))
@@ -943,6 +946,14 @@ const App = () => (
                           element={
                             <ModuloRoute modulo="gerencial_planejamento_financeiro_12m">
                               <PlanejamentoFinanceiro12Meses />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gerencial/dashboard-kpis-projetados"
+                          element={
+                            <ModuloRoute modulo="gerencial_dashboard_kpis_projetados">
+                              <GerencialDashboardKpisProjetados />
                             </ModuloRoute>
                           }
                         />
