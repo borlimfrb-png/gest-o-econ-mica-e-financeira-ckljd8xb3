@@ -3,20 +3,19 @@
  *
  * Deriva da MESMA projeção conta a conta (DetalheContasResultado → DRE
  * projetada → Fluxo de Caixa) usada pela tela inteira: dado o nome do centro
- * (a MESMA chave do drill-down — dashboardKpisDrillDown), devolve um
- * PlanejamentoFinanceiroResultado com apenas as contas daquele centro, mais o
- * histórico real do ano-base e o realizado do ano da projeção refiltrados —
+ * (a MESMA chave do drill-down — dashboardKpisDrillDown), devolve a projeção,
+ * o histórico real do ano-base e o realizado do ano da projeção refiltrados —
  * e os calculadores OFICIAIS (calcularDreProjecao /
- * calcularFluxoCaixaProjecao / calcularKpisProjetados) rodam em cima dele, sem
+ * calcularFluxoCaixaProjecao / calcularKpisProjetados) rodam em cima deles, sem
  * tocar no motor e SEM nova consulta ao banco.
  *
- * Regra de natureza idêntica ao drill-down:
+ * Regra de natureza idêntica ao drill-down (dashboardKpisDrillDown):
  *  - Receita / Receita Financeira → receitas do centro (+);
  *  - Despesa Variável / Fixa / Financeira → despesas do centro (–);
  *  - Não classificadas → fora do resultado (igual à DRE projetada).
  * Investimentos não têm conta, logo não pertencem a centro: ficam 0 no
- * resultado filtrado (com "Todos os centros" a tela segue usando a projeção
- * original, comportamento atual preservado).
+ * resultado filtrado (com 'todos' a tela segue usando a projeção original,
+ * comportamento atual preservado).
  *
  * Formatação fica no render (Intl pt-BR) — a lib devolve números puros.
  */
@@ -24,10 +23,12 @@
 import type { DetalheContasResultado, BlocoContaProjetada } from './planejamentoFinanceiroDetalhe'
 import {
   GRUPOS_DRE_ORDEM,
+  TITULOS_GRUPOS_DRE,
   SINAL_MULTIPLICADOR_GRUPO,
   type ClassificacaoDre,
 } from './dreGerencialTypes'
 import type { HistoricoAno, PlanejamentoFinanceiroResultado } from './planejamentoFinanceiroCalculo'
+import type { LancamentoRecord, ContaRecord, PlanoContaRecord } from '@/types/finance'
 
 const ZEROS12 = Array.from({ length: 12 }, () => 0)
 
@@ -50,8 +51,8 @@ function blocoVazio(clf: ClassificacaoDre | 'NaoClassificado'): BlocoContaProjet
     titulo:
       clf === 'NaoClassificado'
         ? 'Não Classificados (requer classificação no plano de contas)'
-        : undefined,
-    sinal: clf === 'NaoClassificado' ? -1 : SINAL_MULTIPLICADOR_GRUPO[clf],
+        : TITULOS_GRUPOS_DRE[clf as ClassificacaoDre],
+    sinal: clf === 'NaoClassificado' ? -1 : SINAL_MULTIPLICADOR_GRUPO[clf as ClassificacaoDre],
     contas: [],
     valoresPorMes: [...ZEROS12],
     total: 0,
@@ -88,7 +89,7 @@ export function filtrarDetalhePorCentro(
     blocos.push({
       classificacao: clf,
       titulo: origem?.titulo ?? blocoVazio(clf).titulo,
-      sinal: clf === 'NaoClassificado' ? -1 : SINAL_MULTIPLICADOR_GRUPO[clf],
+      sinal: clf === 'NaoClassificado' ? -1 : SINAL_MULTIPLICADOR_GRUPO[clf as ClassificacaoDre],
       contas,
       valoresPorMes,
       total: valoresPorMes.reduce((s, v) => s + v, 0),
@@ -109,85 +110,73 @@ export function filtrarDetalhePorCentro(
   }
 }
 
-/** Histórico real do ano-base refiltrado: mesmas chaves do motor, só contas do centro. */
-export function calcularHistoricoCentro(
-  detalhe: DetalheContasResultado,
+/**
+ * Histórico real do ano-base refiltrado: mesmas chaves do motor, só contas do
+ * centro. O centro de cada lançamento vem do plano de contas (mesma regra do
+ * drill-down: plano_contas.centro → expand.centro.nome; sem centro = fora).
+ */
+export function filtrarHistoricoPorCentro(
+  historico: HistoricoAno,
+  lancamentos: LancamentoRecord[],
+  contas: ContaRecord[],
+  planoContas: PlanoContaRecord[],
   centroNome: string,
 ): HistoricoAno {
-  const det = filtrarDetalhePorCentro(detalhe, centroNome)
-  const bloco = (clf: ClassificacaoDre) =>
-    det.blocos.find((b) => b.classificacao === clf) ?? blocoVazio(clf)
+  const alvo = centroNome.trim()
+  if (!alvo) return historico
 
-  const receitaPorMes = [...bloco('Receita').historicoPorMes]
-  const receitaFinPorMes = [...bloco('Receita Financeira').historicoPorMes]
-  const varPorMes = [...bloco('Despesa Variável').historicoPorMes]
-  const fixaPorMes = [...bloco('Despesa Fixa').historicoPorMes]
-  const finPorMes = [...bloco('Despesa Financeira').historicoPorMes]
-
-  const receitaTotal = [...receitaPorMes, ...receitaFinPorMes].reduce((s, v) => s + v, 0)
-  const despesasFixasTotal = [...fixaPorMes, ...finPorMes].reduce((s, v) => s + v, 0)
-  const despesasVariaveisTotal = varPorMes.reduce((s, v) => s + v, 0)
-
-  const meses = receitaPorMes.map((_, i) => {
-    const receita = receitaPorMes[i] + receitaFinPorMes[i]
-    const despesasFixas = fixaPorMes[i] + finPorMes[i]
-    const despesasVariaveis = varPorMes[i]
-    const margemContribuicao = receita - despesasVariaveis
-    const margemContribuicaoPct = receita > 0 ? (margemContribuicao / receita) * 100 : null
-    // PE = Fixas ÷ MC% — mesma regra contábil do motor original.
-    const pontoEquilibrio =
-      margemContribuicaoPct !== null && margemContribuicaoPct > 0 && despesasFixas > 0
-        ? despesasFixas / (margemContribuicaoPct / 100)
-        : null
-    return {
-      chave: `${detalhe.anoBase}-${String(i + 1).padStart(2, '0')}`,
-      label: '',
-      receita,
-      despesasFixas,
-      despesasVariaveis,
-      resultado: receita - despesasFixas - despesasVariaveis,
-      margemContribuicao,
-      margemContribuicaoPct,
-      pontoEquilibrio,
-    }
-  })
-
-  const pesValidos = meses.map((m) => m.pontoEquilibrio).filter((v): v is number => v !== null)
-  const mesesComReceita = meses.filter((m) => m.receita > 0)
-
-  return {
-    ano: detalhe.anoBase,
-    meses,
-    receitaTotal,
-    despesasFixasTotal,
-    despesasVariaveisTotal,
-    resultadoTotal: receitaTotal - despesasFixasTotal - despesasVariaveisTotal,
-    pontoEquilibrioMedio:
-      pesValidos.length > 0 ? pesValidos.reduce((s, v) => s + v, 0) / pesValidos.length : null,
-    margemContribuicaoMediaPct:
-      receitaTotal > 0 ? ((receitaTotal - despesasVariaveisTotal) / receitaTotal) * 100 : null,
-    // Campos de tendência/premissa não são usados pelo filtro (a projeção já
-    // vem do detalhe por conta); zeros mantêm o tipo HistoricoAno íntegro.
-    crescimentoReceitaSugerido: 0,
-    percVariaveisHistorico: receitaTotal > 0 ? (despesasVariaveisTotal / receitaTotal) * 100 : 0,
-    temDados: receitaTotal !== 0 || despesasFixasTotal !== 0 || despesasVariaveisTotal !== 0,
-  }
+  const detalhe = calcularDetalheAnoBase(lancamentos, contas, planoContas, historico.ano)
+  return calcularHistoricoDoDetalhe(detalhe, alvo, historico.ano)
 }
 
 /**
- * Resultado "final" do centro, na MESMA estrutura que a tela consome
- * (tabelas mês a mês, KPIs, gráficos). Investimentos do centro = 0 (conta de
- * investimento não tem centro no plano de contas). O caixa acumulado do centro
- * começa do saldo inicial de caixa da premissa (o caixa é único da empresa; o
- * filtro mostra a contribuição do centro para ele).
+ * Realizado do ano da PROJEÇÃO refiltrado (alimentado ao comparativo P×R):
+ * mesma cadeia, meses do ano seguinte ao ano-base.
  */
-export function calcularProjecaoCentro(
+export function filtrarRealizadoProximoPorCentro(
+  lancamentosRealizado: LancamentoRecord[],
+  contas: ContaRecord[],
+  planoContas: PlanoContaRecord[],
+  anoRealizado: number,
+  centroNome: string,
+): HistoricoAno {
+  const alvo = centroNome.trim()
+  const detalhe = calcularDetalheAnoBase(lancamentosRealizado, contas, planoContas, anoRealizado)
+  return calcularHistoricoDoDetalhe(detalhe, alvo, anoRealizado)
+}
+
+/**
+ * Histórico do ano informado a partir dos lançamentos, com a MESMA matriz
+ * oficial da DRE (calcularDreGerencialMatriz) que o motor usa — regras de
+ * estorno, exclusões e plano de contas idênticas, sem recalcular divergente.
+ */
+function calcularDetalheAnoBase(
+  lancamentos: LancamentoRecord[],
+  contas: ContaRecord[],
+  planoContas: PlanoContaRecord[],
+  ano: number,
+): DetalheContasResultado {
+  const detalheAno = calcularDetalhePorContaDeHistorico(lancamentos, contas, planoContas, ano)
+  return detalheAno
+}
+
+/**
+ * Refiltra a projeção do cenário ativo para UM centro (string vazia = todos):
+ * devolve o PlanejamentoFinanceiroResultado com apenas as contas daquele
+ * centro — KPIs, DRE projetada e Fluxo de Caixa oficiais rodam em cima dele.
+ * O caixa acumulado do centro começa do saldo inicial de caixa da premissa (o
+ * caixa é único da empresa; o filtro mostra a contribuição do centro para ele).
+ */
+export function refiltrarPorCentro(
   detalhe: DetalheContasResultado,
   projecao: PlanejamentoFinanceiroResultado,
+  premissas: { saldoInicialCaixa: number },
   centroNome: string,
-  saldoInicialCaixa: number,
 ): PlanejamentoFinanceiroResultado {
-  const det = filtrarDetalhePorCentro(detalhe, centroNome)
+  const alvo = centroNome.trim()
+  if (!alvo) return projecao
+
+  const det = filtrarDetalhePorCentro(detalhe, alvo)
   const bloco = (clf: ClassificacaoDre) =>
     det.blocos.find((b) => b.classificacao === clf) ?? blocoVazio(clf)
 
@@ -213,18 +202,17 @@ export function calcularProjecaoCentro(
       investimentos,
       resultado,
       margemPct: receita > 0 ? (resultado / receita) * 100 : null,
-      caixaAcumulado: saldoInicialCaixa + resultado, // base do caixa do centro
+      caixaAcumulado: premissas.saldoInicialCaixa + resultado, // base do caixa do centro
       pontoEquilibrio: null, // recalculado abaixo pela MC% do centro
     }
   })
 
-  // Ponto de equilíbrio do centro: PE do mês seguinte não existe no motor
-  // agregado por conta — deriva da MC% média do centro (mesma regra contábil:
-  // Fixas ÷ MC%), aplicada mês a mês; sem MC% positiva, null.
+  // Ponto de equilíbrio do centro: deriva da MC% média do centro (mesma regra
+  // contábil: Fixas ÷ MC%), aplicada mês a mês; sem MC% positiva, null.
   const receitaTotal = meses.reduce((s, m) => s + m.receita, 0)
   const despesasFixasTotal = meses.reduce((s, m) => s + m.despesasFixas, 0)
   const despesasVariaveisTotal = meses.reduce((s, m) => s + m.despesasVariaveis, 0)
-  const investimentosTotal = meses.reduce((s, m) => s + m.investimentos, 0)
+  const investimentosTotal = 0
   const despesasTotais = despesasFixasTotal + despesasVariaveisTotal + investimentosTotal
 
   const mcMediaPct =
@@ -247,6 +235,6 @@ export function calcularProjecaoCentro(
     margemMediaPct:
       receitaTotal > 0 ? ((receitaTotal - despesasTotais) / receitaTotal) * 100 : null,
     pontoEquilibrioMedio: peMensal,
-    caixaFinal: saldoInicialCaixa + (receitaTotal - despesasTotais),
+    caixaFinal: premissas.saldoInicialCaixa + (receitaTotal - despesasTotais),
   }
 }
