@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, Navigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { empresasService, balancosService } from '@/services/financeService'
@@ -244,6 +244,7 @@ export default function Empresas() {
   // CEP: preenchimento automático de endereço (ViaCEP)
   const [buscandoCep, setBuscandoCep] = useState(false)
   const [cepErro, setCepErro] = useState<string | null>(null)
+  const consultaCepRef = useRef(0)
 
   const loadData = async () => {
     try {
@@ -331,12 +332,15 @@ export default function Empresas() {
     setCepErro(null)
     const d = somenteDigitos(valor)
     if (d.length !== 8) {
-      if (d.length > 0 && d.length < 8) setCepErro(null)
       return
     }
+    // Só a resposta da última consulta vale: se o usuário trocar o CEP enquanto
+    // a requisição anterior está em curso, a resposta antiga é descartada.
+    const consultaAtual = ++consultaCepRef.current
     setBuscandoCep(true)
     try {
       const r = await buscarCep(d)
+      if (consultaAtual !== consultaCepRef.current) return
       if (!r.ok) {
         setCepErro(
           r.motivo === 'nao_encontrado'
@@ -348,19 +352,19 @@ export default function Empresas() {
       const e = r.endereco
       setFormData((prev) => ({
         ...prev,
-        logradouro: e.logradouro || prev.logradouro,
-        bairro: e.bairro || prev.bairro,
-        cidade: e.cidade || prev.cidade,
-        estado: (e.estado as UfEmpresa) || prev.estado,
-        complemento: prev.complemento || '',
+        logradouro: e.logradouro,
+        bairro: e.bairro,
+        cidade: e.cidade,
+        estado: e.estado as UfEmpresa,
       }))
       setFormErrors((prev) => ({
         ...prev,
         cidade: undefined,
         estado: undefined,
+        cep: undefined,
       }))
     } finally {
-      setBuscandoCep(false)
+      if (consultaAtual === consultaCepRef.current) setBuscandoCep(false)
     }
   }
 
