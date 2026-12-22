@@ -171,16 +171,7 @@ const EMPTY_FORM: EmpresaFormData = {
 
 type FieldErrors = Partial<Record<keyof EmpresaFormData | 'general', string>>
 
-// Máscaras
-const formatCnpjMask = (v: string) => {
-  const d = v.replace(/\D/g, '').slice(0, 14)
-  return d
-    .replace(/^(\d{2})(\d)/, '$1.$2')
-    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
-    .replace(/\.(\d{3})(\d)/, '.$1/$2')
-    .replace(/(\d{4})(\d)/, '$1-$2')
-}
-
+// Máscaras (a do CNPJ vem de @/lib/cnpjCep, compartilhada com os testes)
 const formatCepMask = (v: string) => {
   const d = v.replace(/\D/g, '').slice(0, 8)
   return d.replace(/^(\d{5})(\d)/, '$1-$2')
@@ -290,6 +281,7 @@ export default function Empresas() {
     setEditingEmpresa(null)
     setFormData(EMPTY_FORM)
     setFormErrors({})
+    setCepErro(null)
     setModalOpen(true)
   }
 
@@ -323,6 +315,7 @@ export default function Empresas() {
       emitir_nota_fiscal: Boolean(empresa.emitir_nota_fiscal),
     })
     setFormErrors({})
+    setCepErro(null)
     setModalOpen(true)
   }
 
@@ -402,6 +395,14 @@ export default function Empresas() {
     // Estado
     if (!formData.estado) {
       errors.estado = 'Selecione o estado (UF)'
+    }
+
+    // CEP (opcional, mas se preenchido precisa ter 8 dígitos)
+    if (formData.cep.trim()) {
+      const cepDigitos = somenteDigitos(formData.cep)
+      if (cepDigitos.length !== 8) {
+        errors.cep = 'CEP deve conter 8 dígitos'
+      }
     }
 
     // Validação de datas do contrato: se ambas preenchidas, fim não pode ser anterior a início
@@ -1225,8 +1226,10 @@ export default function Empresas() {
                         </span>
                       )}
                     </div>
-                    {cepErro ? (
-                      <p className="text-[11px] text-red-600 font-medium">{cepErro}</p>
+                    {cepErro || formErrors.cep ? (
+                      <p className="text-[11px] text-red-600 font-medium">
+                        {cepErro || formErrors.cep}
+                      </p>
                     ) : (
                       <p className="text-[10px] text-slate-400">
                         Ao digitar os 8 dígitos, o endereço é preenchido automaticamente.
