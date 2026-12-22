@@ -92,7 +92,13 @@ import {
 } from '@/lib/planejamentoFinanceiroDetalhe'
 import { cenariosPlanejamentoService } from '@/services/cenariosPlanejamentoService'
 import type { CenarioPlanejamentoRecord } from '@/types/finance'
-import { calcularDrillDownCentros, type DrillDownCentros } from '@/lib/dashboardKpisDrillDown'
+import {
+  calcularDrillDownCentros,
+  ROTULO_SEM_CENTRO,
+  type DrillDownCentros,
+} from '@/lib/dashboardKpisDrillDown'
+import { refiltrarPorCentro, filtrarHistoricoPorCentro } from '@/lib/dashboardKpisFiltroCentro'
+import { Building2, SlidersHorizontal } from 'lucide-react'
 import {
   ModalDrillDownCentros,
   type KpiDrill,
@@ -159,6 +165,18 @@ export default function GerencialDashboardKpisProjetados() {
   useEffect(() => {
     setAnoBase(selectedAno)
   }, [selectedAno])
+
+  // Mapa plano_contas.id → nome do centro (mesma fonte do drill-down: a
+  // matriz oficial da DRE resolve centroNome por pc.expand.centro.nome).
+  // Chave do seletor = centroNome exato que o drill-down agrega.
+  const mapaCentroPorPlano = useMemo(() => {
+    const mapa = new Map<string, string>()
+    for (const pc of planoContas) {
+      const nomeCentro = pc.expand?.centro?.nome?.trim()
+      if (nomeCentro) mapa.set(pc.id, nomeCentro)
+    }
+    return mapa
+  }, [planoContas])
 
   const [lancamentos, setLancamentos] = useState<LancamentoRecord[]>([])
   const [contas, setContas] = useState<ContaRecord[]>([])
@@ -389,37 +407,36 @@ export default function GerencialDashboardKpisProjetados() {
     return calcularDetalhePorConta(historico, projecaoExibida, lancamentos, contas, planoContas)
   }, [historico, projecaoExibida, lancamentos, contas, planoContas])
 
+  const historicoFiltrado: HistoricoAno | null = useMemo(() => {
+    if (!historico || !centroValido || centroFiltro === 'todos') return historico
+    return filtrarHistoricoPorCentro(
+      historico,
+      lancamentos,
+      contas,
+      mapaCentroPorPlano,
+      centroFiltro,
+    )
+  }, [historico, centroFiltro, centroValido, lancamentos, contas, mapaCentroPorPlano])
+
+  const projecaoFiltrada: PlanejamentoFinanceiroResultado | null = useMemo(() => {
+    if (!detalhePorConta || !projecaoExibida || !premissasEfetivas || !centroValido)
+      return projecaoExibida
+    return refiltrarPorCentro(detalhePorConta, projecaoExibida, premissasEfetivas, centroFiltro)
+  }, [detalhePorConta, projecaoExibida, premissasEfetivas, centroFiltro, centroValido])
+
   const dreProjecao = useMemo(() => {
-    if (!detalhePorConta || !projecaoExibida) return null
-    return calcularDreProjecao(detalhePorConta, projecaoExibida)
-  }, [detalhePorConta, projecaoExibida])
+    if (!detalhePorConta || !projecaoFiltrada) return null
+    return calcularDreProjecao(detalhePorConta, projecaoFiltrada)
+  }, [detalhePorConta, projecaoFiltrada])
 
   const fluxoCaixaProjecao = useMemo(() => {
-    if (!detalhePorConta || !projecaoExibida || !premissasEfetivas) return null
+    if (!detalhePorConta || !projecaoFiltrada || !premissasEfetivas) return null
     return calcularFluxoCaixaProjecao(
       detalhePorConta,
-      projecaoExibida,
+      projecaoFiltrada,
       premissasEfetivas.saldoInicialCaixa,
     )
-  }, [detalhePorConta, projecaoExibida, premissasEfetivas])
-
-  // ===== KPIs + comparativo Projetado × Realizado (lib própria) ===============
-  const kpis = useMemo(
-    () => (projecaoExibida ? calcularKpisProjetados(projecaoExibida) : null),
-    [projecaoExibida],
-  )
-
-  const pxr = useMemo(() => {
-    if (!projecaoExibida) return null
-    // Realizado = histórico real do ANO DA PROJEÇÃO (mesma matriz DRE).
-    const realizado = calcularHistoricoAno(
-      lancamentosRealizado,
-      contas,
-      planoContas,
-      projecaoExibida.anoProjecao,
-    )
-    return calcularComparativoPxR(projecaoExibida, realizado)
-  }, [projecaoExibida, lancamentosRealizado, contas, planoContas])
+  }, [detalhePorConta, projecaoFiltrada, premissasEfetivas])
 
   // ===== Drill-down por centro de custo (MESMA projeção conta a conta) ========
   // Calculado sempre no topo (nunca condicional — regra de hooks do app): deriva
@@ -435,6 +452,41 @@ export default function GerencialDashboardKpisProjetados() {
     setKpiDrill(kpi)
     setDrillAberto(true)
   }, [])
+
+  // ===== KPIs + comparativo: sempre a partir da VISÃO FILTRADA ================
+  // Com 'todos' é a mesma projeção inteira (comportamento idêntico ao anterior);
+  // com um centro selecionado, o kpis/pxr derivam do histórico+projeção do centro.
+  const kpis = useMemo(
+    () =>
+      historicoFiltrado && projecaoFiltrada
+        ? calcularKpisProjetados(historicoFiltrado, projecaoFiltrada)
+        : null,
+    [historicoFiltrado, projecaoFiltrada],
+  )
+  const pxr = useMemo(
+    () =>
+      historicoFiltrado && projecaoFiltrada
+        ? calcularComparativoPxR(projecaoFiltrada, historicoFiltrado)
+        : null,
+    [historicoFiltrado, projecaoFiltrada],
+  )
+
+  // ===== Filtro por Centro de Custo (seletor no cabeçalho) ====================
+  // Valor: 'todos' ou o centroNome exatamente como a lib do drill-down o
+  // produz (linha.centroNome?.trim() || 'Sem Centro'). Estado persistente:
+  // trocar de cenário/empresa/ano NÃO reseta o seletor (recalcula junto).
+  const [centroFiltro, setCentroFiltro] = useState('todos')
+
+  const centrosDisponiveis: string[] = useMemo(() => {
+    if (!drillDownCentros) return []
+    const nomes = new Set<string>()
+    for (const item of drillDownCentros.itens) nomes.add(item.centroNome)
+    return Array.from(nomes).sort((a, b) => a.localeCompare(b, 'pt-BR'))
+  }, [drillDownCentros])
+
+  const centroValido = centroFiltro === 'todos' || centrosDisponiveis.includes(centroFiltro)
+
+  const nomeCentroFiltrado = centroFiltro === 'todos' ? null : centroValido ? centroFiltro : null
 
   const empresaNome =
     isGrupoAtivo && grupoAtivo
@@ -509,7 +561,15 @@ export default function GerencialDashboardKpisProjetados() {
     )
   }
 
-  if (!historico || !projecao || !premissas || !premissasEfetivas || !kpis || !projecaoExibida) {
+  if (
+    !historico ||
+    !projecao ||
+    !premissas ||
+    !premissasEfetivas ||
+    !kpis ||
+    !projecaoExibida ||
+    !projecaoFiltrada
+  ) {
     return null
   }
 
@@ -525,7 +585,7 @@ export default function GerencialDashboardKpisProjetados() {
     {
       titulo: 'Receita total projetada',
       valor: fmtMoeda(kpis.receitaTotal),
-      detalhe: `Histórico ${anoBase}: ${fmtMoeda(historico.receitaTotal)}`,
+      detalhe: `Histórico ${anoBase}: ${fmtMoeda(historicoFiltrado.receitaTotal)}`,
       icone: TrendingUp,
       cor: 'text-sky-600',
       bg: 'bg-sky-50',
@@ -534,7 +594,7 @@ export default function GerencialDashboardKpisProjetados() {
     {
       titulo: 'Despesas totais projetadas',
       valor: fmtMoeda(kpis.despesasTotais),
-      detalhe: `Histórico ${anoBase}: ${fmtMoeda(historico.despesasFixasTotal + historico.despesasVariaveisTotal)}`,
+      detalhe: `Histórico ${anoBase}: ${fmtMoeda(historicoFiltrado.despesasFixasTotal + historicoFiltrado.despesasVariaveisTotal)}`,
       icone: TrendingDown,
       cor: 'text-rose-600',
       bg: 'bg-rose-50',
@@ -543,7 +603,7 @@ export default function GerencialDashboardKpisProjetados() {
     {
       titulo: 'Resultado projetado',
       valor: fmtMoeda(kpis.resultadoTotal),
-      detalhe: `Histórico ${anoBase}: ${fmtMoeda(historico.resultadoTotal)}`,
+      detalhe: `Histórico ${anoBase}: ${fmtMoeda(historicoFiltrado.resultadoTotal)}`,
       icone: BarChart3,
       cor: kpis.resultadoTotal >= 0 ? 'text-emerald-600' : 'text-rose-600',
       bg: kpis.resultadoTotal >= 0 ? 'bg-emerald-50' : 'bg-rose-50',
@@ -552,7 +612,7 @@ export default function GerencialDashboardKpisProjetados() {
     {
       titulo: 'Margem média projetada',
       valor: fmtPct(kpis.margemMediaPct),
-      detalhe: `Margem média do histórico: ${fmtPct(historico.margemContribuicaoMediaPct)}`,
+      detalhe: `Margem média do histórico: ${fmtPct(historicoFiltrado.margemContribuicaoMediaPct)}`,
       icone: Percent,
       cor: (kpis.margemMediaPct ?? 0) >= 0 ? 'text-emerald-600' : 'text-rose-600',
       bg: 'bg-teal-50',
@@ -560,7 +620,7 @@ export default function GerencialDashboardKpisProjetados() {
     {
       titulo: 'Ponto de equilíbrio médio',
       valor: kpis.pontoEquilibrioMedio === null ? '—' : fmtMoeda(kpis.pontoEquilibrioMedio),
-      detalhe: `Histórico: ${historico.pontoEquilibrioMedio === null ? '—' : fmtMoeda(historico.pontoEquilibrioMedio)}`,
+      detalhe: `Histórico: ${historicoFiltrado.pontoEquilibrioMedio === null ? '—' : fmtMoeda(historicoFiltrado.pontoEquilibrioMedio)}`,
       icone: Landmark,
       cor: 'text-violet-600',
       bg: 'bg-violet-50',
@@ -666,7 +726,34 @@ export default function GerencialDashboardKpisProjetados() {
               </SelectContent>
             </Select>
           </div>
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+            <Label htmlFor="filtro-centro" className="text-xs text-slate-500">
+              Centro de custo
+            </Label>
+            <Select value={centroFiltro} onValueChange={setCentroFiltro}>
+              <SelectTrigger id="filtro-centro" className="h-9 w-52">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                <SelectItem value="todos">Todos os centros</SelectItem>
+                {centrosDisponiveis.map((nome) => (
+                  <SelectItem key={nome} value={nome}>
+                    {nome}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <ControleOrientacaoImpressao />
+          {nomeCentroFiltrado && (
+            <div className="flex items-center gap-1.5 rounded-md bg-sky-50 px-2.5 py-1.5 text-xs font-medium text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
+              <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                Filtrado: <strong>{nomeCentroFiltrado}</strong>
+              </span>
+            </div>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -682,7 +769,11 @@ export default function GerencialDashboardKpisProjetados() {
           </Button>
           <BotaoExportarExcel
             documentId="dashboard-kpis-projetados-document"
-            tituloRelatorio="Dashboard de KPIs Projetados"
+            tituloRelatorio={
+              nomeCentroFiltrado
+                ? `Dashboard de KPIs Projetados — Centro: ${nomeCentroFiltrado}`
+                : 'Dashboard de KPIs Projetados'
+            }
             nomeBaseArquivo="dashboard-kpis-projetados"
             exercicio={projecao.anoProjecao}
             desabilitado={carregando || !temDados}
@@ -697,6 +788,7 @@ export default function GerencialDashboardKpisProjetados() {
           <p className="text-xs text-slate-600">
             {empresaNome} • Projeção {projecao.anoProjecao} (base {anoBase}) • Cenário:{' '}
             {emCenarioSalvo ? cenarioSalvoAtivo?.nome : 'Base'}
+            {nomeCentroFiltrado ? ` • Centro de custo: ${nomeCentroFiltrado}` : ''}
           </p>
         </div>
 
