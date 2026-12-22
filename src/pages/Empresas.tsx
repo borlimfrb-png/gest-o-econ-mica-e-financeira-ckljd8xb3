@@ -23,7 +23,14 @@ import {
 import { useRealtime } from '@/hooks/use-realtime'
 import { useFilter } from '@/contexts/FilterContext'
 import { useToast } from '@/hooks/use-toast'
-import { buscarCep, mascararCnpj, mensagemCnpj, somenteDigitos } from '@/lib/cnpjCep'
+import {
+  buscarCep,
+  buscarCnpj,
+  cnpjValido,
+  mascararCnpj,
+  mensagemCnpj,
+  somenteDigitos,
+} from '@/lib/cnpjCep'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -246,6 +253,12 @@ export default function Empresas() {
   const [cepErro, setCepErro] = useState<string | null>(null)
   const consultaCepRef = useRef(0)
 
+  // CNPJ: busca dos dados cadastrais na BrasilAPI (razão social, endereço...)
+  const [buscandoCnpj, setBuscandoCnpj] = useState(false)
+  const [cnpjAviso, setCnpjAviso] = useState<string | null>(null)
+  const [cnpjPreenchido, setCnpjPreenchido] = useState<string | null>(null)
+  const consultaCnpjRef = useRef(0)
+
   const loadData = async () => {
     try {
       setLoading(true)
@@ -283,6 +296,8 @@ export default function Empresas() {
     setFormData(EMPTY_FORM)
     setFormErrors({})
     setCepErro(null)
+    setCnpjAviso(null)
+    setCnpjPreenchido(null)
     setModalOpen(true)
   }
 
@@ -317,12 +332,88 @@ export default function Empresas() {
     })
     setFormErrors({})
     setCepErro(null)
+    setCnpjAviso(null)
+    setCnpjPreenchido(null)
     setModalOpen(true)
   }
 
   const setField = <K extends keyof EmpresaFormData>(key: K, value: EmpresaFormData[K]) => {
     setFormData((prev) => ({ ...prev, [key]: value }))
     if (formErrors[key]) setFormErrors((prev) => ({ ...prev, [key]: undefined }))
+  }
+
+  // Ao completar os 14 dígitos, busca os dados cadastrais na Receita
+  // (BrasilAPI) e preenche razão social, fantasia, endereço, contato e datas.
+  const handleCnpjChange = async (valor: string) => {
+    setField('cnpj', mascararCnpj(valor))
+    setCnpjAviso(null)
+    setCnpjPreenchido(null)
+    const d = somenteDigitos(valor)
+    if (d.length !== 14 || !cnpjValido(d)) return
+
+    // Já existe em outra empresa?
+    const duplicada = empresas.find(
+      (emp) => somenteDigitos(emp.cnpj) === d && emp.id !== editingEmpresa?.id,
+    )
+    if (duplicada) {
+      setCnpjAviso(`CNPJ já cadastrado para "${duplicada.nome}".`)
+      return
+    }
+
+    const consultaAtual = ++consultaCnpjRef.current
+    setBuscandoCnpj(true)
+    try {
+      const r = await buscarCnpj(d)
+      if (consultaAtual !== consultaCnpjRef.current) return
+      if (!r.ok) {
+        setCnpjAviso(
+          r.motivo === 'nao_encontrado'
+            ? 'CNPJ não encontrado na base da Receita. Confira o número e preencha os dados à mão.'
+            : 'Não foi possível consultar os dados do CNPJ agora. Preencha os dados à mão.',
+        )
+        return
+      }
+      const dados = r.dados
+      const mapPorte: Record<string, PorteEmpresa> = {
+        MEI: 'MEI',
+        ME: 'Microempresa',
+        EPP: 'Pequena',
+      }
+      const forma: FormaTributacaoEmpresa | '' = dados.ehMei
+        ? 'MEI (Microempreendedor Individual)'
+        : dados.ehSimples
+          ? 'Simples Nacional'
+          : ''
+
+      setFormData((prev) => ({
+        ...prev,
+        nome: dados.razaoSocial || prev.nome,
+        nome_fantasia: dados.nomeFantasia || prev.nome_fantasia,
+        cep: dados.cep ? formatCepMask(dados.cep) : prev.cep,
+        logradouro: dados.logradouro || prev.logradouro,
+        numero: dados.numero || prev.numero,
+        complemento: dados.complemento || prev.complemento,
+        bairro: dados.bairro || prev.bairro,
+        cidade: dados.cidade || prev.cidade,
+        estado: (dados.estado as UfEmpresa) || prev.estado,
+        telefone: dados.telefone ? formatPhoneMask(dados.telefone) : prev.telefone,
+        email: dados.email || prev.email,
+        data_fundacao: dados.dataFundacao ? dados.dataFundacao.slice(0, 10) : prev.data_fundacao,
+        porte: mapPorte[dados.porte] || prev.porte,
+        forma_tributacao: forma || prev.forma_tributacao,
+      }))
+      setFormErrors((prev) => ({
+        ...prev,
+        nome: undefined,
+        cidade: undefined,
+        estado: undefined,
+        cep: undefined,
+      }))
+      setCepErro(null)
+      setCnpjPreenchido('CNPJ válido — dados preenchidos pela Receita.')
+    } finally {
+      if (consultaAtual === consultaCnpjRef.current) setBuscandoCnpj(false)
+    }
   }
 
   // Consulta o CEP no ViaCEP e preenche logradouro, bairro, cidade e UF.
@@ -875,6 +966,46 @@ export default function Empresas() {
                 </legend>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="empresa-cnpj" className="text-xs font-semibold text-slate-700">
+                      CNPJ *
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        id="empresa-cnpj"
+                        placeholder="00.000.000/0000-00"
+                        value={formData.cnpj}
+                        onChange={(e) => void handleCnpjChange(e.target.value)}
+                        className={`h-9 text-xs font-mono ${formErrors.cnpj ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
+                      />
+                      {buscandoCnpj && (
+                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">
+                          buscando dados…
+                        </span>
+                      )}
+                    </div>
+                    {formErrors.cnpj ? (
+                      <p className="text-[11px] text-red-600 font-medium">{formErrors.cnpj}</p>
+                    ) : (
+                      (() => {
+                        const m = mensagemCnpj(formData.cnpj)
+                        if (!m) return null
+                        if (cnpjAviso) {
+                          return (
+                            <p className="text-[11px] text-amber-600 font-medium">{cnpjAviso}</p>
+                          )
+                        }
+                        return (
+                          <p
+                            className={`text-[11px] font-medium ${m.tipo === 'valido' ? 'text-emerald-600' : m.tipo === 'invalido' ? 'text-red-600' : 'text-slate-400'}`}
+                          >
+                            {m.tipo === 'valido' ? cnpjPreenchido : m.texto}
+                          </p>
+                        )
+                      })()
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 sm:col-span-2">
                     <Label htmlFor="empresa-nome" className="text-xs font-semibold text-slate-700">
                       Razão Social *
                     </Label>
@@ -904,34 +1035,6 @@ export default function Empresas() {
                       onChange={(e) => setField('nome_fantasia', e.target.value)}
                       className="h-9 text-xs"
                     />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="empresa-cnpj" className="text-xs font-semibold text-slate-700">
-                      CNPJ *
-                    </Label>
-                    <Input
-                      id="empresa-cnpj"
-                      placeholder="00.000.000/0000-00"
-                      value={formData.cnpj}
-                      onChange={(e) => setField('cnpj', mascararCnpj(e.target.value))}
-                      className={`h-9 text-xs font-mono ${formErrors.cnpj ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
-                    />
-                    {formErrors.cnpj ? (
-                      <p className="text-[11px] text-red-600 font-medium">{formErrors.cnpj}</p>
-                    ) : (
-                      (() => {
-                        const m = mensagemCnpj(formData.cnpj)
-                        if (!m) return null
-                        return (
-                          <p
-                            className={`text-[11px] font-medium ${m.tipo === 'valido' ? 'text-emerald-600' : m.tipo === 'invalido' ? 'text-red-600' : 'text-slate-400'}`}
-                          >
-                            {m.texto}
-                          </p>
-                        )
-                      })()
-                    )}
                   </div>
 
                   <div className="space-y-1.5">
@@ -1148,7 +1251,36 @@ export default function Empresas() {
                   Endereço
                 </legend>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5 sm:col-span-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="empresa-cep" className="text-xs font-semibold text-slate-700">
+                      CEP
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        id="empresa-cep"
+                        placeholder="00000-000"
+                        value={formData.cep}
+                        onChange={(e) => void handleCepChange(e.target.value)}
+                        className={`h-9 text-xs font-mono ${cepErro ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
+                      />
+                      {buscandoCep && (
+                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">
+                          buscando…
+                        </span>
+                      )}
+                    </div>
+                    {cepErro || formErrors.cep ? (
+                      <p className="text-[11px] text-red-600 font-medium">
+                        {cepErro || formErrors.cep}
+                      </p>
+                    ) : (
+                      <p className="text-[10px] text-slate-400">
+                        Ao digitar os 8 dígitos, o endereço é preenchido automaticamente.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
                     <Label
                       htmlFor="empresa-logradouro"
                       className="text-xs font-semibold text-slate-700"
@@ -1210,35 +1342,6 @@ export default function Empresas() {
                       onChange={(e) => setField('bairro', e.target.value)}
                       className="h-9 text-xs"
                     />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="empresa-cep" className="text-xs font-semibold text-slate-700">
-                      CEP
-                    </Label>
-                    <div className="relative">
-                      <Input
-                        id="empresa-cep"
-                        placeholder="00000-000"
-                        value={formData.cep}
-                        onChange={(e) => void handleCepChange(e.target.value)}
-                        className={`h-9 text-xs font-mono ${cepErro ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
-                      />
-                      {buscandoCep && (
-                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">
-                          buscando…
-                        </span>
-                      )}
-                    </div>
-                    {cepErro || formErrors.cep ? (
-                      <p className="text-[11px] text-red-600 font-medium">
-                        {cepErro || formErrors.cep}
-                      </p>
-                    ) : (
-                      <p className="text-[10px] text-slate-400">
-                        Ao digitar os 8 dígitos, o endereço é preenchido automaticamente.
-                      </p>
-                    )}
                   </div>
 
                   <div className="space-y-1.5">

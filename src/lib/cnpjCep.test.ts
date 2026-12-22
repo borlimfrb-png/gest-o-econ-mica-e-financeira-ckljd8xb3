@@ -1,5 +1,13 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { buscarCep, cnpjValido, mascararCnpj, mensagemCnpj, statusCnpj } from './cnpjCep'
+import {
+  buscarCep,
+  buscarCnpj,
+  cnpjValido,
+  mascararCnpj,
+  mensagemCnpj,
+  statusCnpj,
+  tituloCase,
+} from './cnpjCep'
 
 describe('cnpjValido', () => {
   it('aceita CNPJ válido com e sem máscara', () => {
@@ -101,6 +109,88 @@ describe('buscarCep', () => {
       throw new Error('offline')
     }) as unknown as typeof fetch
     const r = await buscarCep('01001000')
+    expect(r).toEqual({ ok: false, motivo: 'falha' })
+  })
+})
+
+describe('tituloCase', () => {
+  it('deixa as preposições em minúscula e capitaliza as palavras', () => {
+    expect(tituloCase('SAO SEBASTIAO DO CAI')).toBe('Sao Sebastiao do Cai')
+    expect(tituloCase('RIO DE JANEIRO')).toBe('Rio de Janeiro')
+    expect(tituloCase('')).toBe('')
+  })
+})
+
+describe('buscarCnpj', () => {
+  const original = globalThis.fetch
+
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+  afterEach(() => {
+    globalThis.fetch = original
+  })
+
+  it('não consulta quando o CNPJ é inválido', async () => {
+    const spy = vi.fn()
+    globalThis.fetch = spy as unknown as typeof fetch
+    const r = await buscarCnpj('11.222.333/0001-80')
+    expect(r).toEqual({ ok: false, motivo: 'invalido' })
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('mapeia os dados da BrasilAPI para o cadastro', async () => {
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        razao_social: 'PETROLEO BRASILEIRO S A PETROBRAS',
+        nome_fantasia: 'PETROBRAS - EDISE',
+        cep: '20031170',
+        logradouro: 'REPUBLICA DO CHILE',
+        numero: '65',
+        complemento: '',
+        bairro: 'CENTRO',
+        municipio: 'RIO DE JANEIRO',
+        uf: 'RJ',
+        ddd_telefone_1: '2121660000',
+        email: null,
+        data_inicio_atividade: '1966-09-28',
+        descricao_situacao_cadastral: 'ATIVA',
+        porte: 'DEMAIS',
+        opcao_pelo_mei: false,
+        opcao_pelo_simples: false,
+      }),
+    })) as unknown as typeof fetch
+
+    const r = await buscarCnpj('33.000.167/0001-01')
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.dados.razaoSocial).toBe('PETROLEO BRASILEIRO S A PETROBRAS')
+      expect(r.dados.cidade).toBe('Rio de Janeiro')
+      expect(r.dados.estado).toBe('RJ')
+      expect(r.dados.cep).toBe('20031170')
+      expect(r.dados.telefone).toBe('2121660000')
+      expect(r.dados.dataFundacao).toBe('1966-09-28')
+      expect(r.dados.ehSimples).toBe(false)
+    }
+  })
+
+  it('trata 400 (CNPJ não encontrado) como nao_encontrado', async () => {
+    globalThis.fetch = vi.fn(async () => ({
+      ok: false,
+      status: 400,
+      json: async () => ({ message: 'CNPJ inválido.' }),
+    })) as unknown as typeof fetch
+    const r = await buscarCnpj('11.222.333/0001-81')
+    expect(r).toEqual({ ok: false, motivo: 'nao_encontrado' })
+  })
+
+  it('trata falha de rede sem lançar', async () => {
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error('offline')
+    }) as unknown as typeof fetch
+    const r = await buscarCnpj('11.222.333/0001-81')
     expect(r).toEqual({ ok: false, motivo: 'falha' })
   })
 })

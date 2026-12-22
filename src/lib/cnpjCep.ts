@@ -78,6 +78,113 @@ export function mensagemCnpj(valor: string): { texto: string; tipo: StatusCnpj }
   return { texto: 'CNPJ válido.', tipo: status }
 }
 
+/* ============================== CNPJ ============================== */
+
+export interface DadosCnpj {
+  razaoSocial: string
+  nomeFantasia: string
+  cep: string
+  logradouro: string
+  numero: string
+  complemento: string
+  bairro: string
+  cidade: string
+  estado: string
+  telefone: string
+  email: string
+  dataFundacao: string
+  /** Situação cadastral na Receita (2 = ativa). */
+  situacao: string
+  /** Porte vindo da Receita: MEI, ME, EPP, DEMAIS. */
+  porte: string
+  ehMei: boolean
+  ehSimples: boolean
+}
+
+export type ResultadoCnpj =
+  | { ok: true; dados: DadosCnpj }
+  | { ok: false; motivo: 'invalido' | 'nao_encontrado' | 'falha' }
+
+/** Converte "SAO SEBASTIAO DO CAI" em "São Sebastião do Cai" (mantém siglas curtas). */
+export function tituloCase(texto: string): string {
+  const t = (texto || '').trim()
+  if (!t) return ''
+  const minusculas = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'em', 'a', 'o', 'para'])
+  return t
+    .toLowerCase()
+    .split(/\s+/)
+    .map((palavra, i) => {
+      if (i > 0 && minusculas.has(palavra)) return palavra
+      return palavra.charAt(0).toUpperCase() + palavra.slice(1)
+    })
+    .join(' ')
+}
+
+/**
+ * Consulta os dados cadastrais do CNPJ na BrasilAPI (base da Receita Federal).
+ * Não lança: devolve um resultado tipado. Só consulta com CNPJ válido.
+ */
+export async function buscarCnpj(cnpj: string): Promise<ResultadoCnpj> {
+  const d = somenteDigitos(cnpj)
+  if (d.length !== 14 || !cnpjValido(d)) return { ok: false, motivo: 'invalido' }
+
+  try {
+    const resposta = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${d}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    })
+    if (resposta.status === 404 || resposta.status === 400) {
+      return { ok: false, motivo: 'nao_encontrado' }
+    }
+    if (!resposta.ok) return { ok: false, motivo: 'falha' }
+
+    const r = (await resposta.json()) as {
+      razao_social?: string
+      nome_fantasia?: string
+      cep?: string
+      logradouro?: string
+      numero?: string
+      complemento?: string
+      bairro?: string
+      municipio?: string
+      uf?: string
+      ddd_telefone_1?: string
+      email?: string | null
+      data_inicio_atividade?: string
+      descricao_situacao_cadastral?: string
+      porte?: string
+      opcao_pelo_mei?: boolean
+      opcao_pelo_simples?: boolean
+    }
+
+    if (!r.razao_social) return { ok: false, motivo: 'falha' }
+
+    return {
+      ok: true,
+      dados: {
+        razaoSocial: r.razao_social,
+        nomeFantasia: r.nome_fantasia || '',
+        cep: somenteDigitos(r.cep || ''),
+        logradouro: tituloCase(r.logradouro || ''),
+        numero: r.numero || '',
+        complemento: r.complemento || '',
+        bairro: tituloCase(r.bairro || ''),
+        cidade: tituloCase(r.municipio || ''),
+        estado: (r.uf || '').toUpperCase(),
+        telefone: somenteDigitos(r.ddd_telefone_1 || ''),
+        email: r.email || '',
+        dataFundacao: r.data_inicio_atividade || '',
+        situacao: r.descricao_situacao_cadastral || '',
+        porte: r.porte || '',
+        ehMei: r.opcao_pelo_mei === true,
+        ehSimples: r.opcao_pelo_simples === true,
+      },
+    }
+  } catch {
+    return { ok: false, motivo: 'falha' }
+  }
+}
+
 /* ================================ CEP ================================ */
 
 export interface EnderecoCep {
