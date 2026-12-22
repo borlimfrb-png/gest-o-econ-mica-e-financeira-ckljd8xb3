@@ -1,8 +1,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import {
   buscarCep,
-  buscarCnpj,
   cnpjValido,
+  mapearCnpjSerpro,
   mascararCnpj,
   mensagemCnpj,
   statusCnpj,
@@ -121,76 +121,64 @@ describe('tituloCase', () => {
   })
 })
 
-describe('buscarCnpj', () => {
-  const original = globalThis.fetch
-
-  beforeEach(() => {
-    vi.restoreAllMocks()
-  })
-  afterEach(() => {
-    globalThis.fetch = original
-  })
-
-  it('não consulta quando o CNPJ é inválido', async () => {
-    const spy = vi.fn()
-    globalThis.fetch = spy as unknown as typeof fetch
-    const r = await buscarCnpj('11.222.333/0001-80')
-    expect(r).toEqual({ ok: false, motivo: 'invalido' })
-    expect(spy).not.toHaveBeenCalled()
-  })
-
-  it('mapeia os dados da BrasilAPI para o cadastro', async () => {
-    globalThis.fetch = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        razao_social: 'PETROLEO BRASILEIRO S A PETROBRAS',
-        nome_fantasia: 'PETROBRAS - EDISE',
-        cep: '20031170',
+describe('mapearCnpjSerpro', () => {
+  it('mapeia a resposta oficial da Consulta CNPJ v2 (Serpro)', () => {
+    const dados = mapearCnpjSerpro({
+      ni: '33000167000101',
+      nomeEmpresarial: 'PETROLEO BRASILEIRO S A PETROBRAS',
+      nomeFantasia: 'PETROBRAS - EDISE',
+      situacaoCadastral: { codigo: '2', data: '2005-11-03', motivo: '' },
+      dataAbertura: '1966-09-28',
+      endereco: {
+        tipoLogradouro: 'AVENIDA',
         logradouro: 'REPUBLICA DO CHILE',
         numero: '65',
         complemento: '',
+        cep: '20031170',
         bairro: 'CENTRO',
-        municipio: 'RIO DE JANEIRO',
+        municipio: { codigo: '6001', descricao: 'RIO DE JANEIRO' },
         uf: 'RJ',
-        ddd_telefone_1: '2121660000',
-        email: null,
-        data_inicio_atividade: '1966-09-28',
-        descricao_situacao_cadastral: 'ATIVA',
-        porte: 'DEMAIS',
-        opcao_pelo_mei: false,
-        opcao_pelo_simples: false,
-      }),
-    })) as unknown as typeof fetch
-
-    const r = await buscarCnpj('33.000.167/0001-01')
-    expect(r.ok).toBe(true)
-    if (r.ok) {
-      expect(r.dados.razaoSocial).toBe('PETROLEO BRASILEIRO S A PETROBRAS')
-      expect(r.dados.cidade).toBe('Rio de Janeiro')
-      expect(r.dados.estado).toBe('RJ')
-      expect(r.dados.cep).toBe('20031170')
-      expect(r.dados.telefone).toBe('2121660000')
-      expect(r.dados.dataFundacao).toBe('1966-09-28')
-      expect(r.dados.ehSimples).toBe(false)
-    }
+      },
+      telefones: [{ ddd: '21', numero: '21660000' }],
+      correioEletronico: '',
+      porte: '05',
+    })
+    expect(dados).not.toBeNull()
+    expect(dados?.razaoSocial).toBe('PETROLEO BRASILEIRO S A PETROBRAS')
+    expect(dados?.nomeFantasia).toBe('PETROBRAS - EDISE')
+    expect(dados?.logradouro).toBe('Avenida Republica do Chile')
+    expect(dados?.numero).toBe('65')
+    expect(dados?.cidade).toBe('Rio de Janeiro')
+    expect(dados?.estado).toBe('RJ')
+    expect(dados?.cep).toBe('20031170')
+    expect(dados?.telefone).toBe('2121660000')
+    expect(dados?.dataFundacao).toBe('1966-09-28')
+    expect(dados?.situacao).toBe('Ativa')
+    expect(dados?.porte).toBe('')
   })
 
-  it('trata 400 (CNPJ não encontrado) como nao_encontrado', async () => {
-    globalThis.fetch = vi.fn(async () => ({
-      ok: false,
-      status: 400,
-      json: async () => ({ message: 'CNPJ inválido.' }),
-    })) as unknown as typeof fetch
-    const r = await buscarCnpj('11.222.333/0001-81')
-    expect(r).toEqual({ ok: false, motivo: 'nao_encontrado' })
+  it('traduz o código de porte oficial', () => {
+    const base = { nomeEmpresarial: 'X LTDA', endereco: {} }
+    expect(mapearCnpjSerpro({ ...base, porte: '01' })?.porte).toBe('Microempresa')
+    expect(mapearCnpjSerpro({ ...base, porte: '03' })?.porte).toBe('Pequena')
+    expect(mapearCnpjSerpro({ ...base, porte: '05' })?.porte).toBe('')
   })
 
-  it('trata falha de rede sem lançar', async () => {
-    globalThis.fetch = vi.fn(async () => {
-      throw new Error('offline')
-    }) as unknown as typeof fetch
-    const r = await buscarCnpj('11.222.333/0001-81')
-    expect(r).toEqual({ ok: false, motivo: 'falha' })
+  it('traduz situação cadastral e aceita código com ou sem zero à esquerda', () => {
+    const base = { nomeEmpresarial: 'X LTDA', endereco: {} }
+    expect(mapearCnpjSerpro({ ...base, situacaoCadastral: { codigo: '02' } })?.situacao).toBe(
+      'Ativa',
+    )
+    expect(mapearCnpjSerpro({ ...base, situacaoCadastral: { codigo: '08' } })?.situacao).toBe(
+      'Baixada',
+    )
+    expect(mapearCnpjSerpro({ ...base, situacaoCadastral: { codigo: '3' } })?.situacao).toBe(
+      'Suspensa',
+    )
+  })
+
+  it('devolve null quando a resposta não traz o nome empresarial', () => {
+    expect(mapearCnpjSerpro({})).toBeNull()
+    expect(mapearCnpjSerpro(null)).toBeNull()
   })
 })

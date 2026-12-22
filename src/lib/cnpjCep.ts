@@ -93,17 +93,15 @@ export interface DadosCnpj {
   telefone: string
   email: string
   dataFundacao: string
-  /** Situação cadastral na Receita (2 = ativa). */
+  /** Situação cadastral por extenso (Ativa, Suspensa, Inapta, Baixada, Nula). */
   situacao: string
-  /** Porte vindo da Receita: MEI, ME, EPP, DEMAIS. */
+  /** Porte já no vocabulário do formulário: '' | 'Microempresa' | 'Pequena'. */
   porte: string
-  ehMei: boolean
-  ehSimples: boolean
 }
 
 export type ResultadoCnpj =
   | { ok: true; dados: DadosCnpj }
-  | { ok: false; motivo: 'invalido' | 'nao_encontrado' | 'falha' }
+  | { ok: false; motivo: 'invalido' | 'nao_encontrado' | 'falha' | 'nao_configurado' }
 
 /** Converte "SAO SEBASTIAO DO CAI" em "São Sebastião do Cai" (mantém siglas curtas). */
 export function tituloCase(texto: string): string {
@@ -120,68 +118,88 @@ export function tituloCase(texto: string): string {
     .join(' ')
 }
 
+/* Códigos oficiais da Consulta CNPJ v2 (Serpro / Receita). */
+const SITUACAO_CADASTRAL: Record<string, string> = {
+  '1': 'Nula',
+  '01': 'Nula',
+  '2': 'Ativa',
+  '02': 'Ativa',
+  '3': 'Suspensa',
+  '03': 'Suspensa',
+  '4': 'Inapta',
+  '04': 'Inapta',
+  '5': 'Ativa Não Regular',
+  '05': 'Ativa Não Regular',
+  '8': 'Baixada',
+  '08': 'Baixada',
+}
+
+const PORTE_EMPRESA: Record<string, string> = {
+  '01': 'Microempresa',
+  '03': 'Pequena',
+}
+
+interface TelefoneSerpro {
+  ddd?: string
+  numero?: string
+}
+
+interface EnderecoSerpro {
+  tipoLogradouro?: string
+  logradouro?: string
+  numero?: string
+  complemento?: string
+  cep?: string
+  bairro?: string
+  municipio?: string | { descricao?: string }
+  uf?: string
+}
+
+interface RespostaSerproCnpj {
+  ni?: string
+  nomeEmpresarial?: string
+  nomeFantasia?: string
+  situacaoCadastral?: { codigo?: string; data?: string; motivo?: string }
+  dataAbertura?: string
+  endereco?: EnderecoSerpro
+  telefones?: TelefoneSerpro[]
+  telefone?: TelefoneSerpro[]
+  correioEletronico?: string
+  porte?: string
+}
+
 /**
- * Consulta os dados cadastrais do CNPJ na BrasilAPI (base da Receita Federal).
- * Não lança: devolve um resultado tipado. Só consulta com CNPJ válido.
+ * Converte a resposta da Consulta CNPJ v2 do Serpro no que o formulário usa.
+ * Função pura: nenhuma chamada de rede aqui.
  */
-export async function buscarCnpj(cnpj: string): Promise<ResultadoCnpj> {
-  const d = somenteDigitos(cnpj)
-  if (d.length !== 14 || !cnpjValido(d)) return { ok: false, motivo: 'invalido' }
+export function mapearCnpjSerpro(bruto: unknown): DadosCnpj | null {
+  const r = (bruto || {}) as RespostaSerproCnpj
+  const razaoSocial = (r.nomeEmpresarial || '').trim()
+  if (!razaoSocial) return null
 
-  try {
-    const resposta = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${d}`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    })
-    if (resposta.status === 404 || resposta.status === 400) {
-      return { ok: false, motivo: 'nao_encontrado' }
-    }
-    if (!resposta.ok) return { ok: false, motivo: 'falha' }
+  const end = r.endereco || {}
+  const logradouroBruto = [end.tipoLogradouro || '', end.logradouro || ''].filter(Boolean).join(' ')
+  const municipio =
+    typeof end.municipio === 'string' ? end.municipio : end.municipio?.descricao || ''
+  const listaTel = r.telefones || r.telefone || []
+  const primeiroTel = listaTel.length > 0 ? listaTel[0] : {}
+  const telefone = somenteDigitos(primeiroTel.ddd || '') + somenteDigitos(primeiroTel.numero || '')
 
-    const r = (await resposta.json()) as {
-      razao_social?: string
-      nome_fantasia?: string
-      cep?: string
-      logradouro?: string
-      numero?: string
-      complemento?: string
-      bairro?: string
-      municipio?: string
-      uf?: string
-      ddd_telefone_1?: string
-      email?: string | null
-      data_inicio_atividade?: string
-      descricao_situacao_cadastral?: string
-      porte?: string
-      opcao_pelo_mei?: boolean
-      opcao_pelo_simples?: boolean
-    }
-
-    if (!r.razao_social) return { ok: false, motivo: 'falha' }
-
-    return {
-      ok: true,
-      dados: {
-        razaoSocial: r.razao_social,
-        nomeFantasia: r.nome_fantasia || '',
-        cep: somenteDigitos(r.cep || ''),
-        logradouro: tituloCase(r.logradouro || ''),
-        numero: r.numero || '',
-        complemento: r.complemento || '',
-        bairro: tituloCase(r.bairro || ''),
-        cidade: tituloCase(r.municipio || ''),
-        estado: (r.uf || '').toUpperCase(),
-        telefone: somenteDigitos(r.ddd_telefone_1 || ''),
-        email: r.email || '',
-        dataFundacao: r.data_inicio_atividade || '',
-        situacao: r.descricao_situacao_cadastral || '',
-        porte: r.porte || '',
-        ehMei: r.opcao_pelo_mei === true,
-        ehSimples: r.opcao_pelo_simples === true,
-      },
-    }
-  } catch {
-    return { ok: false, motivo: 'falha' }
+  return {
+    razaoSocial,
+    nomeFantasia: (r.nomeFantasia || '').trim(),
+    cep: somenteDigitos(end.cep || ''),
+    logradouro: tituloCase(logradouroBruto),
+    numero: end.numero || '',
+    complemento: end.complemento || '',
+    bairro: tituloCase(end.bairro || ''),
+    cidade: tituloCase(municipio),
+    estado: (end.uf || '').toUpperCase(),
+    telefone,
+    email: r.correioEletronico || '',
+    dataFundacao: (r.dataAbertura || '').slice(0, 10),
+    situacao: SITUACAO_CADASTRAL[String(r.situacaoCadastral?.codigo ?? '')] || '',
+    porte: PORTE_EMPRESA[String(r.porte ?? '')] || '',
   }
 }
 

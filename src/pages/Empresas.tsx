@@ -23,14 +23,8 @@ import {
 import { useRealtime } from '@/hooks/use-realtime'
 import { useFilter } from '@/contexts/FilterContext'
 import { useToast } from '@/hooks/use-toast'
-import {
-  buscarCep,
-  buscarCnpj,
-  cnpjValido,
-  mascararCnpj,
-  mensagemCnpj,
-  somenteDigitos,
-} from '@/lib/cnpjCep'
+import { buscarCep, cnpjValido, mascararCnpj, mensagemCnpj, somenteDigitos } from '@/lib/cnpjCep'
+import { buscarCnpj } from '@/services/cnpjService'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -253,7 +247,7 @@ export default function Empresas() {
   const [cepErro, setCepErro] = useState<string | null>(null)
   const consultaCepRef = useRef(0)
 
-  // CNPJ: busca dos dados cadastrais na BrasilAPI (razão social, endereço...)
+  // CNPJ: busca dos dados cadastrais na API oficial (rota /backend/v1/cnpj/consultar)
   const [buscandoCnpj, setBuscandoCnpj] = useState(false)
   const [cnpjAviso, setCnpjAviso] = useState<string | null>(null)
   const [cnpjPreenchido, setCnpjPreenchido] = useState<string | null>(null)
@@ -343,7 +337,8 @@ export default function Empresas() {
   }
 
   // Ao completar os 14 dígitos, busca os dados cadastrais na Receita
-  // (BrasilAPI) e preenche razão social, fantasia, endereço, contato e datas.
+  // (Consulta CNPJ v2 do Serpro) e preenche razão social, fantasia, endereço,
+  // contato e data de abertura.
   const handleCnpjChange = async (valor: string) => {
     setField('cnpj', mascararCnpj(valor))
     setCnpjAviso(null)
@@ -367,24 +362,15 @@ export default function Empresas() {
       if (consultaAtual !== consultaCnpjRef.current) return
       if (!r.ok) {
         setCnpjAviso(
-          r.motivo === 'nao_encontrado'
-            ? 'CNPJ não encontrado na base da Receita. Confira o número e preencha os dados à mão.'
-            : 'Não foi possível consultar os dados do CNPJ agora. Preencha os dados à mão.',
+          r.motivo === 'nao_configurado'
+            ? 'Consulta automática de CNPJ ainda não está ativa (API oficial do Serpro não contratada/configurada). CNPJ válido — preencha os dados à mão.'
+            : r.motivo === 'nao_encontrado'
+              ? 'CNPJ não encontrado na base da Receita. Confira o número e preencha os dados à mão.'
+              : 'Não foi possível consultar os dados do CNPJ agora. Preencha os dados à mão.',
         )
         return
       }
       const dados = r.dados
-      // A BrasilAPI devolve o porte da Receita por extenso: "MICRO EMPRESA",
-      // "EMPRESA DE PEQUENO PORTE", "DEMAIS" ou "NÃO INFORMADO".
-      const mapPorte: Record<string, PorteEmpresa> = {
-        'MICRO EMPRESA': 'Microempresa',
-        'EMPRESA DE PEQUENO PORTE': 'Pequena',
-      }
-      const forma: FormaTributacaoEmpresa | '' = dados.ehMei
-        ? 'MEI (Microempreendedor Individual)'
-        : dados.ehSimples
-          ? 'Simples Nacional'
-          : ''
 
       setFormData((prev) => ({
         ...prev,
@@ -400,8 +386,7 @@ export default function Empresas() {
         telefone: dados.telefone ? formatPhoneMask(dados.telefone) : prev.telefone,
         email: dados.email || prev.email,
         data_fundacao: dados.dataFundacao ? dados.dataFundacao.slice(0, 10) : prev.data_fundacao,
-        porte: mapPorte[dados.porte] || prev.porte,
-        forma_tributacao: forma || prev.forma_tributacao,
+        porte: (dados.porte as PorteEmpresa) || prev.porte,
       }))
       setFormErrors((prev) => ({
         ...prev,
