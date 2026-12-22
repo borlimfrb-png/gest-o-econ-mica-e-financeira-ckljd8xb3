@@ -92,6 +92,12 @@ import {
 } from '@/lib/planejamentoFinanceiroDetalhe'
 import { cenariosPlanejamentoService } from '@/services/cenariosPlanejamentoService'
 import type { CenarioPlanejamentoRecord } from '@/types/finance'
+import { calcularDrillDownCentros, type DrillDownCentros } from '@/lib/dashboardKpisDrillDown'
+import {
+  ModalDrillDownCentros,
+  type KpiDrill,
+} from '@/components/dashboardKpis/ModalDrillDownCentros'
+import { MousePointerClick } from 'lucide-react'
 
 const QTDE_ANOS_PASSADOS = 4
 const hoje = new Date()
@@ -415,6 +421,21 @@ export default function GerencialDashboardKpisProjetados() {
     return calcularComparativoPxR(projecaoExibida, realizado)
   }, [projecaoExibida, lancamentosRealizado, contas, planoContas])
 
+  // ===== Drill-down por centro de custo (MESMA projeção conta a conta) ========
+  // Calculado sempre no topo (nunca condicional — regra de hooks do app): deriva
+  // do detalhePorConta do cenário ativo, então trocar cenário/empresa/ano
+  // recalcula junto. O modal apenas consome o resultado pronto.
+  const drillDownCentros: DrillDownCentros | null = useMemo(
+    () => (detalhePorConta ? calcularDrillDownCentros(detalhePorConta) : null),
+    [detalhePorConta],
+  )
+  const [drillAberto, setDrillAberto] = useState(false)
+  const [kpiDrill, setKpiDrill] = useState<KpiDrill>('receita')
+  const abrirDrill = useCallback((kpi: KpiDrill) => {
+    setKpiDrill(kpi)
+    setDrillAberto(true)
+  }, [])
+
   const empresaNome =
     isGrupoAtivo && grupoAtivo
       ? `Grupo ${grupoAtivo.nome}`
@@ -492,7 +513,15 @@ export default function GerencialDashboardKpisProjetados() {
     return null
   }
 
-  const kpiCards = [
+  const kpiCards: Array<{
+    titulo: string
+    valor: string
+    detalhe: string
+    icone: typeof TrendingUp
+    cor: string
+    bg: string
+    drill?: KpiDrill
+  }> = [
     {
       titulo: 'Receita total projetada',
       valor: fmtMoeda(kpis.receitaTotal),
@@ -500,6 +529,7 @@ export default function GerencialDashboardKpisProjetados() {
       icone: TrendingUp,
       cor: 'text-sky-600',
       bg: 'bg-sky-50',
+      drill: 'receita',
     },
     {
       titulo: 'Despesas totais projetadas',
@@ -508,6 +538,7 @@ export default function GerencialDashboardKpisProjetados() {
       icone: TrendingDown,
       cor: 'text-rose-600',
       bg: 'bg-rose-50',
+      drill: 'despesas',
     },
     {
       titulo: 'Resultado projetado',
@@ -516,6 +547,7 @@ export default function GerencialDashboardKpisProjetados() {
       icone: BarChart3,
       cor: kpis.resultadoTotal >= 0 ? 'text-emerald-600' : 'text-rose-600',
       bg: kpis.resultadoTotal >= 0 ? 'bg-emerald-50' : 'bg-rose-50',
+      drill: 'resultado',
     },
     {
       titulo: 'Margem média projetada',
@@ -687,39 +719,110 @@ export default function GerencialDashboardKpisProjetados() {
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
             {kpiCards.map((k) => {
               const Icone = k.icone
+              const ehDrill = k.drill !== undefined
               return (
                 <Card key={k.titulo}>
                   <CardContent className="pt-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-slate-500">{k.titulo}</p>
-                        <p className={`mt-1 truncate text-xl font-bold ${k.cor}`}>{k.valor}</p>
-                        <p className="mt-1 text-[11px] text-slate-400">{k.detalhe}</p>
+                    {ehDrill ? (
+                      <button
+                        type="button"
+                        onClick={() => abrirDrill(k.drill!)}
+                        aria-label={`Abrir drill-down por centro de custo de ${k.titulo}`}
+                        className="group flex w-full items-start justify-between gap-2 rounded-md text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                        title="Clique para ver o detalhe por centro de custo"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-slate-500">
+                            {k.titulo}
+                            <span className="ml-1.5 hidden items-center text-[10px] font-normal text-slate-400 transition-colors group-hover:text-sky-600 md:inline-flex">
+                              <MousePointerClick className="mr-0.5 h-3 w-3" aria-hidden="true" />
+                              detalhe por centro
+                            </span>
+                          </p>
+                          <p
+                            className={`mt-1 truncate text-xl font-bold ${k.cor} group-hover:underline decoration-dotted underline-offset-4`}
+                          >
+                            {k.valor}
+                          </p>
+                          <p className="mt-1 text-[11px] text-slate-400">{k.detalhe}</p>
+                        </div>
+                        <div className={`rounded-lg p-2 ${k.bg}`}>
+                          <Icone className={`h-4 w-4 ${k.cor}`} aria-hidden="true" />
+                        </div>
+                      </button>
+                    ) : (
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-slate-500">{k.titulo}</p>
+                          <p className={`mt-1 truncate text-xl font-bold ${k.cor}`}>{k.valor}</p>
+                          <p className="mt-1 text-[11px] text-slate-400">{k.detalhe}</p>
+                        </div>
+                        <div className={`rounded-lg p-2 ${k.bg}`}>
+                          <Icone className={`h-4 w-4 ${k.cor}`} aria-hidden="true" />
+                        </div>
                       </div>
-                      <div className={`rounded-lg p-2 ${k.bg}`}>
-                        <Icone className={`h-4 w-4 ${k.cor}`} aria-hidden="true" />
-                      </div>
-                    </div>
+                    )}
                   </CardContent>
                 </Card>
               )
             })}
           </div>
+          <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-400 print:hidden">
+            <MousePointerClick className="h-3 w-3" aria-hidden="true" />
+            Clique nos KPIs de Receita, Despesas ou Resultado para abrir o drill-down por centro de
+            custo (mesma projeção do cenário ativo).
+          </p>
         </section>
+
+        {/* Modal de drill-down por centro de custo */}
+        <ModalDrillDownCentros
+          open={drillAberto}
+          onOpenChange={setDrillAberto}
+          kpi={kpiDrill}
+          drill={drillDownCentros}
+          meses={projecaoExibida.meses}
+          nomeEmpresa={empresaNome}
+          anoProjecao={projecaoExibida.anoProjecao}
+          carregando={false}
+        />
 
         {/* ---------- Gráficos ---------- */}
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
           <Card className="xl:col-span-2">
             <CardContent className="pt-4">
-              <h3 className="mb-2 text-sm font-semibold">
-                Receita × Despesas × Resultado (12 meses)
-              </h3>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Receita × Despesas × Resultado (12 meses)</h3>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 px-2.5 text-xs print:hidden"
+                  onClick={() => abrirDrill('resultado')}
+                  aria-label="Abrir drill-down por centro de custo do resultado projetado"
+                >
+                  <MousePointerClick className="h-3 w-3" aria-hidden="true" />
+                  Detalhe por centro
+                </Button>
+              </div>
               <GraficoProjecaoMensal meses={projecaoExibida.meses} />
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-4">
-              <h3 className="mb-2 text-sm font-semibold">Composição das despesas</h3>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Composição das despesas</h3>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 px-2.5 text-xs print:hidden"
+                  onClick={() => abrirDrill('despesas')}
+                  aria-label="Abrir drill-down por centro de custo das despesas projetadas"
+                >
+                  <MousePointerClick className="h-3 w-3" aria-hidden="true" />
+                  Detalhe por centro
+                </Button>
+              </div>
               <GraficoComposicaoDespesas meses={projecaoExibida.meses} />
             </CardContent>
           </Card>
