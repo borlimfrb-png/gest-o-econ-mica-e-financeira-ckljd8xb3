@@ -23,6 +23,7 @@ import {
 import { useRealtime } from '@/hooks/use-realtime'
 import { useFilter } from '@/contexts/FilterContext'
 import { useToast } from '@/hooks/use-toast'
+import { buscarCep, mascararCnpj, mensagemCnpj, somenteDigitos } from '@/lib/cnpjCep'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -249,6 +250,10 @@ export default function Empresas() {
   const [empresaToDelete, setEmpresaToDelete] = useState<EmpresaRecord | null>(null)
   const [deleting, setDeleting] = useState(false)
 
+  // CEP: preenchimento automático de endereço (ViaCEP)
+  const [buscandoCep, setBuscandoCep] = useState(false)
+  const [cepErro, setCepErro] = useState<string | null>(null)
+
   const loadData = async () => {
     try {
       setLoading(true)
@@ -324,6 +329,46 @@ export default function Empresas() {
   const setField = <K extends keyof EmpresaFormData>(key: K, value: EmpresaFormData[K]) => {
     setFormData((prev) => ({ ...prev, [key]: value }))
     if (formErrors[key]) setFormErrors((prev) => ({ ...prev, [key]: undefined }))
+  }
+
+  // Consulta o CEP no ViaCEP e preenche logradouro, bairro, cidade e UF.
+  // O número é digitado à parte (o ViaCEP não informa número).
+  const handleCepChange = async (valor: string) => {
+    setField('cep', formatCepMask(valor))
+    setCepErro(null)
+    const d = somenteDigitos(valor)
+    if (d.length !== 8) {
+      if (d.length > 0 && d.length < 8) setCepErro(null)
+      return
+    }
+    setBuscandoCep(true)
+    try {
+      const r = await buscarCep(d)
+      if (!r.ok) {
+        setCepErro(
+          r.motivo === 'nao_encontrado'
+            ? 'CEP não encontrado. Confira o número ou preencha o endereço à mão.'
+            : 'Não foi possível consultar o CEP agora. Preencha o endereço à mão.',
+        )
+        return
+      }
+      const e = r.endereco
+      setFormData((prev) => ({
+        ...prev,
+        logradouro: e.logradouro || prev.logradouro,
+        bairro: e.bairro || prev.bairro,
+        cidade: e.cidade || prev.cidade,
+        estado: (e.estado as UfEmpresa) || prev.estado,
+        complemento: prev.complemento || '',
+      }))
+      setFormErrors((prev) => ({
+        ...prev,
+        cidade: undefined,
+        estado: undefined,
+      }))
+    } finally {
+      setBuscandoCep(false)
+    }
   }
 
   const validateForm = () => {
@@ -864,11 +909,23 @@ export default function Empresas() {
                       id="empresa-cnpj"
                       placeholder="00.000.000/0000-00"
                       value={formData.cnpj}
-                      onChange={(e) => setField('cnpj', formatCnpjMask(e.target.value))}
+                      onChange={(e) => setField('cnpj', mascararCnpj(e.target.value))}
                       className={`h-9 text-xs font-mono ${formErrors.cnpj ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
                     />
-                    {formErrors.cnpj && (
+                    {formErrors.cnpj ? (
                       <p className="text-[11px] text-red-600 font-medium">{formErrors.cnpj}</p>
+                    ) : (
+                      (() => {
+                        const m = mensagemCnpj(formData.cnpj)
+                        if (!m) return null
+                        return (
+                          <p
+                            className={`text-[11px] font-medium ${m.tipo === 'valido' ? 'text-emerald-600' : m.tipo === 'invalido' ? 'text-red-600' : 'text-slate-400'}`}
+                          >
+                            {m.texto}
+                          </p>
+                        )
+                      })()
                     )}
                   </div>
 
@@ -1154,13 +1211,27 @@ export default function Empresas() {
                     <Label htmlFor="empresa-cep" className="text-xs font-semibold text-slate-700">
                       CEP
                     </Label>
-                    <Input
-                      id="empresa-cep"
-                      placeholder="00000-000"
-                      value={formData.cep}
-                      onChange={(e) => setField('cep', formatCepMask(e.target.value))}
-                      className="h-9 text-xs font-mono"
-                    />
+                    <div className="relative">
+                      <Input
+                        id="empresa-cep"
+                        placeholder="00000-000"
+                        value={formData.cep}
+                        onChange={(e) => void handleCepChange(e.target.value)}
+                        className={`h-9 text-xs font-mono ${cepErro ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
+                      />
+                      {buscandoCep && (
+                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-slate-400">
+                          buscando…
+                        </span>
+                      )}
+                    </div>
+                    {cepErro ? (
+                      <p className="text-[11px] text-red-600 font-medium">{cepErro}</p>
+                    ) : (
+                      <p className="text-[10px] text-slate-400">
+                        Ao digitar os 8 dígitos, o endereço é preenchido automaticamente.
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">
