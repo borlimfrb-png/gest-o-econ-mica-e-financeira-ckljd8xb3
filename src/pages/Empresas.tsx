@@ -374,10 +374,11 @@ export default function Empresas() {
         return
       }
       const dados = r.dados
+      // A BrasilAPI devolve o porte da Receita por extenso: "MICRO EMPRESA",
+      // "EMPRESA DE PEQUENO PORTE", "DEMAIS" ou "NÃO INFORMADO".
       const mapPorte: Record<string, PorteEmpresa> = {
-        MEI: 'MEI',
-        ME: 'Microempresa',
-        EPP: 'Pequena',
+        'MICRO EMPRESA': 'Microempresa',
+        'EMPRESA DE PEQUENO PORTE': 'Pequena',
       }
       const forma: FormaTributacaoEmpresa | '' = dados.ehMei
         ? 'MEI (Microempreendedor Individual)'
@@ -410,7 +411,13 @@ export default function Empresas() {
         cep: undefined,
       }))
       setCepErro(null)
-      setCnpjPreenchido('CNPJ válido — dados preenchidos pela Receita.')
+      if (dados.situacao && dados.situacao.toUpperCase() !== 'ATIVA') {
+        setCnpjAviso(
+          `Atenção: a situação cadastral deste CNPJ na Receita é ${dados.situacao}. Os dados foram preenchidos; confira antes de salvar.`,
+        )
+      } else {
+        setCnpjPreenchido('CNPJ válido — dados preenchidos pela Receita.')
+      }
     } finally {
       if (consultaAtual === consultaCnpjRef.current) setBuscandoCnpj(false)
     }
