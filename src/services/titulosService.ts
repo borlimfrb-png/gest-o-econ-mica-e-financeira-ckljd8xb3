@@ -164,11 +164,12 @@ export const titulosService = {
         .catch(() => ({ items: [] as TituloRecord[], totalItems: 0, totalPages: 0 })),
       pb
         .collection('baixas_titulos')
-        .getFullList({ filter: `${filtroEmpresas(f.empresasIds)} && tipo='${tipo}'` })
+        .getFullList<BaixaRecord>({ filter: `${filtroEmpresas(f.empresasIds)} && tipo='${tipo}'` })
         .catch(() => [] as BaixaRecord[]),
     ])
 
-    const itens = (pagina.items as TituloRecord[]).map((t) => calcularStatusTitulo(t, baixas))
+    const baixasDoTipo = baixas as unknown as BaixaRecord[]
+    const itens = (pagina.items as TituloRecord[]).map((t) => calcularStatusTitulo(t, baixasDoTipo))
     return { itens, total: pagina.totalItems, totalPages: pagina.totalPages }
   },
 
