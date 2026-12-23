@@ -42,7 +42,11 @@ routerAdd(
     if (!access) return e.json(400, { message: 'Conexao sem token: reconecte o marketplace.' })
 
     let extra = {}
-    try { extra = JSON.parse(conexao.getString('extra') || '{}') } catch (x) { extra = {} }
+    try {
+      extra = JSON.parse(conexao.getString('extra') || '{}')
+    } catch (x) {
+      extra = {}
+    }
     const canalId = String(extra.canal_id || '')
     if (!canalId) return e.json(400, { message: 'Conexao sem canal ligado: reconecte.' })
 
@@ -50,8 +54,12 @@ routerAdd(
     const agora = new Date()
     const desde = new Date(agora.getTime() - dias * 24 * 3600 * 1000)
 
-    function iso(d) { return d.toISOString() }
-    function dataCurta(d) { return d.toISOString().slice(0, 10) }
+    function iso(d) {
+      return d.toISOString()
+    }
+    function dataCurta(d) {
+      return d.toISOString().slice(0, 10)
+    }
 
     // ---------- busca os pedidos de cada marketplace ----------
     let pedidos = [] // { numero, data, total, comissao, frete, outras, imposto, status }
@@ -63,17 +71,25 @@ routerAdd(
         let offset = 0
         let total = 0
         while (offset < 200 && total < 200) {
-          const u = 'https://api.mercadolibre.com/orders/search?seller=' + encodeURIComponent(sellerId) +
-            '&order.date_created.from=' + encodeURIComponent(iso(desde)) +
-            '&order.date_created.to=' + encodeURIComponent(iso(agora)) +
-            '&limit=50&offset=' + offset
+          const u =
+            'https://api.mercadolibre.com/orders/search?seller=' +
+            encodeURIComponent(sellerId) +
+            '&order.date_created.from=' +
+            encodeURIComponent(iso(desde)) +
+            '&order.date_created.to=' +
+            encodeURIComponent(iso(agora)) +
+            '&limit=50&offset=' +
+            offset
           const res = $http.send({
             url: u,
             method: 'GET',
             headers: { Accept: 'application/json', Authorization: 'Bearer ' + access },
             timeout: 25,
           })
-          if (res.statusCode >= 300) { aviso = 'ML respondeu ' + res.statusCode; break }
+          if (res.statusCode >= 300) {
+            aviso = 'ML respondeu ' + res.statusCode
+            break
+          }
           const j = res.json || {}
           const arr = j.results || []
           for (let i = 0; i < arr.length; i++) {
@@ -112,17 +128,41 @@ routerAdd(
           const ts = Math.floor(Date.now() / 1000)
           const base = String(partnerId) + path + String(ts) + access + shopId
           const sign = String($security.hs256(base, partnerKey))
-          let u = 'https://openplatform.shopee.com.br' + path +
-            '?partner_id=' + encodeURIComponent(partnerId) + '&timestamp=' + ts +
-            '&access_token=' + encodeURIComponent(access) + '&shop_id=' + encodeURIComponent(shopId) +
-            '&sign=' + sign + '&time_range_field=create_time' +
-            '&time_from=' + Math.floor(desde.getTime() / 1000) +
-            '&time_to=' + Math.floor(agora.getTime() / 1000) + '&page_size=50'
+          let u =
+            'https://openplatform.shopee.com.br' +
+            path +
+            '?partner_id=' +
+            encodeURIComponent(partnerId) +
+            '&timestamp=' +
+            ts +
+            '&access_token=' +
+            encodeURIComponent(access) +
+            '&shop_id=' +
+            encodeURIComponent(shopId) +
+            '&sign=' +
+            sign +
+            '&time_range_field=create_time' +
+            '&time_from=' +
+            Math.floor(desde.getTime() / 1000) +
+            '&time_to=' +
+            Math.floor(agora.getTime() / 1000) +
+            '&page_size=50'
           if (cursor) u += '&cursor=' + encodeURIComponent(cursor)
-          const res = $http.send({ url: u, method: 'GET', headers: { Accept: 'application/json' }, timeout: 25 })
-          if (res.statusCode >= 300) { aviso = 'Shopee respondeu ' + res.statusCode; break }
+          const res = $http.send({
+            url: u,
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            timeout: 25,
+          })
+          if (res.statusCode >= 300) {
+            aviso = 'Shopee respondeu ' + res.statusCode
+            break
+          }
           const j = res.json || {}
-          if (j.error) { aviso = 'Shopee: ' + String(j.message || j.error); break }
+          if (j.error) {
+            aviso = 'Shopee: ' + String(j.message || j.error)
+            break
+          }
           const resp = j.response || {}
           const lista = resp.order_list || []
           if (lista.length === 0) break
@@ -134,12 +174,28 @@ routerAdd(
             const ts2 = Math.floor(Date.now() / 1000)
             const base2 = String(partnerId) + path2 + String(ts2) + access + shopId
             const sign2 = String($security.hs256(base2, partnerKey))
-            const u2 = 'https://openplatform.shopee.com.br' + path2 +
-              '?partner_id=' + encodeURIComponent(partnerId) + '&timestamp=' + ts2 +
-              '&access_token=' + encodeURIComponent(access) + '&shop_id=' + encodeURIComponent(shopId) +
-              '&sign=' + sign2 + '&order_sn_list=' + encodeURIComponent(sns.join(',')) +
+            const u2 =
+              'https://openplatform.shopee.com.br' +
+              path2 +
+              '?partner_id=' +
+              encodeURIComponent(partnerId) +
+              '&timestamp=' +
+              ts2 +
+              '&access_token=' +
+              encodeURIComponent(access) +
+              '&shop_id=' +
+              encodeURIComponent(shopId) +
+              '&sign=' +
+              sign2 +
+              '&order_sn_list=' +
+              encodeURIComponent(sns.join(',')) +
               '&response_optional_fields=order_status,pay_time,total_amount,order_income'
-            const r2 = $http.send({ url: u2, method: 'GET', headers: { Accept: 'application/json' }, timeout: 25 })
+            const r2 = $http.send({
+              url: u2,
+              method: 'GET',
+              headers: { Accept: 'application/json' },
+              timeout: 25,
+            })
             const j2 = r2.json || {}
             const det = (j2.response && j2.response.order_list) || []
             for (let k = 0; k < det.length; k++) {
@@ -147,7 +203,12 @@ routerAdd(
               const inc = o.order_income || {}
               let st = 'pendente'
               if (o.order_status === 'CANCELLED') st = 'cancelado'
-              else if (o.order_status === 'COMPLETED' || o.order_status === 'SHIPPED' || o.order_status === 'TO_CONFIRM_RECEIVE') st = 'repassado'
+              else if (
+                o.order_status === 'COMPLETED' ||
+                o.order_status === 'SHIPPED' ||
+                o.order_status === 'TO_CONFIRM_RECEIVE'
+              )
+                st = 'repassado'
               pedidos.push({
                 numero: String(o.order_sn),
                 data: o.create_time ? dataCurta(new Date(Number(o.create_time) * 1000)) : '',
@@ -175,8 +236,15 @@ routerAdd(
           const base0 = appSecret + p0 + 'app_key' + appKey + 'timestamp' + ts0 + appSecret
           const s0 = String($security.hs256(base0, appSecret))
           const r0 = $http.send({
-            url: 'https://open-api.tiktokglobalshop.com' + p0 + '?app_key=' + encodeURIComponent(appKey) +
-              '&timestamp=' + ts0 + '&sign=' + s0,
+            url:
+              'https://open-api.tiktokglobalshop.com' +
+              p0 +
+              '?app_key=' +
+              encodeURIComponent(appKey) +
+              '&timestamp=' +
+              ts0 +
+              '&sign=' +
+              s0,
             method: 'GET',
             headers: { Accept: 'application/json', 'x-tts-access-token': access },
             timeout: 25,
@@ -186,11 +254,15 @@ routerAdd(
           if (sh.length > 0) cipher = String(sh[0].cipher || sh[0].shop_cipher || '')
           if (cipher) {
             extra.shop_cipher = cipher
-            try { conexao.set('extra', JSON.stringify(extra)); $app.save(conexao) } catch (x) {}
+            try {
+              conexao.set('extra', JSON.stringify(extra))
+              $app.save(conexao)
+            } catch (x) {}
           }
         }
-        if (!cipher) { aviso = 'TikTok: nao obtive o shop_cipher'; }
-        else {
+        if (!cipher) {
+          aviso = 'TikTok: nao obtive o shop_cipher'
+        } else {
           let pageToken = ''
           for (let pagina = 0; pagina < 4; pagina++) {
             const path = '/order/202309/orders/search'
@@ -200,22 +272,38 @@ routerAdd(
               create_time_lt: Math.floor(agora.getTime() / 1000),
             })
             // assinatura: secret + path + params ordenados + body + secret
-            const q = 'app_key' + appKey + 'page_size' + '50' + 'shop_cipher' + cipher + 'timestamp' + ts
+            const q =
+              'app_key' + appKey + 'page_size' + '50' + 'shop_cipher' + cipher + 'timestamp' + ts
             const base = appSecret + path + q + corpo + appSecret
             const sign = String($security.hs256(base, appSecret))
-            let u = 'https://open-api.tiktokglobalshop.com' + path +
-              '?app_key=' + encodeURIComponent(appKey) + '&timestamp=' + ts +
-              '&shop_cipher=' + encodeURIComponent(cipher) + '&page_size=50&sign=' + sign
+            let u =
+              'https://open-api.tiktokglobalshop.com' +
+              path +
+              '?app_key=' +
+              encodeURIComponent(appKey) +
+              '&timestamp=' +
+              ts +
+              '&shop_cipher=' +
+              encodeURIComponent(cipher) +
+              '&page_size=50&sign=' +
+              sign
             if (pageToken) u += '&page_token=' + encodeURIComponent(pageToken)
             const res = $http.send({
               url: u,
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-tts-access-token': access },
+              headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'x-tts-access-token': access,
+              },
               body: corpo,
               timeout: 25,
             })
             const j = res.json || {}
-            if (j.code && j.code !== 0) { aviso = 'TikTok: ' + String(j.message || j.code); break }
+            if (j.code && j.code !== 0) {
+              aviso = 'TikTok: ' + String(j.message || j.code)
+              break
+            }
             const d = j.data || {}
             const ords = d.orders || []
             for (let k = 0; k < ords.length; k++) {
@@ -245,17 +333,27 @@ routerAdd(
         const tr = $http.send({
           url: 'https://api.amazon.com/auth/o2/token',
           method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-          body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(refresh) +
-            '&client_id=' + encodeURIComponent(clientId) + '&client_secret=' + encodeURIComponent(clientSecret),
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Accept: 'application/json',
+          },
+          body:
+            'grant_type=refresh_token&refresh_token=' +
+            encodeURIComponent(refresh) +
+            '&client_id=' +
+            encodeURIComponent(clientId) +
+            '&client_secret=' +
+            encodeURIComponent(clientSecret),
           timeout: 25,
         })
         const tj = tr.json || {}
         const lwa = String(tj.access_token || '')
         if (!lwa) aviso = 'Amazon: LWA nao devolveu access token'
         else {
-          const u = 'https://sellingpartnerapi-na.amazon.com/orders/v0/orders?MarketplaceIds=A2Q3Y263D00KWC' +
-            '&CreatedAfter=' + encodeURIComponent(iso(desde)) +
+          const u =
+            'https://sellingpartnerapi-na.amazon.com/orders/v0/orders?MarketplaceIds=A2Q3Y263D00KWC' +
+            '&CreatedAfter=' +
+            encodeURIComponent(iso(desde)) +
             '&MaxResultsPerPage=100'
           const res = $http.send({
             url: u,
@@ -272,7 +370,8 @@ routerAdd(
               const tot = o.OrderTotal || {}
               let st = 'pendente'
               if (o.OrderStatus === 'Canceled') st = 'cancelado'
-              else if (o.OrderStatus === 'Shipped' || o.OrderStatus === 'Delivered') st = 'repassado'
+              else if (o.OrderStatus === 'Shipped' || o.OrderStatus === 'Delivered')
+                st = 'repassado'
               pedidos.push({
                 numero: String(o.AmazonOrderId),
                 data: String(o.PurchaseDate || '').slice(0, 10),
@@ -290,8 +389,12 @@ routerAdd(
           }
         }
       } else if (marketplace === 'magalu') {
-        const u = 'https://api.magalu.com/seller/v1/orders?purchased_at__gte=' +
-          encodeURIComponent(dataCurta(desde)) + '&purchased_at__lte=' + encodeURIComponent(dataCurta(agora)) + '&_limit=100'
+        const u =
+          'https://api.magalu.com/seller/v1/orders?purchased_at__gte=' +
+          encodeURIComponent(dataCurta(desde)) +
+          '&purchased_at__lte=' +
+          encodeURIComponent(dataCurta(agora)) +
+          '&_limit=100'
         const res = $http.send({
           url: u,
           method: 'GET',
@@ -347,7 +450,9 @@ routerAdd(
           'empresa = {:e} && canal = {:c} && numero_pedido = {:n}',
           { e: empresa, c: canalId, n: p.numero },
         )
-      } catch (x) { rec = null }
+      } catch (x) {
+        rec = null
+      }
       const novo = !rec
       if (!rec) rec = new Record(colPedidos)
       rec.set('empresa', empresa)
