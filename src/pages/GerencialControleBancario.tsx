@@ -10,7 +10,7 @@
  * Empresa/grupo SEMPRE pelo FilterContext (useFilter) — NUNCA useParams().id.
  * Realtime via useRealtimeDebounced. Padrão da TitulosFinanceiroTela.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Building2,
   CheckCircle2,
@@ -25,6 +25,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -105,7 +106,25 @@ export function GerencialControleBancario() {
     empresasIds: idsKey ? idsEmpresas : undefined,
   })
 
-  const saldos = useMemo(() => calcularSaldos(contas, movimentos), [contas, movimentos])
+  // ----- Conciliação item a item: override otimista de "conciliado" por id.
+  // Saldos, KPIs, filtros e o gráfico derivam de movimentosEfetivos, então a
+  // tela atualiza na hora sem esperar o servidor; recarregar()/realtime limpa.
+  const [overridesConciliado, setOverridesConciliado] = useState<Record<string, boolean>>({})
+  const movimentosEfetivos = useMemo(
+    () =>
+      movimentos.map((m) =>
+        m.id in overridesConciliado ? { ...m, conciliado: overridesConciliado[m.id] } : m,
+      ),
+    [movimentos, overridesConciliado],
+  )
+  useEffect(() => {
+    setOverridesConciliado({})
+  }, [movimentos])
+
+  const saldos = useMemo(
+    () => calcularSaldos(contas, movimentosEfetivos),
+    [contas, movimentosEfetivos],
+  )
   const saldosAtivos = useMemo(() => saldos.filter((s) => s.conta.ativo !== false), [saldos])
 
   // ----- KPIs consolidados -----
@@ -136,7 +155,7 @@ export function GerencialControleBancario() {
 
   const movimentosFiltrados = useMemo(
     () =>
-      movimentos.filter((m) => {
+      movimentosEfetivos.filter((m) => {
         if (contaFiltro !== 'todas' && m.conta_bancaria !== contaFiltro) return false
         if (tipoFiltro !== 'todos' && m.tipo !== tipoFiltro) return false
         if (conciliadoFiltro !== 'todos' && Boolean(m.conciliado) !== (conciliadoFiltro === 'sim'))
@@ -152,7 +171,7 @@ export function GerencialControleBancario() {
         }
         return true
       }),
-    [movimentos, contaFiltro, tipoFiltro, conciliadoFiltro, dataDe, dataAte, busca],
+    [movimentosEfetivos, contaFiltro, tipoFiltro, conciliadoFiltro, dataDe, dataAte, busca],
   )
 
   const totalFiltrado = useMemo(
@@ -193,6 +212,23 @@ export function GerencialControleBancario() {
   // ----- Conciliação: "saldo segundo o banco" por conta -----
   const [saldoBancoStr, setSaldoBancoStr] = useState<Record<string, string>>({})
   const [conciliando, setConciliando] = useState<string | null>(null)
+  const [alternandoId, setAlternandoId] = useState<string | null>(null)
+
+  /** Diferença consolidada banco × livro (só contas com saldo informado). */
+  const kpiDiferencaBanco = useMemo(() => {
+    let banco = 0
+    let livro = 0
+    let contasInformadas = 0
+    for (const s of saldosAtivos) {
+      const informado = saldoBancoInformado(s.conta.id)
+      if (informado === null) continue
+      contasInformadas += 1
+      banco += informado
+      livro += s.saldoAtual
+    }
+    return { banco, livro, diferenca: banco - livro, contasInformadas }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saldosAtivos, saldoBancoStr])
 
   function saldoBancoInformado(contaId: string): number | null {
     const bruto = saldoBancoStr[contaId]?.trim()
@@ -224,6 +260,31 @@ export function GerencialControleBancario() {
     if (abs < 1)
       return { badge: 'bg-amber-100 text-amber-800 border-amber-200', rotulo: 'Diferença mínima' }
     return { badge: 'bg-red-100 text-red-800 border-red-200', rotulo: 'Divergência' }
+  }
+
+  /**
+   * Concilia/desconcilia um movimento individual (checkbox ou duplo clique na
+   * linha). Otimista: grava o override em memória — saldos/KPIs derivam dele e
+   * atualizam na hora — persiste via serviço e limpa o override com o dado do
+   * servidor (recarregar/realtime) ou volta atrás em caso de erro.
+   */
+  async function alternarConciliacao(m: MovimentoBancarioRecord) {
+    const novoValor = !m.conciliado
+    setOverridesConciliado((v) => ({ ...v, [m.id]: novoValor }))
+    setAlternandoId(m.id)
+    try {
+      await conciliacaoService.alternar(m, novoValor)
+      recarregar()
+    } catch (err) {
+      console.error('[ControleBancario] Erro ao conciliar movimento:', err)
+      toast({ variant: 'destructive', title: 'Erro ao atualizar conciliação' })
+      setOverridesConciliado((v) => {
+        const { [m.id]: _removido, ...resto } = v
+        return resto
+      })
+    } finally {
+      setAlternandoId(null)
+    }
   }
 
   async function conciliarPendentes(s: { conta: ContaBancariaRecord }) {
@@ -396,13 +457,37 @@ export function GerencialControleBancario() {
         <Card>
           <CardContent className="pt-4">
             <p className="text-xs font-medium text-muted-foreground">Diferença banco × livro</p>
-            <p className="text-lg font-bold text-slate-800">
-              {kpis.pendentes === 0 ? (
-                <span className="text-emerald-600">Sem pendências</span>
-              ) : (
-                formatarMoedaBrl(kpis.saldoConsolidado - kpis.saldoConciliado)
-              )}
-            </p>
+            {kpiDiferencaBanco.contasInformadas > 0 ? (
+              <>
+                <p
+                  className={`text-lg font-bold ${
+                    Math.abs(kpiDiferencaBanco.diferenca) < 0.005
+                      ? 'text-emerald-600'
+                      : 'text-red-600'
+                  }`}
+                >
+                  {formatarMoedaBrl(kpiDiferencaBanco.diferenca)}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Banco {formatarMoedaBrl(kpiDiferencaBanco.banco)} × livro{' '}
+                  {formatarMoedaBrl(kpiDiferencaBanco.livro)} ({kpiDiferencaBanco.contasInformadas}{' '}
+                  {kpiDiferencaBanco.contasInformadas === 1 ? 'conta' : 'contas'})
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-lg font-bold text-slate-800">
+                  {kpis.pendentes === 0 ? (
+                    <span className="text-emerald-600">Sem pendências</span>
+                  ) : (
+                    formatarMoedaBrl(kpis.saldoConsolidado - kpis.saldoConciliado)
+                  )}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Informe o saldo do extrato na conta para comparar com o livro
+                </p>
+              </>
+            )}
             <Badge
               variant="outline"
               className={
@@ -729,6 +814,54 @@ export function GerencialControleBancario() {
           </Table>
         </div>
 
+        {/* Conciliação: banco informado × livro */}
+        {saldos.some((s) => saldoBancoInformado(s.conta.id) !== null) && (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead colSpan={4} className="text-base font-bold">
+                    Conciliação bancária
+                  </TableHead>
+                </TableRow>
+                <TableRow>
+                  <TableHead>Conta bancária</TableHead>
+                  <TableHead className="text-right">Saldo segundo o banco</TableHead>
+                  <TableHead className="text-right">Saldo em livro</TableHead>
+                  <TableHead className="text-right">Diferença</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {saldos
+                  .filter((s) => saldoBancoInformado(s.conta.id) !== null)
+                  .map((s) => {
+                    const dif = diferencaBancoLivro(s)
+                    const divergente = Math.abs(dif.valor) >= 0.005
+                    return (
+                      <TableRow key={s.conta.id}>
+                        <TableCell className="font-medium">{rotuloConta(s.conta)}</TableCell>
+                        <TableCell className="text-right">
+                          {formatarMoedaBrl(saldoBancoInformado(s.conta.id) || 0)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatarMoedaBrl(s.saldoAtual)}
+                        </TableCell>
+                        <TableCell
+                          className={`text-right font-semibold ${
+                            divergente ? 'text-red-600' : 'text-emerald-600'
+                          }`}
+                        >
+                          {formatarMoedaBrl(dif.valor)}
+                          {divergente ? ' (divergência)' : ' (conferido)'}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+
         {/* Movimentos */}
         <div className="overflow-x-auto">
           <Table>
@@ -766,7 +899,17 @@ export function GerencialControleBancario() {
                 const saida =
                   m.tipo === 'retirada' || (m.tipo === 'transferencia' && !ehEntradaTransferencia)
                 return (
-                  <TableRow key={m.id}>
+                  <TableRow
+                    key={m.id}
+                    className="cursor-pointer"
+                    title="Duplo clique concilia/desconcilia o movimento"
+                    onDoubleClick={(e) => {
+                      // O checkbox já trata o clique próprio: sem este guard, um
+                      // duplo clique sobre o checkbox dispararia três alternâncias.
+                      if ((e.target as HTMLElement).closest('[data-concilia-cell]')) return
+                      void alternarConciliacao(m)
+                    }}
+                  >
                     <TableCell>{formatarDataBr(m.data)}</TableCell>
                     <TableCell>{rotuloConta(conta)}</TableCell>
                     <TableCell>
@@ -787,23 +930,35 @@ export function GerencialControleBancario() {
                       {saida ? '−' : '+'}
                       {formatarMoedaBrl(Number(m.valor) || 0)}
                     </TableCell>
-                    <TableCell>
-                      {m.conciliado ? (
-                        <Badge
-                          variant="outline"
-                          className="bg-emerald-100 text-emerald-800 border-emerald-200"
-                        >
-                          <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden="true" />
-                          Sim
-                        </Badge>
-                      ) : (
-                        <Badge
-                          variant="outline"
-                          className="bg-amber-100 text-amber-800 border-amber-200"
-                        >
-                          Pendente
-                        </Badge>
-                      )}
+                    <TableCell data-concilia-cell>
+                      <div className="flex items-center gap-2">
+                        <Checkbox
+                          checked={Boolean(m.conciliado)}
+                          onCheckedChange={() => void alternarConciliacao(m)}
+                          disabled={alternandoId === m.id}
+                          aria-label={
+                            m.conciliado
+                              ? `Desconciliar movimento de ${formatarDataBr(m.data)}`
+                              : `Conciliar movimento de ${formatarDataBr(m.data)}`
+                          }
+                        />
+                        {m.conciliado ? (
+                          <Badge
+                            variant="outline"
+                            className="bg-emerald-100 text-emerald-800 border-emerald-200"
+                          >
+                            <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden="true" />
+                            Sim
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="bg-amber-100 text-amber-800 border-amber-200"
+                          >
+                            Pendente
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="print:hidden">
                       <div className="flex items-center gap-1">
