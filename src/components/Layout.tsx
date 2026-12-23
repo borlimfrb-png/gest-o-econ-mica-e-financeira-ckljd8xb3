@@ -329,9 +329,14 @@ export default function Layout() {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [mobileDrawerOpen])
 
-  // Redirect to login if not authenticated
+  // Redirect to login APENAS em logout real (sem registro de usuário).
+  // A expiração do JWT (pb.authStore.isValid false) NÃO redireciona mais: ela
+  // derrubava o usuário para "/" no meio do salvamento de um título (bug do
+  // boleto lido que "não grava"). O fluxo agora é o alerta global de sessão
+  // (AlertaSessaoExpirada) com re-login preservando a tela e os dados.
   useEffect(() => {
-    if (!isLoading && !isAuthenticated && location.pathname !== '/') {
+    if (isLoading || isAuthenticated || location.pathname === '/') return
+    if (!pb.authStore.record?.id) {
       navigate('/', { replace: true })
     }
   }, [isAuthenticated, isLoading, navigate, location.pathname])

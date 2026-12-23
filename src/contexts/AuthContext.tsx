@@ -409,8 +409,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         token,
         isLoading,
-        isAuthenticated: !!token && pb.authStore.isValid,
         isAdmin,
+        // Sessão expirada pelo exp do JWT (isValid local): NÃO derruba a
+        // autenticação enquanto o registro existe — o usuário pode renovar
+        // (authRefresh) ou relogar pelo alerta, sem perder a tela nem os dados
+        // do modal (bug do boleto lido que "não grava" e expulsa para "/").
+        // Só considera deslogado quando não há mais registro (logout real).
+        isAuthenticated: !!token && (pb.authStore.isValid || !!pb.authStore.record),
         empresaVinculadaId,
         userEmpresasIds,
         userGruposIds,

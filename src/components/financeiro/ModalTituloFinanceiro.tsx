@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
 import { parseNumeroBrl } from '@/lib/inputValorBrl'
+import { garantirSessaoValida } from '@/lib/sessao'
 import { titulosService, type TipoTitulo, type TituloRecord } from '@/services/titulosService'
 import { ModalLeitorBoleto } from './ModalLeitorBoleto'
 import type { BoletoInterpretado } from '@/lib/boletoFebraban'
@@ -183,6 +184,19 @@ export function ModalTituloFinanceiro({
     }
     setSalvando(true)
     try {
+      // Renova o token antes de gravar quando perto de expirar. Sem isso o
+      // create saía com token vencido (ou o guard de auth expulsava o usuário
+      // para "/" antes do POST) — o boleto era lido e nada era gravado.
+      const sessao = await garantirSessaoValida()
+      if (!sessao.ok) {
+        toast({
+          title: 'Sessão expirada — faça login novamente',
+          description:
+            'Refaça o login no aviso exibido para continuar. O modal permanece aberto e os dados do boleto foram preservados.',
+          variant: 'destructive',
+        })
+        return
+      }
       const dados = {
         empresa: empresaId,
         user: userId,

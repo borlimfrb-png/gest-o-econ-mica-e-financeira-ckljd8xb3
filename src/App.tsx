@@ -120,6 +120,9 @@ const AdminUsuarios = lazy(() => import('./pages/AdminUsuarios'))
 const AdminAuditoria = lazy(() => import('./pages/AdminAuditoria'))
 const AdminOtimizacao = lazy(() => import('./pages/AdminOtimizacao'))
 const NotFound = lazy(() => import('./pages/NotFound'))
+const AlertaSessaoExpirada = lazy(() =>
+  import('./components/AlertaSessaoExpirada').then((m) => ({ default: m.AlertaSessaoExpirada })),
+)
 
 // Componente para rotas exclusivas de administrador
 function AdminRoute({ children }: { children: React.ReactNode }) {
@@ -133,7 +136,9 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
     )
   }
 
-  if (!isAuthenticated) {
+  // Expiração do JWT (isValid local) não desloga mais — isAuthenticated do
+  // AuthContext já cobre o registro remanescente; aqui só o logout real.
+  if (!isAuthenticated || !user?.id) {
     return <Navigate to="/" replace />
   }
 
@@ -193,7 +198,7 @@ function ModuloRoute({ modulo, children }: { modulo: ModuloSistema; children: Re
     )
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !user?.id) {
     return <Navigate to="/" replace />
   }
 
@@ -251,7 +256,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     )
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !user?.id) {
     return <Navigate to="/" replace />
   }
 
@@ -274,7 +279,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 // Componente para rota da tela inicial (Splash)
 function SplashRoute() {
-  const { isAuthenticated, isLoading } = useAuth()
+  const { isAuthenticated, isLoading, user } = useAuth()
 
   if (isLoading) {
     return (
@@ -284,7 +289,7 @@ function SplashRoute() {
     )
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !user?.id) {
     return <Navigate to="/" replace />
   }
 
@@ -302,6 +307,7 @@ const App = () => (
                 <TooltipProvider>
                   <Toaster />
                   <Sonner />
+                  <AlertaSessaoExpirada />
                   <Suspense
                     fallback={
                       <div className="min-h-screen bg-[#F5F7FA] flex items-center justify-center">
