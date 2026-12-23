@@ -128,6 +128,11 @@ function numeroOuZero(v: string): number {
 export default function Ecommerce({ abaInicial = 'conciliacao' }: { abaInicial?: string }) {
   const { toast } = useToast()
   const [aba, setAba] = useState(abaInicial)
+
+  // Ao navegar entre /ecommerce/<aba> o componente é o mesmo: sincroniza a aba.
+  useEffect(() => {
+    setAba(abaInicial)
+  }, [abaInicial])
   const { user, isAdmin } = useAuth()
   const { selectedEmpresaId, isGrupoAtivo, grupoAtivo } = useFilter()
 
