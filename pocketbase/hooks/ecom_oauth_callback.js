@@ -4,6 +4,7 @@
 // ECOM_TOKEN_KEY, 30 min). Troca o code por token, guarda CIFRADO em
 // ecom_conexoes, garante o canal em ecom_canais e devolve o navegador para a
 // tela de Integracoes.
+// (reaplicado para forcar deploy)
 routerAdd('GET', '/backend/v1/ecommerce/oauth/callback', (e) => {
   const chave = $secrets.get('ECOM_TOKEN_KEY') || ''
   const site = ($secrets.get('SITE_URL') || '').replace(/\/+$/, '')

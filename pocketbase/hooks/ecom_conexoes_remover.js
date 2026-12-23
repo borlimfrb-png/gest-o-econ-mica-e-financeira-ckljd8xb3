@@ -1,5 +1,6 @@
 // E-Commerce > Integracoes: desconecta um marketplace (apaga a conexao).
 // POST /backend/v1/ecommerce/conexoes/remover  body: { id }
+// (reaplicado para forcar deploy)
 routerAdd(
   'POST',
   '/backend/v1/ecommerce/conexoes/remover',

@@ -2,6 +2,7 @@
 // POST /backend/v1/ecommerce/oauth/start  body: { marketplace, empresa }
 // Devolve { url } para o navegador abrir. O state e um JWT assinado que carrega
 // marketplace + empresa + usuario (protege contra CSRF e dispensa tabela).
+// (reaplicado para forcar deploy)
 routerAdd(
   'POST',
   '/backend/v1/ecommerce/oauth/start',

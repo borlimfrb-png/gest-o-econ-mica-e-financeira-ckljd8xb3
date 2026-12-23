@@ -3,6 +3,7 @@
 // Puxa os pedidos do marketplace, grava em ecom_pedidos (upsert por empresa +
 // canal + numero_pedido) e registra o resultado em ecom_sync_logs.
 // Runtime goja: logica inline, strings ASCII, uma rota por arquivo.
+// (reaplicado para forcar deploy)
 routerAdd(
   'POST',
   '/backend/v1/ecommerce/sync',
