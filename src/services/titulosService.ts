@@ -256,6 +256,13 @@ export const caixaService = {
     return pb.collection('lancamentos_caixa').create(dados)
   },
 
+  async editarLancamento(
+    id: string,
+    dados: Record<string, unknown>,
+  ): Promise<LancamentoCaixaRecord> {
+    return pb.collection('lancamentos_caixa').update(id, dados)
+  },
+
   async excluirLancamento(id: string): Promise<void> {
     await pb.collection('lancamentos_caixa').delete(id)
   },
