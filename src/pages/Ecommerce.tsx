@@ -49,6 +49,13 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useToast } from '@/hooks/use-toast'
 import { useRealtime } from '@/hooks/use-realtime'
+import { useSearchParams } from 'react-router-dom'
+import {
+  ecommerceIntegracoesService,
+  MARKETPLACES,
+  type ConexaoEcom,
+  type MarketplaceId,
+} from '@/services/ecommerceIntegracoesService'
 import { useAuth } from '@/contexts/AuthContext'
 import { useFilter } from '@/contexts/FilterContext'
 import {
@@ -152,6 +159,10 @@ export default function Ecommerce({ abaInicial = 'conciliacao' }: { abaInicial?:
     return user?.empresa || ''
   }, [effectiveEmpresaId, empresasIdsDoGrupo, user?.empresa])
 
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [conexoes, setConexoes] = useState<ConexaoEcom[]>([])
+  const [conectando, setConectando] = useState<string>('')
+  const [sincronizandoId, setSincronizandoId] = useState<string>('')
   const [canais, setCanais] = useState<CanalEcomRecord[]>([])
   const [pedidos, setPedidos] = useState<PedidoEcomRecord[]>([])
   const [repasses, setRepasses] = useState<RepasseEcomRecord[]>([])
@@ -207,6 +218,100 @@ export default function Ecommerce({ abaInicial = 'conciliacao' }: { abaInicial?:
   useEffect(() => {
     carregar()
   }, [carregar])
+
+  const carregarConexoes = useCallback(async () => {
+    const lista = await ecommerceIntegracoesService.listar(
+      effectiveEmpresaId && !effectiveEmpresaId.startsWith('grupo-')
+        ? effectiveEmpresaId
+        : undefined,
+    )
+    setConexoes(lista)
+  }, [effectiveEmpresaId])
+
+  useEffect(() => {
+    carregarConexoes()
+  }, [carregarConexoes])
+
+  // Retorno do OAuth: ?conectado=<marketplace> ou ?erro=<msg>
+  useEffect(() => {
+    const conectado = searchParams.get('conectado')
+    const erro = searchParams.get('erro')
+    if (conectado) {
+      const nome = MARKETPLACES.find((m) => m.id === conectado)?.nome || conectado
+      toast({ title: `${nome} conectado`, description: 'Já pode sincronizar os pedidos.' })
+      setAba('integracoes')
+      carregarConexoes()
+      setSearchParams({}, { replace: true })
+    } else if (erro) {
+      toast({ variant: 'destructive', title: 'Não foi possível conectar', description: erro })
+      setAba('integracoes')
+      setSearchParams({}, { replace: true })
+    }
+  }, [searchParams, setSearchParams, carregarConexoes, toast])
+
+  async function conectar(marketplace: MarketplaceId) {
+    if (!empresaParaCriar) {
+      toast({
+        variant: 'destructive',
+        title: 'Selecione uma empresa',
+        description: 'Escolha a empresa no filtro superior antes de conectar.',
+      })
+      return
+    }
+    setConectando(marketplace)
+    try {
+      const r = await ecommerceIntegracoesService.iniciar(marketplace, empresaParaCriar)
+      if (r.ok && r.url) {
+        window.location.href = r.url
+        return
+      }
+      toast({
+        variant: 'destructive',
+        title: 'Integração não disponível',
+        description: r.message || 'Verifique se as credenciais do marketplace estão configuradas.',
+      })
+    } finally {
+      setConectando('')
+    }
+  }
+
+  async function sincronizar(conexao: ConexaoEcom) {
+    setSincronizandoId(conexao.id)
+    try {
+      const r = await ecommerceIntegracoesService.sincronizar(conexao.id, 7)
+      if (r.ok) {
+        toast({
+          title: 'Sincronização concluída',
+          description: `${r.pedidos_encontrados || 0} pedido(s): ${r.novos || 0} novo(s), ${r.atualizados || 0} atualizado(s).${
+            r.aviso ? ' ' + r.aviso : ''
+          }`,
+        })
+      } else {
+        toast({
+          variant: 'destructive',
+          title: 'Sincronização com problema',
+          description: r.erro || r.aviso || 'Não foi possível sincronizar.',
+        })
+      }
+      await carregar()
+      await carregarConexoes()
+    } finally {
+      setSincronizandoId('')
+    }
+  }
+
+  async function desconectar(conexao: ConexaoEcom) {
+    const ok = await ecommerceIntegracoesService.desconectar(conexao.id)
+    if (ok) {
+      toast({
+        title: 'Marketplace desconectado',
+        description: conexao.nome_conta || conexao.marketplace,
+      })
+      await carregarConexoes()
+    } else {
+      toast({ variant: 'destructive', title: 'Não foi possível desconectar' })
+    }
+  }
 
   // RecordModel (contrato do SDK PocketBase) — os dados carregados já chegam
   // tipados pelos services; o callback só recarrega.
@@ -546,6 +651,9 @@ export default function Ecommerce({ abaInicial = 'conciliacao' }: { abaInicial?:
           </TabsTrigger>
           <TabsTrigger value="canais" className="text-xs">
             Canais ({canais.length})
+          </TabsTrigger>
+          <TabsTrigger value="integracoes" className="text-xs">
+            Integrações ({conexoes.length})
           </TabsTrigger>
         </TabsList>
 
@@ -942,6 +1050,123 @@ export default function Ecommerce({ abaInicial = 'conciliacao' }: { abaInicial?:
                   ))}
                 </div>
               )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ---------------- INTEGRAÇÕES (APIs) ---------------- */}
+        <TabsContent value="integracoes" className="space-y-3">
+          <Card className="bg-white border-slate-200 shadow-2xs">
+            <CardHeader className="pb-3 border-b border-slate-100">
+              <CardTitle className="text-sm font-bold text-[#0B1F3A]">
+                Integrações com os marketplaces
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Conecte a conta de vendedor de cada marketplace para importar pedidos e taxas
+                automaticamente. A autorização é feita no site do próprio marketplace — a senha
+                nunca passa por aqui.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-4 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {MARKETPLACES.map((m) => {
+                  const conectada = conexoes.find((c) => c.marketplace === m.id)
+                  return (
+                    <div
+                      key={m.id}
+                      className="border border-slate-200 rounded-xl p-3 bg-slate-50/50 flex flex-col gap-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-[#0B1F3A]">{m.nome}</p>
+                          <p className="text-[11px] text-slate-500">{m.descricao}</p>
+                        </div>
+                        {conectada ? (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200"
+                          >
+                            Conectado
+                          </Badge>
+                        ) : (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] bg-slate-100 text-slate-500"
+                          >
+                            Não conectado
+                          </Badge>
+                        )}
+                      </div>
+
+                      {conectada && (
+                        <div className="text-[11px] text-slate-600 space-y-1">
+                          <p>{conectada.nome_conta || conectada.conta_externa || '—'}</p>
+                          <p className="text-[10px] text-slate-500">
+                            Última sincronização:{' '}
+                            {conectada.ultima_sync ? dataBr(conectada.ultima_sync) : 'nunca'}
+                            {conectada.ultima_sync_status
+                              ? ` · ${conectada.ultima_sync_status}`
+                              : ''}
+                          </p>
+                          {conectada.ultima_sync_msg && (
+                            <p className="text-[10px] text-slate-500">
+                              {conectada.ultima_sync_msg}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2 mt-1">
+                        {conectada ? (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs"
+                              disabled={sincronizandoId === conectada.id}
+                              onClick={() => sincronizar(conectada)}
+                            >
+                              <RefreshCw
+                                className={`w-3.5 h-3.5 mr-1 ${sincronizandoId === conectada.id ? 'animate-spin' : ''}`}
+                              />
+                              {sincronizandoId === conectada.id
+                                ? 'Sincronizando…'
+                                : 'Sincronizar 7 dias'}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 text-xs text-slate-500 hover:text-red-600"
+                              onClick={() => desconectar(conectada)}
+                            >
+                              Desconectar
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            size="sm"
+                            className="h-8 text-xs bg-blue-600 hover:bg-blue-700 text-white"
+                            disabled={conectando === m.id}
+                            onClick={() => conectar(m.id)}
+                          >
+                            {conectando === m.id ? 'Abrindo…' : 'Conectar'}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className="rounded-lg bg-blue-50 border border-blue-200 p-2.5 text-[11px] text-blue-800 flex items-start gap-2">
+                <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                <span>
+                  Ao conectar, o sistema cria automaticamente o canal e<strong> (API)</strong> e o
+                  usa para gravar os pedidos. Cada sincronização traz os pedidos dos últimos 7 dias
+                  e atualiza os já existentes pelo número do pedido. O status e as taxas são
+                  reescritos conforme o marketplace devolve.
+                </span>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>

@@ -43,6 +43,7 @@ import {
   Receipt,
   Store,
   Landmark,
+  RefreshCw,
 } from 'lucide-react'
 import type { UserRole } from '@/types/finance'
 import { perfilTemAcesso, type ModuloSistema } from '@/lib/permissoesPerfis'
@@ -1504,6 +1505,28 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
         descricao: 'Marketplaces da empresa e comissão padrão de cada canal',
         modulo: 'ecommerce',
         palavrasChave: ['canais', 'marketplaces', 'mercado livre', 'shopee', 'amazon', 'loja'],
+      },
+      {
+        id: 'ecom-integracoes',
+        name: 'Integrações',
+        path: '/ecommerce/integracoes',
+        icon: RefreshCw,
+        descricao:
+          'Conectar a conta de vendedor dos marketplaces para importar pedidos e taxas por API',
+        modulo: 'ecommerce',
+        badge: 'API',
+        badgeVariant: 'blue',
+        destaque: true,
+        palavrasChave: [
+          'integração',
+          'integracoes',
+          'api',
+          'sincronizar',
+          'importar pedidos',
+          'marketplace',
+          'conectar',
+          'oauth',
+        ],
       },
     ],
   },

@@ -1075,6 +1075,14 @@ const App = () => (
                           }
                         />
                         <Route
+                          path="/ecommerce/integracoes"
+                          element={
+                            <ModuloRoute modulo="ecommerce">
+                              <Ecommerce abaInicial="integracoes" />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
                           path="/relatorios"
                           element={
                             <ModuloRoute modulo="relatorios">

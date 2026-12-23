@@ -9,7 +9,13 @@ describe('Menu E-Commerce', () => {
     expect(grupo).toBeDefined()
     expect(grupo?.label).toBe('E-Commerce')
     const ids = (grupo?.itens || []).map((i) => i.id)
-    expect(ids).toEqual(['ecom-conciliacao', 'ecom-pedidos', 'ecom-repasses', 'ecom-canais'])
+    expect(ids).toEqual([
+      'ecom-conciliacao',
+      'ecom-pedidos',
+      'ecom-repasses',
+      'ecom-canais',
+      'ecom-integracoes',
+    ])
     expect(grupo?.itens?.every((i) => i.modulo === 'ecommerce')).toBe(true)
   })
 
