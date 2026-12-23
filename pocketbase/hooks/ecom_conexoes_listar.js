@@ -1,4 +1,5 @@
 // E-Commerce > Integracoes: lista as conexoes (canais) da empresa.
+// (reaplicado para forcar deploy)
 // Devolve so o resumo: os tokens ficam criptografados na colecao e nunca saem.
 // Regras: admin ve todas (ou filtra por empresa); empresa/financeiro so a propria.
 routerAdd(
