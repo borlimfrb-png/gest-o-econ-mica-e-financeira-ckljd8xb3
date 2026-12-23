@@ -32,6 +32,9 @@ export type ModuloSistema =
   | 'gerencial_margem_contribuicao'
   | 'gerencial_ponto_equilibrio'
   | 'gerencial_fluxo_caixa'
+  | 'gerencial_contas_pagar'
+  | 'gerencial_contas_receber'
+  | 'financeiro_fluxo_caixa'
   | 'gerencial_analise_faturamento'
   | 'gerencial_indicador_crescimento'
   | 'gerencial_rentabilidade'
@@ -105,6 +108,9 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'gerencial_margem_contribuicao',
       'gerencial_ponto_equilibrio',
       'gerencial_fluxo_caixa',
+      'gerencial_contas_pagar',
+      'gerencial_contas_receber',
+      'financeiro_fluxo_caixa',
       'gerencial_analise_faturamento',
       'gerencial_indicador_crescimento',
       'gerencial_rentabilidade',
@@ -166,6 +172,9 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'gerencial_margem_contribuicao',
       'gerencial_ponto_equilibrio',
       'gerencial_fluxo_caixa',
+      'gerencial_contas_pagar',
+      'gerencial_contas_receber',
+      'financeiro_fluxo_caixa',
       'gerencial_analise_faturamento',
       'gerencial_indicador_crescimento',
       'gerencial_rentabilidade',
@@ -213,6 +222,9 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'gerencial_despesas_variaveis',
       'gerencial_comparativo_despesas',
       'gerencial_fluxo_caixa',
+      'gerencial_contas_pagar',
+      'gerencial_contas_receber',
+      'financeiro_fluxo_caixa',
       'gerencial_analise_faturamento',
       'gerencial_indicador_crescimento',
       'gerencial_rentabilidade',
