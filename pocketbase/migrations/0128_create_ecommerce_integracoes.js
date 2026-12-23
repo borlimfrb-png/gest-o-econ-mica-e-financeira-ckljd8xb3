@@ -38,7 +38,7 @@ migrate(
     }
 
     // ---- ecom_conexoes ------------------------------------------------------
-    criarColecao(
+    const conexoesCol = criarColecao(
       'ecom_conexoes',
       [
         {
@@ -121,7 +121,7 @@ migrate(
           name: 'conexao',
           type: 'relation',
           required: false,
-          collectionId: app.findCollectionByNameOrId('ecom_conexoes').id,
+          collectionId: conexoesCol.id,
           cascadeDelete: true,
           maxSelect: 1,
         },
