@@ -42,6 +42,7 @@ import {
   ShoppingCart,
   Receipt,
   Store,
+  Landmark,
 } from 'lucide-react'
 import type { UserRole } from '@/types/finance'
 import { perfilTemAcesso, type ModuloSistema } from '@/lib/permissoesPerfis'
@@ -844,6 +845,28 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
           'baixar títulos',
           'movimentos',
           'lançamento manual',
+        ],
+      },
+      {
+        id: 'fin-controle-bancario',
+        name: 'Controle Bancário',
+        path: '/gerencial/controle-bancario',
+        icon: Landmark,
+        descricao:
+          'Contas bancárias com saldo por banco, depósitos/retiradas, transferências e conciliação bancária',
+        modulo: 'gerencial_fin_controle_bancario',
+        badge: 'Novo',
+        badgeVariant: 'cyan',
+        destaque: true,
+        palavrasChave: [
+          'controle bancário',
+          'banco',
+          'extrato',
+          'conciliação',
+          'saldo bancário',
+          'transferência entre contas',
+          'depósito',
+          'saque',
         ],
       },
       {

@@ -34,6 +34,7 @@ export type ModuloSistema =
   | 'gerencial_fluxo_caixa'
   | 'gerencial_contas_pagar'
   | 'gerencial_contas_receber'
+  | 'gerencial_fin_controle_bancario'
   | 'financeiro_fluxo_caixa'
   | 'gerencial_analise_faturamento'
   | 'gerencial_indicador_crescimento'
@@ -110,6 +111,7 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'gerencial_fluxo_caixa',
       'gerencial_contas_pagar',
       'gerencial_contas_receber',
+      'gerencial_fin_controle_bancario',
       'financeiro_fluxo_caixa',
       'gerencial_analise_faturamento',
       'gerencial_indicador_crescimento',
@@ -174,6 +176,7 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'gerencial_fluxo_caixa',
       'gerencial_contas_pagar',
       'gerencial_contas_receber',
+      'gerencial_fin_controle_bancario',
       'financeiro_fluxo_caixa',
       'gerencial_analise_faturamento',
       'gerencial_indicador_crescimento',
@@ -224,6 +227,7 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'gerencial_fluxo_caixa',
       'gerencial_contas_pagar',
       'gerencial_contas_receber',
+      'gerencial_fin_controle_bancario',
       'financeiro_fluxo_caixa',
       'gerencial_analise_faturamento',
       'gerencial_indicador_crescimento',
