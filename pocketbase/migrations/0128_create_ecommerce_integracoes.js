@@ -96,17 +96,16 @@ migrate(
 
     // Fecha a coleção: só superuser (hooks) lê e escreve.
     try {
-      const cx = app.findCollectionByNameOrId('ecom_conexoes')
-      cx.listRule = null
-      cx.viewRule = null
-      cx.createRule = null
-      cx.updateRule = null
-      cx.deleteRule = null
-      app.save(cx)
+      conexoesCol.listRule = null
+      conexoesCol.viewRule = null
+      conexoesCol.createRule = null
+      conexoesCol.updateRule = null
+      conexoesCol.deleteRule = null
+      app.save(conexoesCol)
     } catch (_) {}
 
     // ---- ecom_sync_logs -----------------------------------------------------
-    criarColecao(
+    const logsCol = criarColecao(
       'ecom_sync_logs',
       [
         {
@@ -155,13 +154,12 @@ migrate(
     )
 
     try {
-      const lg = app.findCollectionByNameOrId('ecom_sync_logs')
-      lg.listRule = regraLeituraEmpresa
-      lg.viewRule = regraLeituraEmpresa
-      lg.createRule = null
-      lg.updateRule = null
-      lg.deleteRule = null
-      app.save(lg)
+      logsCol.listRule = regraLeituraEmpresa
+      logsCol.viewRule = regraLeituraEmpresa
+      logsCol.createRule = null
+      logsCol.updateRule = null
+      logsCol.deleteRule = null
+      app.save(logsCol)
     } catch (_) {}
   },
   (app) => {
