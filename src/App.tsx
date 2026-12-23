@@ -64,6 +64,9 @@ const GerencialTermometroInsolvencia = lazy(() => import('./pages/GerencialTermo
 const GerencialIndicadoresAvancados = lazy(() => import('./pages/GerencialIndicadoresAvancados'))
 const ComparativoMensalDreBalanco = lazy(() => import('./pages/ComparativoMensalDreBalanco'))
 const Financeiro = lazy(() => import('./pages/Financeiro'))
+const GerencialContasPagar = lazy(() => import('./pages/GerencialContasPagar'))
+const GerencialContasReceber = lazy(() => import('./pages/GerencialContasReceber'))
+const GerencialFluxoCaixa = lazy(() => import('./pages/GerencialFluxoCaixa'))
 const BaixaRecebiveis = lazy(() => import('./pages/BaixaRecebiveis'))
 const Contratos = lazy(() => import('./pages/Contratos'))
 const NotasFiscais = lazy(() => import('./pages/NotasFiscais'))
@@ -534,6 +537,30 @@ const App = () => (
                           element={
                             <ModuloRoute modulo="gerencial_fluxo_caixa">
                               <FluxoCaixaDre />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gerencial/contas-pagar"
+                          element={
+                            <ModuloRoute modulo="gerencial_contas_pagar">
+                              <GerencialContasPagar />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gerencial/contas-receber"
+                          element={
+                            <ModuloRoute modulo="gerencial_contas_receber">
+                              <GerencialContasReceber />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gerencial/tesouraria"
+                          element={
+                            <ModuloRoute modulo="financeiro_fluxo_caixa">
+                              <GerencialFluxoCaixa />
                             </ModuloRoute>
                           }
                         />
