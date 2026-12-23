@@ -121,20 +121,18 @@ export function TitulosFinanceiroTela({
   const [vencDe, setVencDe] = useState('')
   const [vencAte, setVencAte] = useState('')
   const [contaFiltro, setContaFiltro] = useState('todos')
-  const [centroFiltro, setCentroFiltro] = useState('todos')
 
   const filtrados = useMemo(
     () =>
       titulos.filter((t) => {
         if (statusFiltro !== 'todos' && t.status !== statusFiltro) return false
         if (contaFiltro !== 'todos' && t.titulo.plano_conta !== contaFiltro) return false
-        if (centroFiltro !== 'todos' && (t.titulo.centro || '') !== centroFiltro) return false
         const venc = t.titulo.vencimento?.slice(0, 10) || ''
         if (vencDe && venc < vencDe) return false
         if (vencAte && venc > vencAte) return false
         return true
       }),
-    [titulos, statusFiltro, contaFiltro, centroFiltro, vencDe, vencAte],
+    [titulos, statusFiltro, contaFiltro, vencDe, vencAte],
   )
 
   const kpis = useMemo(() => {
@@ -303,7 +301,7 @@ export function TitulosFinanceiroTela({
             />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="fin-filtro-conta">Conta do plano</Label>
+            <Label htmlFor="fin-filtro-conta">Conta do Plano de Contas</Label>
             <Select value={contaFiltro} onValueChange={setContaFiltro}>
               <SelectTrigger id="fin-filtro-conta">
                 <SelectValue />
@@ -313,22 +311,6 @@ export function TitulosFinanceiroTela({
                 {contas.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
                     {c.codigo} — {c.nome}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="fin-filtro-centro">Centro de custo</Label>
-            <Select value={centroFiltro} onValueChange={setCentroFiltro}>
-              <SelectTrigger id="fin-filtro-centro">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos</SelectItem>
-                {centros.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.nome}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -374,8 +356,7 @@ export function TitulosFinanceiroTela({
               <TableRow>
                 <TableHead>{rotuloParte}</TableHead>
                 <TableHead>Documento</TableHead>
-                <TableHead>Conta do plano</TableHead>
-                <TableHead>Centro</TableHead>
+                <TableHead>Conta do Plano de Contas</TableHead>
                 <TableHead>Emissão</TableHead>
                 <TableHead>Vencimento</TableHead>
                 <TableHead className="text-right">Valor</TableHead>
@@ -402,7 +383,6 @@ export function TitulosFinanceiroTela({
               {filtrados.map((t) => {
                 const meta = STATUS_META[t.status]
                 const conta = t.titulo.expand?.plano_conta
-                const centro = t.titulo.expand?.centro
                 return (
                   <TableRow key={t.titulo.id}>
                     <TableCell className="font-medium">{t.titulo.parte}</TableCell>
@@ -411,7 +391,6 @@ export function TitulosFinanceiroTela({
                       {conta?.codigo ? `${conta.codigo} — ` : ''}
                       {conta?.descricao || '—'}
                     </TableCell>
-                    <TableCell>{centro?.nome || '—'}</TableCell>
                     <TableCell>{formatarDataBr(t.titulo.data_emissao)}</TableCell>
                     <TableCell
                       className={t.status === 'atrasado' ? 'font-semibold text-red-600' : ''}

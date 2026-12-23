@@ -1,0 +1,127 @@
+// E-Commerce > Integracoes: inicia o OAuth de um marketplace.
+// POST /backend/v1/ecommerce/oauth/start  body: { marketplace, empresa }
+// Devolve { url } para o navegador abrir. O state e um JWT assinado que carrega
+// marketplace + empresa + usuario (protege contra CSRF e dispensa tabela).
+routerAdd(
+  'POST',
+  '/backend/v1/ecommerce/oauth/start',
+  (e) => {
+    const auth = e.auth
+    const role = auth.getString('role')
+    const isAdmin = role === 'admin'
+    if (!isAdmin && role !== 'empresa' && role !== 'financeiro') {
+      return e.json(403, { message: 'Sem acesso as integracoes de E-Commerce.' })
+    }
+
+    const body = e.requestInfo().body || {}
+    const marketplace = String(body.marketplace || '').toLowerCase()
+    let empresa = String(body.empresa || '')
+    if (!isAdmin) {
+      const emp = auth.getString('empresa')
+      if (empresa && empresa !== emp) {
+        return e.json(403, { message: 'Sem acesso a esta empresa.' })
+      }
+      empresa = emp
+    }
+    if (!empresa) return e.json(400, { message: 'Informe a empresa.' })
+
+    const chave = $secrets.get('ECOM_TOKEN_KEY') || ''
+    if (!chave) {
+      return e.json(503, {
+        configurado: false,
+        message: 'Integracoes nao configuradas: falta o segredo ECOM_TOKEN_KEY.',
+      })
+    }
+
+    const site =
+      ($secrets.get('ECOM_OAUTH_REDIRECT') || '').trim() ||
+      ($secrets.get('SITE_URL') || '').replace(/\/+$/, '') + '/ecommerce/oauth/callback'
+    const state = $security.createJWT({ m: marketplace, e: empresa, u: auth.id }, chave, 1800)
+
+    let url = ''
+    if (marketplace === 'mercadolivre') {
+      const appId = $secrets.get('ML_CLIENT_ID') || ''
+      if (!appId) {
+        return e.json(503, {
+          configurado: false,
+          message: 'Falta ML_CLIENT_ID (app do Mercado Livre).',
+        })
+      }
+      url =
+        'https://auth.mercadolivre.com.br/authorization?response_type=code&client_id=' +
+        encodeURIComponent(appId) +
+        '&redirect_uri=' +
+        encodeURIComponent(site) +
+        '&state=' +
+        encodeURIComponent(state)
+    } else if (marketplace === 'shopee') {
+      const partnerId = $secrets.get('SHOPEE_PARTNER_ID') || ''
+      if (!partnerId) {
+        return e.json(503, {
+          configurado: false,
+          message: 'Falta SHOPEE_PARTNER_ID (app da Shopee).',
+        })
+      }
+      url =
+        'https://open.shopee.com.br/auth?partner_id=' +
+        encodeURIComponent(partnerId) +
+        '&auth_type=seller&redirect_uri=' +
+        encodeURIComponent(site) +
+        '&response_type=code&state=' +
+        encodeURIComponent(state)
+    } else if (marketplace === 'tiktok') {
+      const serviceId = $secrets.get('TIKTOK_SERVICE_ID') || ''
+      if (!serviceId) {
+        return e.json(503, {
+          configurado: false,
+          message: 'Falta TIKTOK_SERVICE_ID (app do TikTok Shop).',
+        })
+      }
+      url =
+        'https://services.tiktokshop.com/open/authorize?service_id=' +
+        encodeURIComponent(serviceId) +
+        '&state=' +
+        encodeURIComponent(state)
+    } else if (marketplace === 'amazon') {
+      const appId = $secrets.get('AMAZON_APP_ID') || ''
+      if (!appId) {
+        return e.json(503, {
+          configurado: false,
+          message: 'Falta AMAZON_APP_ID (app SP-API da Amazon).',
+        })
+      }
+      url =
+        'https://sellercentral.amazon.com.br/apps/authorize/consent?application_id=' +
+        encodeURIComponent(appId) +
+        '&state=' +
+        encodeURIComponent(state) +
+        '&redirect_uri=' +
+        encodeURIComponent(site)
+    } else if (marketplace === 'magalu') {
+      const clientId = $secrets.get('MAGALU_CLIENT_ID') || ''
+      if (!clientId) {
+        return e.json(503, {
+          configurado: false,
+          message: 'Falta MAGALU_CLIENT_ID (app do Magalu Devs).',
+        })
+      }
+      const scope =
+        $secrets.get('MAGALU_SCOPE') ||
+        'open:order-order-seller:read open:order-delivery-seller:read'
+      url =
+        'https://id.magalu.com/login?client_id=' +
+        encodeURIComponent(clientId) +
+        '&redirect_uri=' +
+        encodeURIComponent(site) +
+        '&scope=' +
+        encodeURIComponent(scope) +
+        '&response_type=code&choose_tenants=true&state=' +
+        encodeURIComponent(state)
+    } else {
+      return e.json(400, { message: 'Marketplace desconhecido: ' + marketplace })
+    }
+
+    return e.json(200, { url: url, redirect_uri: site })
+  },
+  $apis.requireAuth(),
+)

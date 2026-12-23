@@ -20,14 +20,9 @@ routerAdd(
     let recs = []
     try {
       if (empresa) {
-        recs = $app.findRecordsByFilter(
-          'ecom_conexoes',
-          'empresa = {:e}',
-          'marketplace',
-          100,
-          0,
-          { e: empresa },
-        )
+        recs = $app.findRecordsByFilter('ecom_conexoes', 'empresa = {:e}', 'marketplace', 100, 0, {
+          e: empresa,
+        })
       } else {
         recs = $app.findRecordsByFilter('ecom_conexoes', 'id != ""', 'marketplace', 100, 0)
       }
