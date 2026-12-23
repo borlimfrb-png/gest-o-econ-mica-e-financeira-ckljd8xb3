@@ -4,6 +4,7 @@
  * de custo (opcional). Valores em R$ com vírgula (padrão pt-BR dos modais).
  */
 import { useEffect, useMemo, useState } from 'react'
+import { ScanLine } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -26,6 +27,8 @@ import {
 import { useToast } from '@/hooks/use-toast'
 import { parseNumeroBrl } from '@/lib/inputValorBrl'
 import { titulosService, type TipoTitulo, type TituloRecord } from '@/services/titulosService'
+import { ModalLeitorBoleto } from './ModalLeitorBoleto'
+import type { BoletoInterpretado } from '@/lib/boletoFebraban'
 import { formatarDataBr } from './formatarDatas'
 
 export interface ContaPlanoOpcao {
@@ -92,6 +95,7 @@ export function ModalTituloFinanceiro({
   const isPagar = tipo === 'pagar'
   const [valores, setValores] = useState<TituloFormValores>(vazio)
   const [salvando, setSalvando] = useState(false)
+  const [leitorAberto, setLeitorAberto] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -115,6 +119,26 @@ export function ModalTituloFinanceiro({
 
   const set = (campo: keyof TituloFormValores, v: string) =>
     setValores((atual) => ({ ...atual, [campo]: v }))
+
+  /** Aplica os dados lidos do boleto ao formulário — o usuário confere antes de salvar. */
+  function aplicarBoleto(dados: BoletoInterpretado) {
+    setValores((atual) => ({
+      ...atual,
+      valor:
+        dados.valor !== null && dados.valor > 0
+          ? dados.valor.toFixed(2).replace('.', ',')
+          : atual.valor,
+      vencimento: dados.vencimento || atual.vencimento,
+      forma_pagamento: atual.forma_pagamento.trim() || 'Boleto',
+      descricao: atual.descricao.trim() || `Boleto ${dados.bancoNome || dados.banco}`.trim(),
+      observacoes: [
+        atual.observacoes?.trim() || '',
+        `Linha digitável: ${dados.linhaDigitavelFormatada}`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    }))
+  }
 
   const valorNumerico = useMemo(() => parseNumeroBrl(valores.valor), [valores.valor])
 
@@ -185,6 +209,19 @@ export function ModalTituloFinanceiro({
               ? 'Cadastre a obrigação financeira amarrada ao Plano de Contas e ao centro de custo.'
               : 'Cadastre o direito de recebimento amarrado ao Plano de Contas e ao centro de custo.'}
           </DialogDescription>
+          {isPagar && (
+            <div className="flex justify-end pt-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setLeitorAberto(true)}
+              >
+                <ScanLine className="mr-1 h-4 w-4" aria-hidden="true" />
+                Ler boleto
+              </Button>
+            </div>
+          )}
         </DialogHeader>
 
         <div className="grid gap-4 py-2">
@@ -337,6 +374,13 @@ export function ModalTituloFinanceiro({
           </Button>
         </DialogFooter>
       </DialogContent>
+      {isPagar && (
+        <ModalLeitorBoleto
+          open={leitorAberto}
+          onOpenChange={setLeitorAberto}
+          onCapturado={(_linha, dados) => aplicarBoleto(dados)}
+        />
+      )}
     </Dialog>
   )
 }
