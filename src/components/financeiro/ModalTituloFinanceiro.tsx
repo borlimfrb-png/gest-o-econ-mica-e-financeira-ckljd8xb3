@@ -28,7 +28,6 @@ import { useToast } from '@/hooks/use-toast'
 import { parseNumeroBrl } from '@/lib/inputValorBrl'
 import { garantirSessaoValida } from '@/lib/sessao'
 import { titulosService, type TipoTitulo, type TituloRecord } from '@/services/titulosService'
-import { ModalLeitorBoleto } from './ModalLeitorBoleto'
 import type { BoletoInterpretado } from '@/lib/boletoFebraban'
 import { formatarDataBr } from './formatarDatas'
 
@@ -72,6 +71,15 @@ const vazio: TituloFormValores = {
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Dados lidos no leitor de boleto (estado da TELA, sobrevive a remontagens). */
+  boletoPendente: BoletoInterpretado | null
+  /** Consome o boleto pendente após aplicá-lo (a tela limpa o estado). */
+  onBoletoAplicado: () => void
+  /** Abre o leitor de boleto que vive na TELA (fora deste Dialog) — evita o
+   * bug do Dialog aninhado: ao fechar o leitor interno, o modal do título
+   * fechava junto e o usuário perdia os dados lidos ("clico em usar e nada
+   * acontece"). O clique em "usar" agora sempre reabre este formulário. */
+  onLerBoleto: () => void
   tipo: TipoTitulo
   titulo: TituloRecord | null
   contas: ContaPlanoOpcao[]
@@ -84,6 +92,9 @@ interface Props {
 export function ModalTituloFinanceiro({
   open,
   onOpenChange,
+  boletoPendente,
+  onBoletoAplicado,
+  onLerBoleto,
   tipo,
   titulo,
   contas,
@@ -96,9 +107,10 @@ export function ModalTituloFinanceiro({
   const isPagar = tipo === 'pagar'
   const [valores, setValores] = useState<TituloFormValores>(vazio)
   const [salvando, setSalvando] = useState(false)
-  const [leitorAberto, setLeitorAberto] = useState(false)
+  const [boletoAplicado, setBoletoAplicado] = useState(false)
 
   useEffect(() => {
+    setBoletoAplicado(false)
     if (!open) return
     if (titulo) {
       setValores({
@@ -140,6 +152,21 @@ export function ModalTituloFinanceiro({
         .join('\n'),
     }))
   }
+
+  // Aplica o boleto lido no leitor da tela. O estado pendente mora na TELA:
+  // mesmo que este modal tenha sido fechado/desmontado durante a leitura
+  // (re-login inline, realtime, quirk do Dialog aninhado), o clique em "usar"
+  // reabre o formulário com valor e vencimento preenchidos — e os demais
+  // campos continuam editáveis abaixo.
+  useEffect(() => {
+    if (!open || !boletoPendente) return
+    aplicarBoleto(boletoPendente)
+    setBoletoAplicado(true)
+    onBoletoAplicado()
+    // aplicarBoleto é estável o suficiente: roda só quando um novo boleto
+    // pendente chega com o modal aberto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, boletoPendente])
 
   const valorNumerico = useMemo(() => parseNumeroBrl(valores.valor), [valores.valor])
 
@@ -253,15 +280,19 @@ export function ModalTituloFinanceiro({
           </DialogDescription>
           {isPagar && (
             <div className="flex justify-end pt-1">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setLeitorAberto(true)}
-              >
+              <Button type="button" size="sm" variant="outline" onClick={onLerBoleto}>
                 <ScanLine className="mr-1 h-4 w-4" aria-hidden="true" />
                 Ler boleto
               </Button>
+            </div>
+          )}
+          {isPagar && boletoAplicado && (
+            <div
+              className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+              role="status"
+            >
+              Dados do boleto aplicados: valor e vencimento preenchidos. Complete os demais campos
+              (fornecedor, descrição, Plano de Contas) e clique em “Cadastrar título”.
             </div>
           )}
         </DialogHeader>
@@ -416,13 +447,6 @@ export function ModalTituloFinanceiro({
           </Button>
         </DialogFooter>
       </DialogContent>
-      {isPagar && (
-        <ModalLeitorBoleto
-          open={leitorAberto}
-          onOpenChange={setLeitorAberto}
-          onCapturado={(_linha, dados) => aplicarBoleto(dados)}
-        />
-      )}
     </Dialog>
   )
 }

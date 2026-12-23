@@ -7,7 +7,7 @@
  * '-document' (padrão BotaoExportarExcel + ControleOrientacaoImpressao).
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Printer, ScanLine, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -43,7 +43,9 @@ import {
   type ContaPlanoOpcao,
 } from './useTitulosFinanceiro'
 import { ModalTituloFinanceiro } from './ModalTituloFinanceiro'
+import { ModalLeitorBoleto } from './ModalLeitorBoleto'
 import { ModalBaixaTitulo } from './ModalBaixaTitulo'
+import type { BoletoInterpretado } from '@/lib/boletoFebraban'
 import {
   titulosService,
   type StatusTitulo,
@@ -164,6 +166,36 @@ export function TitulosFinanceiroTela({
   const [modalTituloAberto, setModalTituloAberto] = useState(false)
   const [tituloEdicao, setTituloEdicao] = useState<TituloRecord | null>(null)
   const [itemBaixa, setItemBaixa] = useState<TituloComBaixas | null>(null)
+
+  // Leitor de boleto vive na TELA (fora do Dialog do título). O boleto lido
+  // ("usar") também: fica pendente aqui até o modal do título aplicá-lo.
+  // Corrige o bug "lê o boleto, clico em usar e não aparece nada": antes o
+  // leitor era um Dialog aninhado dentro do modal do título e, ao fechar,
+  // levava o modal pai junto (e os dados lidos com ele). Agora o clique em
+  // "usar" SEMPRE garante o formulário do título aberto com valor e
+  // vencimento preenchidos, mesmo após re-login inline ou remontagem.
+  const [leitorBoletoAberto, setLeitorBoletoAberto] = useState(false)
+  const [boletoPendente, setBoletoPendente] = useState<BoletoInterpretado | null>(null)
+  const isPagarTipo = tipo === 'pagar'
+
+  function abrirLeitorBoleto() {
+    setLeitorBoletoAberto(true)
+  }
+
+  function usarBoletoLido(_linha: string, dados: BoletoInterpretado) {
+    setBoletoPendente(dados)
+    setLeitorBoletoAberto(false)
+    // Garante o formulário do título aberto por trás — se ele não estava
+    // montado (ex.: usuário abriu o leitor por outro caminho), abre agora
+    // com o boleto pendente aplicado no effect do modal.
+    setTituloEdicao(null)
+    setModalTituloAberto(true)
+    toast({
+      title: 'Boleto capturado',
+      description:
+        'Valor e vencimento preenchidos. Complete fornecedor, descrição e Plano de Contas para gravar.',
+    })
+  }
 
   const entidadeNome =
     isGrupoAtivo && grupoAtivo
