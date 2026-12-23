@@ -188,7 +188,14 @@ export function TitulosFinanceiroTela({
     // Garante o formulário do título aberto por trás — se ele não estava
     // montado (ex.: usuário abriu o leitor por outro caminho), abre agora
     // com o boleto pendente aplicado no effect do modal.
-    setTituloEdicao(null)
+    //
+    // Aplicação idempotente: se o formulário JÁ estava aberto (edição em
+    // andamento), não reseta nem fecha nada — o boleto fica pendente no
+    // estado da tela e o modal aplica sobre os valores atuais, preservando
+    // os campos que o usuário já preencheu.
+    if (!modalTituloAberto) {
+      setTituloEdicao(null)
+    }
     setModalTituloAberto(true)
     toast({
       title: 'Boleto capturado',
@@ -496,7 +503,15 @@ export function TitulosFinanceiroTela({
       {/* Modais */}
       <ModalTituloFinanceiro
         open={modalTituloAberto}
-        onOpenChange={setModalTituloAberto}
+        onOpenChange={(aberto) => {
+          setModalTituloAberto(aberto)
+          // Fechou o formulário com boleto ainda não aplicado: descarta para
+          // não reaplicar em uma próxima abertura (aplicação idempotente).
+          if (!aberto) setBoletoPendente(null)
+        }}
+        boletoPendente={boletoPendente}
+        onBoletoAplicado={() => setBoletoPendente(null)}
+        onLerBoleto={abrirLeitorBoleto}
         tipo={tipo}
         titulo={tituloEdicao}
         contas={contas}
@@ -505,6 +520,13 @@ export function TitulosFinanceiroTela({
         userId={user?.id || ''}
         onSalvo={recarregar}
       />
+      {isPagar && (
+        <ModalLeitorBoleto
+          open={leitorBoletoAberto}
+          onOpenChange={setLeitorBoletoAberto}
+          onCapturado={usarBoletoLido}
+        />
+      )}
       <ModalBaixaTitulo
         aberto={!!itemBaixa}
         onFechar={() => setItemBaixa(null)}
