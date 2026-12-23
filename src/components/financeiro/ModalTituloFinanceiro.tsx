@@ -1,0 +1,342 @@
+/**
+ * Modal de criação/edição de título (Contas a Pagar ou Contas a Receber).
+ * Amarra o título a uma conta do Plano de Contas (obrigatório) e a um centro
+ * de custo (opcional). Valores em R$ com vírgula (padrão pt-BR dos modais).
+ */
+import { useEffect, useMemo, useState } from 'react'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { useToast } from '@/hooks/use-toast'
+import { parseNumeroBrl } from '@/lib/inputValorBrl'
+import { titulosService, type TipoTitulo, type TituloRecord } from '@/services/titulosService'
+import { formatarDataBr } from './formatarDatas'
+
+export interface ContaPlanoOpcao {
+  id: string
+  codigo: string
+  nome: string
+}
+
+export interface CentroOpcao {
+  id: string
+  nome: string
+}
+
+export interface TituloFormValores {
+  parte: string
+  descricao: string
+  documento: string
+  valor: string
+  data_emissao: string
+  vencimento: string
+  plano_conta: string
+  centro: string
+  forma_pagamento: string
+  observacoes: string
+}
+
+const vazio: TituloFormValores = {
+  parte: '',
+  descricao: '',
+  documento: '',
+  valor: '',
+  data_emissao: new Date().toISOString().slice(0, 10),
+  vencimento: '',
+  plano_conta: '',
+  centro: '',
+  forma_pagamento: '',
+  observacoes: '',
+}
+
+interface Props {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  tipo: TipoTitulo
+  titulo: TituloRecord | null
+  contas: ContaPlanoOpcao[]
+  centros: CentroOpcao[]
+  empresaId: string
+  userId: string
+  onSalvo: () => void
+}
+
+export function ModalTituloFinanceiro({
+  open,
+  onOpenChange,
+  tipo,
+  titulo,
+  contas,
+  centros,
+  empresaId,
+  userId,
+  onSalvo,
+}: Props) {
+  const { toast } = useToast()
+  const isPagar = tipo === 'pagar'
+  const [valores, setValores] = useState<TituloFormValores>(vazio)
+  const [salvando, setSalvando] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    if (titulo) {
+      setValores({
+        parte: titulo.parte || '',
+        descricao: titulo.descricao || '',
+        documento: titulo.documento || '',
+        valor: titulo.valor ? String(titulo.valor).replace('.', ',') : '',
+        data_emissao: titulo.data_emissao ? titulo.data_emissao.slice(0, 10) : '',
+        vencimento: titulo.vencimento ? titulo.vencimento.slice(0, 10) : '',
+        plano_conta: titulo.plano_conta || '',
+        centro: titulo.centro || '',
+        forma_pagamento: titulo.forma_pagamento || '',
+        observacoes: titulo.observacoes || '',
+      })
+    } else {
+      setValores(vazio)
+    }
+  }, [open, titulo])
+
+  const set = (campo: keyof TituloFormValores, v: string) =>
+    setValores((atual) => ({ ...atual, [campo]: v }))
+
+  const valorNumerico = useMemo(() => parseNumeroBrl(valores.valor), [valores.valor])
+
+  const validaErros = useMemo(() => {
+    const erros: string[] = []
+    if (!valores.parte.trim()) erros.push(isPagar ? 'Fornecedor/credor' : 'Cliente')
+    if (!valores.descricao.trim()) erros.push('Descrição')
+    if (!valorNumerico || valorNumerico <= 0) erros.push('Valor')
+    if (!valores.vencimento) erros.push('Vencimento')
+    if (!valores.plano_conta) erros.push('Conta do Plano de Contas')
+    return erros
+  }, [valores, valorNumerico, isPagar])
+
+  async function salvar() {
+    if (validaErros.length) {
+      toast({
+        title: 'Preencha os campos obrigatórios',
+        description: validaErros.join(', '),
+        variant: 'destructive',
+      })
+      return
+    }
+    setSalvando(true)
+    try {
+      const dados = {
+        empresa: empresaId,
+        user: userId,
+        parte: valores.parte.trim(),
+        descricao: valores.descricao.trim(),
+        documento: valores.documento.trim() || undefined,
+        valor: valorNumerico,
+        data_emissao: valores.data_emissao || undefined,
+        vencimento: valores.vencimento,
+        plano_conta: valores.plano_conta,
+        centro: valores.centro || undefined,
+        forma_pagamento: valores.forma_pagamento.trim() || undefined,
+        observacoes: valores.observacoes.trim() || undefined,
+      }
+      if (titulo) {
+        await titulosService.atualizar(tipo, titulo.id, dados)
+        toast({ title: 'Título atualizado com sucesso' })
+      } else {
+        await titulosService.criar(tipo, dados)
+        toast({ title: `Título a ${isPagar ? 'pagar' : 'receber'} cadastrado com sucesso` })
+      }
+      onOpenChange(false)
+      onSalvo()
+    } catch (e: any) {
+      toast({
+        title: 'Erro ao salvar título',
+        description: e?.message || 'Tente novamente.',
+        variant: 'destructive',
+      })
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>
+            {titulo ? 'Editar' : 'Novo'} título a {isPagar ? 'pagar' : 'receber'}
+          </DialogTitle>
+          <DialogDescription>
+            {isPagar
+              ? 'Cadastre a obrigação financeira amarrada ao Plano de Contas e ao centro de custo.'
+              : 'Cadastre o direito de recebimento amarrado ao Plano de Contas e ao centro de custo.'}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-4 py-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-parte">
+                {isPagar ? 'Fornecedor / credor *' : 'Cliente *'}
+              </Label>
+              <Input
+                id="titulo-parte"
+                value={valores.parte}
+                onChange={(e) => set('parte', e.target.value)}
+                placeholder={isPagar ? 'Ex.: Fornecedor ABC Ltda' : 'Ex.: Cliente XYZ S.A.'}
+                autoComplete="off"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-descricao">Descrição *</Label>
+              <Input
+                id="titulo-descricao"
+                value={valores.descricao}
+                onChange={(e) => set('descricao', e.target.value)}
+                placeholder="Ex.: Compra de matéria-prima"
+                autoComplete="off"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-documento">Documento / nº nota</Label>
+              <Input
+                id="titulo-documento"
+                value={valores.documento}
+                onChange={(e) => set('documento', e.target.value)}
+                placeholder="Opcional"
+                autoComplete="off"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-valor">Valor (R$) *</Label>
+              <Input
+                id="titulo-valor"
+                inputMode="decimal"
+                value={valores.valor}
+                onChange={(e) => set('valor', e.target.value)}
+                placeholder="0,00"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-emissao">Data de emissão</Label>
+              <Input
+                id="titulo-emissao"
+                type="date"
+                value={valores.data_emissao}
+                onChange={(e) => set('data_emissao', e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-vencimento">Vencimento *</Label>
+              <Input
+                id="titulo-vencimento"
+                type="date"
+                value={valores.vencimento}
+                onChange={(e) => set('vencimento', e.target.value)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-plano">
+                Conta do Plano de Contas ({isPagar ? 'despesa/saída' : 'receita/entrada'}) *
+              </Label>
+              <Select value={valores.plano_conta} onValueChange={(v) => set('plano_conta', v)}>
+                <SelectTrigger id="titulo-plano">
+                  <SelectValue placeholder="Selecione a conta" />
+                </SelectTrigger>
+                <SelectContent>
+                  {contas.length === 0 && (
+                    <div className="px-3 py-2 text-sm text-muted-foreground">
+                      Nenhuma conta {isPagar ? 'de despesa/saída' : 'de receita/entrada'} encontrada
+                    </div>
+                  )}
+                  {contas.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.codigo} — {c.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-centro">Centro de custo</Label>
+              <Select
+                value={valores.centro}
+                onValueChange={(v) => set('centro', v === 'none' ? '' : v)}
+              >
+                <SelectTrigger id="titulo-centro">
+                  <SelectValue placeholder="Opcional" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sem centro</SelectItem>
+                  {centros.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-forma">Forma de {isPagar ? 'pagamento' : 'recebimento'}</Label>
+              <Input
+                id="titulo-forma"
+                value={valores.forma_pagamento}
+                onChange={(e) => set('forma_pagamento', e.target.value)}
+                placeholder="Opcional (PIX, boleto, transferência…)"
+                autoComplete="off"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-obs">Observações</Label>
+              <Textarea
+                id="titulo-obs"
+                value={valores.observacoes}
+                onChange={(e) => set('observacoes', e.target.value)}
+                rows={2}
+                placeholder="Opcional"
+              />
+            </div>
+          </div>
+
+          {titulo && (
+            <p className="text-xs text-muted-foreground">
+              Cadastrado em {formatarDataBr(titulo.created)}.
+            </p>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={salvando}>
+            Cancelar
+          </Button>
+          <Button onClick={salvar} disabled={salvando}>
+            {salvando ? 'Salvando…' : titulo ? 'Salvar alterações' : 'Cadastrar título'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
