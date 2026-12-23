@@ -3,6 +3,10 @@
  * (despesa/saída para pagar; receita/entrada para receber), centros de custo,
  * títulos e baixas das empresas ativas (FilterContext), com realtime.
  *
+ * A conta do plano (plano_contas) aponta para a coleção 'contas', que é de
+ * onde vêm o NOME e o TIPO (Receita/Despesa) exibidos nos seletores e
+ * relatórios — o registro de plano_contas em si costuma ter descricao vazia.
+ *
  * Nunca usa useParams().id — empresa vem de selectedEmpresaId/empresasIdsAtivas.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -37,6 +41,12 @@ function filtroEmpresas(idsEmpresas: string[]): string {
  * (títulos a pagar) de receita/entrada (títulos a receber) do plano_contas:
  * primeiro pelo campo tipo/natureza quando existir; senão pelo código
  * (1.x/3.x/4.x/5.x = despesa, 2.x/3.1.x receitas — ver planoContasPadrao).
+ *
+ * A conta do plano é OBRIGATÓRIA ao salvar o título: se a heurística não
+ * classificar nenhum registro (códigos fora do padrão, ex. "PC-001", ou sem
+ * tipo), devolve TODAS as contas em vez de uma lista vazia — sem isso o
+ * seletor fica sem opções e o título nunca é gravado (o boleto é lido, mas o
+ * salvamento é bloqueado pela validação).
  */
 export async function carregarContasPlano(
   empresasIds: string[],
@@ -44,12 +54,19 @@ export async function carregarContasPlano(
 ): Promise<ContaPlanoOpcao[]> {
   const registros = await fetchAllRecords<Record<string, any>>('plano_contas', {
     filter: filtroEmpresas(empresasIds),
+    expand: 'conta',
   }).catch(() => [] as Record<string, any>[])
 
+  // Classificação: primeiro pelo tipo da conta vinculada (Receita/Despesa);
+  // sem vínculo, heurística pelo código (1.x ativo = entrada; 2.x/3.x/4.x/5.x
+  // = despesa — ver planoContasPadrao). Códigos fora do padrão (ex. "PC-226")
+  // não classificam.
   const ehDespesa = (r: Record<string, any>): boolean => {
+    const tipoConta = (r.expand?.conta?.tipo || '').toString().toLowerCase()
+    if (tipoConta) return tipoConta === 'despesa'
     const campoTipo = (r.tipo || r.natureza || r.classificacao || '').toString().toLowerCase()
     if (campoTipo) {
-      return /desp|saida|debito|dédito|custo/.test(campoTipo)
+      return /desp|saida|debito|custo/.test(campoTipo)
     }
     const codigo = (r.codigo || '').toString()
     if (/^1/.test(codigo)) return false // ativo/circulante: entrada
@@ -58,12 +75,18 @@ export async function carregarContasPlano(
     return false
   }
 
-  return registros
-    .filter((r) => (tipo === 'pagar' ? ehDespesa(r) : !ehDespesa(r)))
+  const elegiveis = registros.filter((r) => (tipo === 'pagar' ? ehDespesa(r) : !ehDespesa(r)))
+  // Fallback: nunca devolver lista vazia quando há registros — sem opções o
+  // seletor obrigatório fica em branco e o título NUNCA é gravado (o boleto é
+  // lido com sucesso, mas o salvamento é bloqueado pela validação).
+  const lista = elegiveis.length ? elegiveis : registros
+  return lista
     .map((r) => ({
       id: r.id,
       codigo: (r.codigo || '').toString(),
-      nome: (r.descricao || r.nome || 'Sem nome').toString(),
+      // O nome real mora na conta vinculada; descricao do plano_contas é
+      // secundária (muitas vezes vazia).
+      nome: (r.expand?.conta?.nome || r.descricao || r.nome || 'Sem nome').toString(),
     }))
     .sort((a, b) => a.codigo.localeCompare(b.codigo))
 }
