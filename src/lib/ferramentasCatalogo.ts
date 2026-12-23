@@ -198,6 +198,12 @@ export const CATALOGO_FERRAMENTAS: FerramentaCatalogo[] = [
     rota: '/analise-tributaria',
   },
   {
+    id: 'ecommerce',
+    nome: 'E-Commerce',
+    descricao: 'Conciliação financeira de marketplaces: pedidos, repasses e divergências',
+    rota: '/ecommerce',
+  },
+  {
     id: 'importacao',
     nome: 'Importação',
     descricao: 'Carga de dados (balancetes, Excel, PDF)',

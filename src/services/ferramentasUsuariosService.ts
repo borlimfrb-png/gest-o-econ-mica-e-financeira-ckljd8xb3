@@ -41,6 +41,7 @@ export const TODAS_FERRAMENTAS_IDS = [
   'indicadores_valuation',
   'planejamento',
   'analise_tributaria',
+  'ecommerce',
   'importacao',
   'relatorios',
   'relatorio_anual',

@@ -295,6 +295,10 @@ export default function Layout() {
       return location.pathname === '/relatorios' || location.pathname === '/relatorio-anual'
     }
 
+    if (grupo.id === 'ecommerce') {
+      return location.pathname.startsWith('/ecommerce')
+    }
+
     return false
   }
 

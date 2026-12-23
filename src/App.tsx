@@ -98,6 +98,7 @@ const DespesasIA = lazy(() => import('./pages/DespesasIA'))
 const AnaliseTributaria = lazy(() => import('./pages/AnaliseTributaria'))
 const ReformaTributaria = lazy(() => import('./pages/ReformaTributaria'))
 const CalculadoraReformaTributaria = lazy(() => import('./pages/CalculadoraReformaTributaria'))
+const Ecommerce = lazy(() => import('./pages/Ecommerce'))
 const BalancedScorecard = lazy(() => import('./pages/BalancedScorecard'))
 const SetoresMercado = lazy(() => import('./pages/SetoresMercado'))
 const CadastroSetores = lazy(() => import('./pages/CadastroSetores'))
@@ -994,6 +995,46 @@ const App = () => (
                           element={
                             <ModuloRoute modulo="analise_tributaria">
                               <CalculadoraReformaTributaria />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/ecommerce"
+                          element={
+                            <ModuloRoute modulo="ecommerce">
+                              <Ecommerce />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/ecommerce/conciliacao"
+                          element={
+                            <ModuloRoute modulo="ecommerce">
+                              <Ecommerce abaInicial="conciliacao" />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/ecommerce/pedidos"
+                          element={
+                            <ModuloRoute modulo="ecommerce">
+                              <Ecommerce abaInicial="pedidos" />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/ecommerce/repasses"
+                          element={
+                            <ModuloRoute modulo="ecommerce">
+                              <Ecommerce abaInicial="repasses" />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/ecommerce/canais"
+                          element={
+                            <ModuloRoute modulo="ecommerce">
+                              <Ecommerce abaInicial="canais" />
                             </ModuloRoute>
                           }
                         />

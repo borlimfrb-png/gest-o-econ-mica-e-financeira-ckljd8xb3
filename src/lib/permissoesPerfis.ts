@@ -54,6 +54,7 @@ export type ModuloSistema =
   | 'planejamento'
   | 'planejamento_setores'
   | 'analise_tributaria'
+  | 'ecommerce'
   | 'importacao'
   | 'importacao_despesas_ia'
   | 'relatorios'
@@ -128,6 +129,7 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'planejamento',
       'planejamento_setores',
       'analise_tributaria',
+      'ecommerce',
       'importacao',
       'importacao_despesas_ia',
       'relatorios',
@@ -186,6 +188,7 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'indicadores_valuation',
       'planejamento',
       'analise_tributaria',
+      'ecommerce',
       'importacao',
       'importacao_despesas_ia',
       'relatorios',
@@ -226,6 +229,7 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'baixa_recebiveis',
       'contratos',
       'notas_fiscais',
+      'ecommerce',
       'centros',
       'tipos_despesas',
       'contas',
