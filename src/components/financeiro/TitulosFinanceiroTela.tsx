@@ -92,6 +92,15 @@ export function TitulosFinanceiroTela({
   )
   const idsKey = idsEmpresas.join('|')
 
+  // Nunca enviar 'grupo-XXX' como empresa do título: a coleção titulos_pagar/
+  // titulos_receber exige uma relation real de empresas — com grupo ativo o
+  // create morria na validação (boleto lido, título nunca gravado). Com grupo
+  // ativo grava na primeira empresa do grupo.
+  const empresaIdParaTitulo =
+    selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-')
+      ? selectedEmpresaId
+      : idsEmpresas[0] || ''
+
   const { titulos, baixas, carregando, recarregar, excluirBaixa } = useTitulosFinanceiro(
     tipo,
     idsEmpresas,
@@ -460,7 +469,7 @@ export function TitulosFinanceiroTela({
         titulo={tituloEdicao}
         contas={contas}
         centros={centros}
-        empresaId={selectedEmpresaId || idsEmpresas[0]}
+        empresaId={empresaIdParaTitulo}
         userId={user?.id || ''}
         onSalvo={recarregar}
       />
@@ -469,7 +478,7 @@ export function TitulosFinanceiroTela({
         onFechar={() => setItemBaixa(null)}
         item={itemBaixa}
         tipo={tipo}
-        empresaId={selectedEmpresaId || idsEmpresas[0]}
+        empresaId={empresaIdParaTitulo}
         userId={user?.id || ''}
         onBaixado={recarregar}
         onExcluirBaixa={(id) => {

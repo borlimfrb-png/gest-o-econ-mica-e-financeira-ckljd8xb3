@@ -161,6 +161,26 @@ export function ModalTituloFinanceiro({
       })
       return
     }
+    // A coleção exige relation real de empresas: sem empresa resolvida (ou um
+    // id 'grupo-XXX') o create falharia no backend — bloqueia aqui com mensagem
+    // clara e o modal aberto, em vez de morrer silenciosamente.
+    if (!empresaId || empresaId.startsWith('grupo-')) {
+      toast({
+        title: 'Empresa não definida',
+        description:
+          'Selecione uma empresa no filtro global antes de salvar o título (não é possível gravar com um grupo selecionado).',
+        variant: 'destructive',
+      })
+      return
+    }
+    if (!userId) {
+      toast({
+        title: 'Usuário não autenticado',
+        description: 'Refaça o login para salvar o título.',
+        variant: 'destructive',
+      })
+      return
+    }
     setSalvando(true)
     try {
       const dados = {
@@ -187,9 +207,17 @@ export function ModalTituloFinanceiro({
       onOpenChange(false)
       onSalvo()
     } catch (e: any) {
+      // Erros de campo do PocketBase (validação da coleção) chegam como
+      // response.data.{campo}.message — mostrar o campo afetado, não só o genérico.
+      const errosCampo: string[] = e?.response?.data
+        ? Object.entries(e.response.data)
+            .map(([campo, info]: [string, any]) => `${campo}: ${info?.message || 'inválido'}`)
+            .slice(0, 5)
+        : []
       toast({
         title: 'Erro ao salvar título',
-        description: e?.message || 'Tente novamente.',
+        description:
+          errosCampo.join(' · ') || e?.message || 'Tente novamente — o título não foi gravado.',
         variant: 'destructive',
       })
     } finally {
