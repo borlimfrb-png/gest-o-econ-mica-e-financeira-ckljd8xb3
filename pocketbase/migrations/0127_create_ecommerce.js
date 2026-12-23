@@ -25,8 +25,7 @@ migrate(
 
     function criarColecao(nome, campos, indexes) {
       try {
-        app.findCollectionByNameOrId(nome)
-        return // já existe: no-op (idempotente)
+        return app.findCollectionByNameOrId(nome) // já existe: devolve (idempotente)
       } catch (_) {}
 
       const col = new Collection({
@@ -41,6 +40,7 @@ migrate(
         indexes: indexes,
       })
       app.save(col)
+      return col
     }
 
     const autodates = [
@@ -68,7 +68,8 @@ migrate(
     ]
 
     // ---- ecom_canais --------------------------------------------------------
-    criarColecao(
+    // Criada primeiro: pedidos e repasses referenciam o canal.
+    const canaisCol = criarColecao(
       'ecom_canais',
       [
         ...camposComuns,
@@ -105,7 +106,7 @@ migrate(
           name: 'canal',
           type: 'relation',
           required: false,
-          collectionId: app.findCollectionByNameOrId('ecom_canais').id,
+          collectionId: canaisCol.id,
           cascadeDelete: false,
           maxSelect: 1,
         },
@@ -149,7 +150,7 @@ migrate(
           name: 'canal',
           type: 'relation',
           required: false,
-          collectionId: app.findCollectionByNameOrId('ecom_canais').id,
+          collectionId: canaisCol.id,
           cascadeDelete: false,
           maxSelect: 1,
         },
