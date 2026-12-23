@@ -4,6 +4,7 @@
  * mudanças da coleção via useRealtimeDebounced (padrão useTitulosFinanceiro).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { RecordModel } from 'pocketbase'
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import {
   contasBancariasService,
@@ -46,10 +47,12 @@ export function useControleBancario({ empresaId, empresasIds }: Params) {
     carregar()
   }, [carregar])
 
-  useRealtimeDebounced<ContaBancariaRecord>('contas_bancarias', () => {
+  // Registros de realtime usam RecordModel (contrato do SDK PocketBase) — os
+  // dados carregados já chegam tipados pelos services; o callback só recarrega.
+  useRealtimeDebounced<RecordModel>('contas_bancarias', () => {
     carregar()
   })
-  useRealtimeDebounced<MovimentoBancarioRecord>('movimentos_bancarios', () => {
+  useRealtimeDebounced<RecordModel>('movimentos_bancarios', () => {
     carregar()
   })
 

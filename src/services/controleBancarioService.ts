@@ -138,7 +138,7 @@ export const movimentosBancariosService = {
   async create(data: {
     empresa: string
     conta_bancaria: string
-    tipo: 'deposito' | 'retirada'
+    tipo: TipoMovimentoBancario
     data: string
     valor: number
     descricao?: string

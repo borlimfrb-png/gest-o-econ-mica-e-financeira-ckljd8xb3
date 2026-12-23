@@ -49,11 +49,11 @@ import { useFilter } from '@/contexts/FilterContext'
 import { ControleOrientacaoImpressao, ImpressaoAjusteLargura } from '@/lib/impressao'
 import { BotaoExportarExcel } from '@/components/BotaoExportarExcel'
 import { formatarMoedaBrl, parseNumeroBrl } from '@/lib/inputValorBrl'
-import { formatarDataBr } from './formatarDatas'
-import { useControleBancario } from './useControleBancario'
-import { ModalContaBancaria } from './ModalContaBancaria'
-import { ModalMovimentoBancario } from './ModalMovimentoBancario'
-import { GraficoMovimentosBancarios } from './GraficoMovimentosBancarios'
+import { formatarDataBr } from '@/components/financeiro/formatarDatas'
+import { useControleBancario } from '@/components/financeiro/useControleBancario'
+import { ModalContaBancaria } from '@/components/financeiro/ModalContaBancaria'
+import { ModalMovimentoBancario } from '@/components/financeiro/ModalMovimentoBancario'
+import { GraficoMovimentosBancarios } from '@/components/financeiro/GraficoMovimentosBancarios'
 import {
   calcularSaldos,
   conciliacaoService,

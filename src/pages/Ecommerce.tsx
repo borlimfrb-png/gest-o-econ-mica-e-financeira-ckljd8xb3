@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import type { RecordModel } from 'pocketbase'
 import {
   ShoppingCart,
   Plus,
@@ -207,9 +208,11 @@ export default function Ecommerce({ abaInicial = 'conciliacao' }: { abaInicial?:
     carregar()
   }, [carregar])
 
-  useRealtime<CanalEcomRecord>('ecom_canais', () => carregar())
-  useRealtime<PedidoEcomRecord>('ecom_pedidos', () => carregar())
-  useRealtime<RepasseEcomRecord>('ecom_repasses', () => carregar())
+  // RecordModel (contrato do SDK PocketBase) — os dados carregados já chegam
+  // tipados pelos services; o callback só recarrega.
+  useRealtime<RecordModel>('ecom_canais', () => carregar())
+  useRealtime<RecordModel>('ecom_pedidos', () => carregar())
+  useRealtime<RecordModel>('ecom_repasses', () => carregar())
 
   const nomeCanal = useCallback(
     (id?: string) => {
