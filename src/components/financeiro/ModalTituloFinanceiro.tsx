@@ -2,6 +2,11 @@
  * Modal de criação/edição de título (Contas a Pagar ou Contas a Receber).
  * Amarra o título a uma conta do Plano de Contas (obrigatório) e a um centro
  * de custo (opcional). Valores em R$ com vírgula (padrão pt-BR dos modais).
+ *
+ * Conta bancária (opcional, relation contas_bancarias): pré-selecionada
+ * automaticamente quando um boleto foi aplicado — encontrarContaDoBanco casa o
+ * banco emissor da linha digitável com as contas do Controle Bancário. Boleto
+ * de arrecadação não tem banco emissor: nenhuma pré-seleção e nenhum aviso.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { ScanLine } from 'lucide-react'
@@ -29,6 +34,11 @@ import { parseNumeroBrl } from '@/lib/inputValorBrl'
 import { garantirSessaoValida } from '@/lib/sessao'
 import { titulosService, type TipoTitulo, type TituloRecord } from '@/services/titulosService'
 import type { BoletoInterpretado } from '@/lib/boletoFebraban'
+import {
+  encontrarContaDoBanco,
+  type ContaBancariaLike,
+  type MatchContaBancaria,
+} from '@/lib/matchContaBancaria'
 import { formatarDataBr } from './formatarDatas'
 
 export interface ContaPlanoOpcao {
@@ -53,6 +63,7 @@ export interface TituloFormValores {
   centro: string
   forma_pagamento: string
   observacoes: string
+  conta_bancaria: string
 }
 
 const vazio: TituloFormValores = {
@@ -66,6 +77,7 @@ const vazio: TituloFormValores = {
   centro: '',
   forma_pagamento: '',
   observacoes: '',
+  conta_bancaria: '',
 }
 
 interface Props {
@@ -84,6 +96,8 @@ interface Props {
   titulo: TituloRecord | null
   contas: ContaPlanoOpcao[]
   centros: CentroOpcao[]
+  /** Contas bancárias do Controle Bancário (filtro global aplicado pela tela). */
+  contasBancarias: ContaBancariaLike[]
   empresaId: string
   userId: string
   onSalvo: () => void
@@ -99,6 +113,7 @@ export function ModalTituloFinanceiro({
   titulo,
   contas,
   centros,
+  contasBancarias,
   empresaId,
   userId,
   onSalvo,
@@ -108,6 +123,8 @@ export function ModalTituloFinanceiro({
   const [valores, setValores] = useState<TituloFormValores>(vazio)
   const [salvando, setSalvando] = useState(false)
   const [boletoAplicado, setBoletoAplicado] = useState(false)
+  /** Resultado do casamento banco do boleto × contas cadastradas (aviso). */
+  const [matchBanco, setMatchBanco] = useState<MatchContaBancaria | null>(null)
 
   useEffect(() => {
     setBoletoAplicado(false)
@@ -124,10 +141,12 @@ export function ModalTituloFinanceiro({
         centro: titulo.centro || '',
         forma_pagamento: titulo.forma_pagamento || '',
         observacoes: titulo.observacoes || '',
+        conta_bancaria: titulo.conta_bancaria || '',
       })
     } else {
       setValores(vazio)
     }
+    setMatchBanco(null)
   }, [open, titulo])
 
   const set = (campo: keyof TituloFormValores, v: string) =>
@@ -151,6 +170,15 @@ export function ModalTituloFinanceiro({
         .filter(Boolean)
         .join('\n'),
     }))
+    // Pré-seleciona a conta bancária do banco emissor do boleto (opcional —
+    // nunca bloqueia o salvar). Arrecadação: match volta arrecadacao=true e
+    // conta null, sem aviso.
+    const match = encontrarContaDoBanco(dados.linhaDigitavel || dados.codigoBarras, contasBancarias)
+    setMatchBanco(match)
+    if (match.conta) {
+      const contaId = match.conta.id
+      setValores((atual) => ({ ...atual, conta_bancaria: contaId }))
+    }
   }
 
   // Aplica o boleto lido no leitor da tela. O estado pendente mora na TELA:
@@ -237,6 +265,9 @@ export function ModalTituloFinanceiro({
         centro: valores.centro || undefined,
         forma_pagamento: valores.forma_pagamento.trim() || undefined,
         observacoes: valores.observacoes.trim() || undefined,
+        // Relation opcional contas_bancarias — o vínculo bancário NUNCA
+        // bloqueia o salvar: falha de match apenas não pré-seleciona.
+        conta_bancaria: valores.conta_bancaria || undefined,
       }
       if (titulo) {
         await titulosService.atualizar(tipo, titulo.id, dados)
@@ -295,6 +326,21 @@ export function ModalTituloFinanceiro({
               (fornecedor, descrição, Plano de Contas) e clique em “Cadastrar título”.
             </div>
           )}
+          {isPagar &&
+            boletoAplicado &&
+            matchBanco &&
+            !matchBanco.arrecadacao &&
+            matchBanco.bancoCodigo &&
+            !matchBanco.conta && (
+              <div
+                className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                role="alert"
+              >
+                Banco {matchBanco.bancoCodigo}
+                {matchBanco.bancoNome ? ` — ${matchBanco.bancoNome}` : ''} não está cadastrado no
+                Controle Bancário — selecione a conta manualmente abaixo ou cadastre-a depois.
+              </div>
+            )}
         </DialogHeader>
 
         <div className="grid gap-4 py-2">
@@ -409,6 +455,29 @@ export function ModalTituloFinanceiro({
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor="titulo-conta-bancaria">Conta bancária (opcional)</Label>
+              <Select
+                value={valores.conta_bancaria}
+                onValueChange={(v) => set('conta_bancaria', v === 'none' ? '' : v)}
+              >
+                <SelectTrigger id="titulo-conta-bancaria">
+                  <SelectValue placeholder="Opcional — usada na baixa/conciliação" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sem conta bancária</SelectItem>
+                  {contasBancarias.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.apelido || c.banco}
+                      {c.banco && c.apelido ? ` (${c.banco})` : ''}
+                      {c.agencia || c.conta
+                        ? ` · ${[c.agencia, c.conta].filter(Boolean).join('/')}`
+                        : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="grid gap-2">
               <Label htmlFor="titulo-forma">Forma de {isPagar ? 'pagamento' : 'recebimento'}</Label>
               <Input

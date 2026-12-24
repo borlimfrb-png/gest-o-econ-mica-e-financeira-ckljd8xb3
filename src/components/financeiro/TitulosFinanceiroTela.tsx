@@ -45,6 +45,8 @@ import {
 import { ModalTituloFinanceiro } from './ModalTituloFinanceiro'
 import { ModalLeitorBoleto } from './ModalLeitorBoleto'
 import { ModalBaixaTitulo } from './ModalBaixaTitulo'
+import { contasBancariasService } from '@/services/controleBancarioService'
+import type { ContaBancariaLike } from '@/lib/matchContaBancaria'
 import type { BoletoInterpretado } from '@/lib/boletoFebraban'
 import {
   titulosService,
@@ -112,6 +114,10 @@ export function TitulosFinanceiroTela({
 
   const [contas, setContas] = useState<ContaPlanoOpcao[]>([])
   const [centros, setCentros] = useState<CentroOpcao[]>([])
+  // Contas bancárias do Controle Bancário — respeitam o filtro global de
+  // empresa/grupo (mesmas empresas ativas dos títulos). Alimentam a pré-
+  // seleção do boleto e a baixa/conciliação.
+  const [contasBancarias, setContasBancarias] = useState<ContaBancariaLike[]>([])
   useEffect(() => {
     if (!idsKey) return
     let ativo = true
@@ -126,6 +132,24 @@ export function TitulosFinanceiroTela({
       ativo = false
     }
   }, [idsKey, tipo, idsEmpresas])
+
+  useEffect(() => {
+    if (!idsKey) return
+    let ativo = true
+    contasBancariasService
+      .getAll({ empresasIds: idsEmpresas })
+      .then((lista) => {
+        // ContaBancariaLike é a fatia estrutural usada pelo casamento de banco
+        // (matchContaBancaria); o registro PocketBase satisfaz seus campos.
+        if (ativo) setContasBancarias(lista as unknown as ContaBancariaLike[])
+      })
+      .catch(() => {
+        if (ativo) setContasBancarias([])
+      })
+    return () => {
+      ativo = false
+    }
+  }, [idsKey, idsEmpresas])
 
   // ----- Filtros locais -----
   const [statusFiltro, setStatusFiltro] = useState<'todos' | StatusTitulo>('todos')
@@ -516,6 +540,7 @@ export function TitulosFinanceiroTela({
         titulo={tituloEdicao}
         contas={contas}
         centros={centros}
+        contasBancarias={contasBancarias}
         empresaId={empresaIdParaTitulo}
         userId={user?.id || ''}
         onSalvo={recarregar}
@@ -538,6 +563,7 @@ export function TitulosFinanceiroTela({
         onExcluirBaixa={(id) => {
           excluirBaixa(id)
         }}
+        contasBancarias={contasBancarias}
         baixasDoTitulo={baixas
           .filter((b) => b.titulo_id === itemBaixa?.titulo.id)
           .map((b) => ({ id: b.id, valor_pago: b.valor_pago, data_pagamento: b.data_pagamento }))}

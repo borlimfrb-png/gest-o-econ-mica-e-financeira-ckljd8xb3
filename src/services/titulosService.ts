@@ -9,7 +9,11 @@
  * - grupo: usa exatamente o id escolhido ('grupo-XXX'); a consolidação
  *   nativa do PocketBase (empresa = 'grupo-XXX') é o padrão das coleções
  *   equivalentes do app (balancos/dres)
- * - expand de plano_conta e centro para exibir código + nome
+ * - expand de plano_conta e centro (e conta_bancaria) para exibir código + nome
+ *
+ * conta_bancaria (relation contas_bancarias, migração 1733000007) é OPCIONAL:
+ * vem pré-preenchida pelo leitor de boletos com a conta do banco emissor e é
+ * herdada pela baixa — alimenta a conciliação do Controle Bancário.
  */
 import pb from '@/lib/pocketbase/client'
 import { fetchAllRecords } from '@/lib/pocketbase/fetchAll'
@@ -31,11 +35,20 @@ export interface TituloRecord {
   centro?: string
   forma_pagamento?: string
   observacoes?: string
+  /** Relation opcional → contas_bancarias (migração 1733000007). */
+  conta_bancaria?: string
   created: string
   updated: string
   expand?: {
     plano_conta?: { id: string; codigo?: string; descricao?: string }
     centro?: { id: string; nome?: string; codigo?: string }
+    conta_bancaria?: {
+      id: string
+      nome?: string
+      banco?: string
+      agencia?: string
+      numero_conta?: string
+    }
   }
 }
 
@@ -49,6 +62,8 @@ export interface BaixaRecord {
   data_pagamento: string
   forma?: string
   observacao?: string
+  /** Relation opcional → contas_bancarias, herdada do título na baixa. */
+  conta_bancaria?: string
   created: string
   updated: string
 }
@@ -82,7 +97,7 @@ export interface TituloComBaixas {
   status: StatusTitulo
 }
 
-const EXPAND = 'plano_conta,centro'
+const EXPAND = 'plano_conta,centro,conta_bancaria'
 
 const hojeISO = () => new Date().toISOString().slice(0, 10)
 
@@ -234,6 +249,8 @@ export const titulosService = {
     data_pagamento: string
     forma?: string
     observacao?: string
+    /** Relation → contas_bancarias: destino do movimento bancário da baixa. */
+    conta_bancaria?: string
   }): Promise<BaixaRecord> {
     return pb.collection('baixas_titulos').create(dados)
   },

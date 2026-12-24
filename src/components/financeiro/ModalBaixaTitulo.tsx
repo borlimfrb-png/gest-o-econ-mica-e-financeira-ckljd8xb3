@@ -20,11 +20,19 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { toast } from '@/hooks/use-toast'
 import { formatarMoedaBrl } from '@/lib/inputValorBrl'
 import { parseNumeroBrl } from '@/lib/inputValorBrl'
 import type { TituloComBaixas } from '@/services/titulosService'
 import { titulosService } from '@/services/titulosService'
+import type { ContaBancariaLike } from '@/lib/matchContaBancaria'
 
 interface Props {
   aberto: boolean
@@ -36,6 +44,8 @@ interface Props {
   onBaixado: () => void
   onExcluirBaixa: (baixaId: string) => void
   baixasDoTitulo: { id: string; valor_pago: number; data_pagamento: string }[]
+  /** Contas bancárias do Controle Bancário (filtro global aplicado pela tela). */
+  contasBancarias: ContaBancariaLike[]
 }
 
 const ROTULO_PARTE = { pagar: 'Fornecedor/credor', receber: 'Cliente' }
@@ -50,12 +60,15 @@ export function ModalBaixaTitulo({
   onBaixado,
   onExcluirBaixa,
   baixasDoTitulo,
+  contasBancarias,
 }: Props) {
   const [valorTexto, setValorTexto] = useState('')
   const [dataPagamento, setDataPagamento] = useState('')
   const [forma, setForma] = useState('')
   const [observacao, setObservacao] = useState('')
   const [salvando, setSalvando] = useState(false)
+  /** Conta de destino do movimento bancário da baixa (opcional). */
+  const [contaBancaria, setContaBancaria] = useState('')
 
   const saldo = item?.saldo ?? 0
 
@@ -65,6 +78,9 @@ export function ModalBaixaTitulo({
       setDataPagamento(new Date().toISOString().slice(0, 10))
       setForma(item.titulo.forma_pagamento || '')
       setObservacao('')
+      // Pré-seleciona a conta bancária vinculada ao título como destino do
+      // movimento da baixa — alimenta a conciliação do Controle Bancário.
+      setContaBancaria(item.titulo.conta_bancaria || '')
     }
   }, [aberto, item])
 
@@ -86,6 +102,7 @@ export function ModalBaixaTitulo({
         data_pagamento: dataPagamento,
         forma: forma || undefined,
         observacao: observacao || undefined,
+        conta_bancaria: contaBancaria || undefined,
       })
       toast({
         title: tipo === 'pagar' ? 'Pagamento registrado' : 'Recebimento registrado',
@@ -205,6 +222,30 @@ export function ModalBaixaTitulo({
               onChange={(e) => setForma(e.target.value)}
               placeholder="PIX, boleto, transferência…"
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="baixa-conta-bancaria">Conta bancária (opcional)</Label>
+            <Select
+              value={contaBancaria}
+              onValueChange={(v) => setContaBancaria(v === 'none' ? '' : v)}
+            >
+              <SelectTrigger id="baixa-conta-bancaria">
+                <SelectValue placeholder="Opcional — destino do movimento" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Sem conta bancária</SelectItem>
+                {contasBancarias.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.apelido || c.banco}
+                    {c.banco && c.apelido ? ` (${c.banco})` : ''}
+                    {c.agencia || c.conta
+                      ? ` · ${[c.agencia, c.conta].filter(Boolean).join('/')}`
+                      : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-1.5">
