@@ -501,7 +501,7 @@ export function bancoDoBoleto(linhaOuBarcode: string): BancoDoBoleto | null {
   const d = somenteDigitos(linhaOuBarcode || '')
   if (d.length < 44) return null
   const codigo = d.slice(0, 3)
-  if (codigo === '8') {
+  if (codigo[0] === '8') {
     // bloco de arrecadação: 3 primeiros não são banco
     const segmento = Number(d.slice(5, 6))
     if (SEGMENTOS_ARRECADACAO.includes(segmento)) {
