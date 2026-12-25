@@ -44,6 +44,7 @@ import {
   Store,
   Landmark,
   RefreshCw,
+  Wallet,
 } from 'lucide-react'
 import type { UserRole } from '@/types/finance'
 import { perfilTemAcesso, type ModuloSistema } from '@/lib/permissoesPerfis'
@@ -926,6 +927,97 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
           'rejeição',
           'chave 50 dígitos',
           'nfse',
+        ],
+      },
+    ],
+  },
+
+  // 5. Gestão Financeira (mega menu: Pedidos de Compras, Estoque, Fiscal)
+  {
+    id: 'gestao-financeira',
+    label: 'Gestão Financeira',
+    icon: Wallet,
+    tipo: 'mega',
+    subtitulo: 'Compras, Estoque e Apuração Fiscal',
+    colunas: [
+      {
+        titulo: 'Suprimentos',
+        descricao: 'Requisição e recebimento de compras',
+        itens: [
+          {
+            id: 'gf-pedidos-compra',
+            name: 'Pedidos de Compras',
+            path: '/gestao-financeira/pedidos-compra',
+            icon: ClipboardList,
+            descricao: 'Pedidos com fornecedor, itens, aprovação e recebimento no estoque',
+            modulo: 'gestao_pedidos_compra',
+            badge: 'Novo',
+            badgeVariant: 'emerald',
+            destaque: true,
+            palavrasChave: [
+              'pedido de compra',
+              'compras',
+              'fornecedor',
+              'cotação',
+              'requisição',
+              'suprimentos',
+            ],
+          },
+        ],
+      },
+      {
+        titulo: 'Estoque & Documentos',
+        descricao: 'Saldo, XML da NF-e e Contas a Pagar',
+        itens: [
+          {
+            id: 'gf-estoque',
+            name: 'Estoque de Produtos',
+            path: '/gestao-financeira/estoque',
+            icon: Package,
+            descricao:
+              'Saldo por movimentos, entrada por XML da NF-e e envio das notas ao Contas a Pagar',
+            modulo: 'gestao_estoque',
+            badge: 'XML',
+            badgeVariant: 'blue',
+            destaque: true,
+            palavrasChave: [
+              'estoque',
+              'produto',
+              'saldo',
+              'inventário',
+              'xml',
+              'nfe',
+              'nota de entrada',
+              'importar nota',
+            ],
+          },
+        ],
+      },
+      {
+        titulo: 'Fiscal',
+        descricao: 'Reforma Tributária e apuração assistida',
+        itens: [
+          {
+            id: 'gf-fiscal',
+            name: 'Fiscal',
+            path: '/gestao-financeira/fiscal',
+            icon: Scale,
+            descricao:
+              'Apuração de CBS, IBS e Imposto Seletivo na transição e acesso à Apuração Assistida',
+            modulo: 'gestao_fiscal',
+            badge: 'Reforma',
+            badgeVariant: 'purple',
+            destaque: true,
+            palavrasChave: [
+              'fiscal',
+              'cbs',
+              'ibs',
+              'imposto seletivo',
+              'reforma tributária',
+              'apuração assistida',
+              'impostos',
+            ],
+          },
         ],
       },
     ],

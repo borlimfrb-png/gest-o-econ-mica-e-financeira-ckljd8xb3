@@ -120,6 +120,9 @@ const AdminUsuarios = lazy(() => import('./pages/AdminUsuarios'))
 const AdminAuditoria = lazy(() => import('./pages/AdminAuditoria'))
 const AdminOtimizacao = lazy(() => import('./pages/AdminOtimizacao'))
 const NotFound = lazy(() => import('./pages/NotFound'))
+const GestaoPedidosCompra = lazy(() => import('./pages/PedidosCompra'))
+const GestaoEstoqueProdutos = lazy(() => import('./pages/EstoqueProdutos'))
+const GestaoFiscal = lazy(() => import('./pages/Fiscal'))
 const AlertaSessaoExpirada = lazy(() =>
   import('./components/AlertaSessaoExpirada').then((m) => ({ default: m.AlertaSessaoExpirada })),
 )
@@ -1117,6 +1120,30 @@ const App = () => (
                           element={
                             <ModuloRoute modulo="importacao">
                               <Importacao />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gestao-financeira/pedidos-compra"
+                          element={
+                            <ModuloRoute modulo="gestao_pedidos_compra">
+                              <GestaoPedidosCompra />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gestao-financeira/estoque"
+                          element={
+                            <ModuloRoute modulo="gestao_estoque">
+                              <GestaoEstoqueProdutos />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gestao-financeira/fiscal"
+                          element={
+                            <ModuloRoute modulo="gestao_fiscal">
+                              <GestaoFiscal />
                             </ModuloRoute>
                           }
                         />

@@ -65,6 +65,9 @@ export type ModuloSistema =
   | 'relatorio_anual'
   | 'agente_ia'
   | 'configuracoes'
+  | 'gestao_pedidos_compra'
+  | 'gestao_estoque'
+  | 'gestao_fiscal'
 
 export interface PerfilConfig {
   id: UserRole
@@ -145,6 +148,9 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'agente_ia',
       'gerencial_agente_ia',
       'configuracoes',
+      'gestao_pedidos_compra',
+      'gestao_estoque',
+      'gestao_fiscal',
     ],
   },
   empresa: {
@@ -208,6 +214,9 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'agente_ia',
       'gerencial_agente_ia',
       'configuracoes',
+      'gestao_pedidos_compra',
+      'gestao_estoque',
+      'gestao_fiscal',
     ],
   },
   financeiro: {
@@ -252,6 +261,9 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'plano_contas',
       'minha_empresa',
       'configuracoes',
+      'gestao_pedidos_compra',
+      'gestao_estoque',
+      'gestao_fiscal',
     ],
   },
   comercial: {
