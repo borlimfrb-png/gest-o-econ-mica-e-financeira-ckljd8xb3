@@ -324,19 +324,17 @@ export function apurarPeriodo(entrada: EntradaApuracao): ResultadoApuracao {
   }
 }
 
-/** Tributos que geram título no Contas a Pagar. */
+/**
+ * Tributos do novo regime que geram título no Contas a Pagar.
+ * ICMS/ISS/PIS/Cofins aparecem na apuração apenas como resíduo informativo do
+ * regime antigo: não viram título aqui (seguem nos módulos próprios).
+ */
 export function tributosParaRecolhimento(r: ResultadoApuracao): TributoApurado[] {
-  return r.tributos.filter(
-    (t) =>
-      [
-        'CBS',
-        'IBS Estadual',
-        'IBS Municipal',
-        'Imposto Seletivo',
-        'ICMS',
-        'ISS',
-        'PIS',
-        'COFINS',
-      ].includes(t.tributo) && t.saldo > 0.004,
-  )
+  const doNovoRegime: TributoApurado['tributo'][] = [
+    'CBS',
+    'IBS Estadual',
+    'IBS Municipal',
+    'Imposto Seletivo',
+  ]
+  return r.tributos.filter((t) => doNovoRegime.includes(t.tributo) && t.saldo > 0.004)
 }

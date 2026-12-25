@@ -117,6 +117,10 @@ const NOVO_PRODUTO: FormProduto = {
   observacoes: '',
 }
 
+// Coleções assinadas pelo realtime (constante fora do componente: uma lista
+// recriada a cada render derrubaria e reassinaria as inscrições em loop).
+const COLECOES_REALTIME = ['estoque_produtos', 'estoque_movimentos', 'notas_fiscais_entrada']
+
 export default function EstoqueProdutos() {
   const { toast } = useToast()
   const { user } = useAuth()
@@ -196,9 +200,7 @@ export default function EstoqueProdutos() {
     carregar()
   }, [carregar])
 
-  useRealtimeDebounced(['estoque_produtos', 'estoque_movimentos', 'notas_fiscais_entrada'], () =>
-    carregar(),
-  )
+  useRealtimeDebounced(COLECOES_REALTIME, () => carregar())
 
   const produtosComSaldo = useMemo(() => {
     const lista = estoqueService.calcularSaldos(produtos, movimentos)

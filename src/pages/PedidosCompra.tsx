@@ -97,6 +97,10 @@ const COR_STATUS: Record<StatusPedidoCompra, string> = {
   cancelado: 'bg-rose-100 text-rose-800 border-rose-200',
 }
 
+// Coleções assinadas pelo realtime (fora do componente: a lista recriada a cada
+// render derrubaria e reassinaria as inscrições em loop).
+const COLECOES_REALTIME = ['pedidos_compra', 'pedidos_compra_itens', 'fornecedores']
+
 interface FormPedido {
   id?: string
   fornecedor: string
@@ -236,7 +240,7 @@ export default function PedidosCompra() {
     carregar()
   }, [carregar])
 
-  useRealtimeDebounced(['pedidos_compra', 'pedidos_compra_itens', 'fornecedores'], () => carregar())
+  useRealtimeDebounced(COLECOES_REALTIME, () => carregar())
 
   const pedidosFiltrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()

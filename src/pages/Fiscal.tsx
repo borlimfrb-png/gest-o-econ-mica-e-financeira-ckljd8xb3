@@ -67,6 +67,10 @@ function pct(v: number): string {
   })}%`
 }
 
+// Coleções assinadas pelo realtime (constante fora do componente: uma lista
+// recriada a cada render derrubaria e reassinaria as inscrições em loop).
+const COLECOES_REALTIME = ['notas_fiscais_entrada', 'fiscal_ajustes_apuracao']
+
 const MESES = [
   'Janeiro',
   'Fevereiro',
@@ -189,7 +193,7 @@ export default function Fiscal() {
     carregar()
   }, [carregar])
 
-  useRealtimeDebounced(['notas_fiscais_entrada', 'fiscal_ajustes_apuracao'], () => carregar())
+  useRealtimeDebounced(COLECOES_REALTIME, () => carregar())
 
   const notasDoPeriodo = useMemo(() => {
     return notas.filter((n) => {
