@@ -106,7 +106,9 @@ export function ModalBaixaTitulo({
       })
       toast({
         title: tipo === 'pagar' ? 'Pagamento registrado' : 'Recebimento registrado',
-        description: `${ROTULO_PARTE[tipo]}: ${item.titulo.parte} — ${formatarMoedaBrl(valorLido)}`,
+        description: contaBancaria
+          ? `${ROTULO_PARTE[tipo]}: ${item.titulo.parte} — ${formatarMoedaBrl(valorLido)} · Movimento bancário gerado na conta (conciliação automática).`
+          : `${ROTULO_PARTE[tipo]}: ${item.titulo.parte} — ${formatarMoedaBrl(valorLido)}`,
       })
       onBaixado()
       onFechar()

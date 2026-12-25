@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T17:15:02.165Z",
+  "generatedAt": "2026-12-25T12:23:15.554Z",
   "collections": [
     {
       "name": "users",
@@ -7933,6 +7933,12 @@
           "required": false,
           "system": false,
           "autodateTriggers": ["onCreate", "onUpdate"]
+        },
+        {
+          "name": "baixa_id",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -7941,7 +7947,8 @@
         "CREATE INDEX idx_mov_bancarios_data ON movimentos_bancarios (data)",
         "CREATE INDEX idx_mov_bancarios_tipo ON movimentos_bancarios (tipo)",
         "CREATE INDEX idx_mov_bancarios_conciliado ON movimentos_bancarios (conciliado)",
-        "CREATE INDEX idx_mov_bancarios_transferencia ON movimentos_bancarios (transferencia_id)"
+        "CREATE INDEX idx_mov_bancarios_transferencia ON movimentos_bancarios (transferencia_id)",
+        "CREATE INDEX `idx_mov_bancarios_baixa_id` ON `movimentos_bancarios` (baixa_id)"
       ]
     },
     {

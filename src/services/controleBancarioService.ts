@@ -50,6 +50,8 @@ export interface MovimentoBancarioRecord {
   conciliado?: boolean
   conciliado_em?: string
   titulo_id?: string
+  /** Id da baixa (baixas_titulos) que gerou o movimento automaticamente. */
+  baixa_id?: string
   /** Id da contraparte quando tipo = transferencia. */
   transferencia_id?: string
   created?: string
