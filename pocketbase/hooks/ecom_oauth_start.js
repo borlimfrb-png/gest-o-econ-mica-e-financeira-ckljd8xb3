@@ -34,9 +34,11 @@ routerAdd(
       })
     }
 
+    // O redirect_uri tem de ser IDENTICO ao usado na troca do codigo (callback).
+    // Tem de ser o host do BACKEND: o host do app e estatico e nao repassa /backend.
     const site =
       ($secrets.get('ECOM_OAUTH_REDIRECT') || '').trim() ||
-      ($secrets.get('SITE_URL') || '').replace(/\/+$/, '') + '/ecommerce/oauth/callback'
+      'https://' + String(e.request.host) + '/backend/v1/ecommerce/oauth/callback'
     const state = $security.createJWT({ m: marketplace, e: empresa, u: auth.id }, chave, 1800)
 
     let url = ''
@@ -48,11 +50,16 @@ routerAdd(
           message: 'Falta ML_CLIENT_ID (app do Mercado Livre).',
         })
       }
+      // Sem scope a URL do ML e recusada: offline_access libera o refresh token e
+      // read/write cobrem orders e shipments.
+      const scopeMl = $secrets.get('ML_SCOPE') || 'offline_access read write'
       url =
         'https://auth.mercadolivre.com.br/authorization?response_type=code&client_id=' +
         encodeURIComponent(appId) +
         '&redirect_uri=' +
         encodeURIComponent(site) +
+        '&scope=' +
+        encodeURIComponent(scopeMl) +
         '&state=' +
         encodeURIComponent(state)
     } else if (marketplace === 'shopee') {

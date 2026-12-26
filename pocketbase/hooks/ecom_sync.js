@@ -48,6 +48,103 @@ routerAdd(
     } catch (x) {
       extra = {}
     }
+
+    // Renova o access token antes de usar. O access do ML dura 6h e o refresh e de
+    // uso unico: guardar sempre o novo refresh.
+    let tokenNota = ''
+    try {
+      const exp = String(conexao.getString('expira_em') || '')
+      const expMs = exp ? new Date(exp.replace(' ', 'T') + 'Z').getTime() : 0
+      const vencido = !expMs || expMs - Date.now() < 10 * 60 * 1000
+      if (vencido && refresh) {
+        let id = ''
+        let sec = ''
+        let urlTok = ''
+        let corpo = ''
+        if (marketplace === 'mercadolivre') {
+          id = $secrets.get('ML_CLIENT_ID') || ''
+          sec = $secrets.get('ML_CLIENT_SECRET') || ''
+          urlTok = 'https://api.mercadolibre.com/oauth/token'
+          corpo =
+            'grant_type=refresh_token&client_id=' +
+            encodeURIComponent(id) +
+            '&client_secret=' +
+            encodeURIComponent(sec) +
+            '&refresh_token=' +
+            encodeURIComponent(refresh)
+        } else if (marketplace === 'tiktok') {
+          id = $secrets.get('TIKTOK_APP_KEY') || ''
+          sec = $secrets.get('TIKTOK_APP_SECRET') || ''
+          urlTok =
+            'https://auth.tiktok-shops.com/api/v2/token/refresh?app_key=' +
+            encodeURIComponent(id) +
+            '&app_secret=' +
+            encodeURIComponent(sec) +
+            '&refresh_token=' +
+            encodeURIComponent(refresh) +
+            '&grant_type=refresh_token'
+        } else if (marketplace === 'magalu') {
+          id = $secrets.get('MAGALU_CLIENT_ID') || ''
+          sec = $secrets.get('MAGALU_CLIENT_SECRET') || ''
+          urlTok = 'https://id.magalu.com/oauth/token'
+          corpo = JSON.stringify({
+            client_id: id,
+            client_secret: sec,
+            grant_type: 'refresh_token',
+            refresh_token: refresh,
+          })
+        } else if (marketplace === 'shopee') {
+          id = $secrets.get('SHOPEE_PARTNER_ID') || ''
+          sec = $secrets.get('SHOPEE_PARTNER_KEY') || ''
+          const p = '/api/v2/auth/access_token/get'
+          const t = Math.floor(Date.now() / 1000)
+          urlTok =
+            'https://openplatform.shopee.com.br' +
+            p +
+            '?partner_id=' +
+            encodeURIComponent(id) +
+            '&timestamp=' +
+            t +
+            '&sign=' +
+            String($security.hs256(String(id) + p + String(t), sec))
+          corpo = JSON.stringify({
+            refresh_token: refresh,
+            shop_id: Number(extra.shop_id) || 0,
+            partner_id: Number(id) || 0,
+          })
+        }
+        if (urlTok) {
+          const r = $http.send({
+            url: urlTok,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: corpo,
+            timeout: 25,
+          })
+          const j = r.json || {}
+          const d = j.data || j
+          const novo = String(d.access_token || '')
+          if (novo) {
+            const novoRef = String(d.refresh_token || '') || refresh
+            access = novo
+            refresh = novoRef
+            const seg = Number(d.expires_in || d.access_token_expire_in) || 21600
+            conexao.set('access_token', $security.encrypt(novo, chave))
+            conexao.set('refresh_token', $security.encrypt(novoRef, chave))
+            conexao.set(
+              'expira_em',
+              new Date(Date.now() + seg * 1000).toISOString().replace('T', ' '),
+            )
+            $app.save(conexao)
+          } else {
+            tokenNota = 'token nao renovou (' + String(r.statusCode) + ')'
+          }
+        }
+      }
+    } catch (x) {
+      tokenNota = 'falha ao renovar token'
+    }
+
     const canalId = String(extra.canal_id || '')
     if (!canalId) return e.json(400, { message: 'Conexao sem canal ligado: reconecte.' })
 
@@ -486,7 +583,7 @@ routerAdd(
       lg.set('pedidos_novos', novos)
       lg.set('pedidos_atualizados', atualizados)
       lg.set('repasses_novos', 0)
-      lg.set('mensagem', aviso ? aviso : 'Sincronizacao concluida.')
+      lg.set('mensagem', aviso || tokenNota || 'Sincronizacao concluida.')
       lg.set('iniciado_em', iso(desde))
       lg.set('finalizado_em', iso(agora))
       $app.save(lg)
@@ -495,7 +592,7 @@ routerAdd(
     try {
       conexao.set('ultima_sync', agora.toISOString().replace('T', ' '))
       conexao.set('ultima_sync_status', statusFinal)
-      conexao.set('ultima_sync_msg', aviso ? aviso : 'Sincronizacao concluida.')
+      conexao.set('ultima_sync_msg', aviso || tokenNota || 'Sincronizacao concluida.')
       if (statusFinal === 'erro') conexao.set('erro_msg', aviso)
       $app.save(conexao)
     } catch (x) {}
