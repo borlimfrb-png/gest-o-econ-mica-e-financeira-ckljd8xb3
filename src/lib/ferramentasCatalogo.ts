@@ -150,6 +150,24 @@ export const CATALOGO_FERRAMENTAS: FerramentaCatalogo[] = [
     rota: '/financeiro',
   },
   {
+    id: 'gestao_pedidos_compra',
+    nome: 'Gestão Financeira · Pedidos de Compras',
+    descricao: 'Pedidos com fornecedor, itens, aprovação e recebimento no estoque',
+    rota: '/gestao-financeira/pedidos-compra',
+  },
+  {
+    id: 'gestao_estoque',
+    nome: 'Gestão Financeira · Estoque de Produtos',
+    descricao: 'Saldo por movimentos, importação de XML da NF-e e envio ao Contas a Pagar',
+    rota: '/gestao-financeira/estoque',
+  },
+  {
+    id: 'gestao_fiscal',
+    nome: 'Gestão Financeira · Fiscal',
+    descricao: 'Apuração de CBS, IBS e Imposto Seletivo e acesso à Apuração Assistida',
+    rota: '/gestao-financeira/fiscal',
+  },
+  {
     id: 'baixa_recebiveis',
     nome: 'Baixa de Recebíveis',
     descricao: 'Controle e baixa de recebíveis',

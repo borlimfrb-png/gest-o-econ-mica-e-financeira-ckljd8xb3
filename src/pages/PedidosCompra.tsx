@@ -6,7 +6,11 @@
  *   recebido, os itens entram no Estoque de Produtos (cria o produto pelo
  *   código/nome quando ainda não existe).
  * - Fornecedores: cadastro completo (CNPJ/CPF, contato, endereço).
+ *
+ * Cada item pode apontar para um produto do catálogo da Formação de Preço
+ * (relation em pedidos_compra_itens.produto, migração 0130), ou ser texto livre.
  */
+import pb from '@/lib/pocketbase/client'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useFilter } from '@/contexts/FilterContext'
 import { useAuth } from '@/contexts/AuthContext'
@@ -16,6 +20,7 @@ import {
   estoqueService,
   fornecedoresService,
   pedidosCompraService,
+  vinculoPrecoService,
 } from '@/services/gestaoFinanceiraService'
 import type {
   EstoqueMovimentoRecord,
@@ -24,6 +29,7 @@ import type {
   ItemPedidoDraft,
   PedidoCompraItemRecord,
   PedidoCompraRecord,
+  ProdutoPrecoResumo,
   StatusPedidoCompra,
 } from '@/types/gestaoFinanceira'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -31,7 +37,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
   DialogContent,
@@ -61,6 +66,7 @@ import {
   Building2,
   ClipboardList,
   Loader2,
+  Package,
   PackageCheck,
   Pencil,
   Plus,
@@ -163,6 +169,8 @@ const NOVO_FORNECEDOR: FormFornecedor = {
   observacoes: '',
 }
 
+const ITEM_VAZIO: ItemPedidoDraft = { descricao: '', quantidade: 1, valor_unitario: 0 }
+
 export default function PedidosCompra() {
   const { toast } = useToast()
   const { user } = useAuth()
@@ -183,18 +191,31 @@ export default function PedidosCompra() {
   const [fornecedores, setFornecedores] = useState<FornecedorRecord[]>([])
   const [produtos, setProdutos] = useState<EstoqueProdutoRecord[]>([])
   const [movimentos, setMovimentos] = useState<EstoqueMovimentoRecord[]>([])
+  // Catálogo de produtos da Formação de Preço: usado para escolher o item e para
+  // vincular automaticamente no recebimento.
+  const [produtosPreco, setProdutosPreco] = useState<ProdutoPrecoResumo[]>([])
 
   const [busca, setBusca] = useState('')
   const [filtroStatus, setFiltroStatus] = useState<'todos' | StatusPedidoCompra>('todos')
 
   const [modalPedido, setModalPedido] = useState(false)
   const [formPedido, setFormPedido] = useState<FormPedido>(NOVO_PEDIDO)
-  const [itensForm, setItensForm] = useState<ItemPedidoDraft[]>([
-    { descricao: '', quantidade: 1, valor_unitario: 0 },
-  ])
+  const [itensForm, setItensForm] = useState<ItemPedidoDraft[]>([ITEM_VAZIO])
 
   const [modalFornecedor, setModalFornecedor] = useState(false)
   const [formFornecedor, setFormFornecedor] = useState<FormFornecedor>(NOVO_FORNECEDOR)
+
+  // Cadastro rápido de produto no catálogo da Formação de Preço
+  const [modalProdutoCatalogo, setModalProdutoCatalogo] = useState(false)
+  const [itemAlvoProduto, setItemAlvoProduto] = useState<number | null>(null)
+  const [novoProduto, setNovoProduto] = useState({
+    codigo: '',
+    nome: '',
+    unidade: 'UN',
+    categoria: '',
+    custo: '',
+    preco_venda: '',
+  })
 
   const [excluirPedido, setExcluirPedido] = useState<PedidoCompraRecord | null>(null)
   const [excluirFornecedor, setExcluirFornecedor] = useState<FornecedorRecord | null>(null)
@@ -207,23 +228,26 @@ export default function PedidosCompra() {
       setFornecedores([])
       setProdutos([])
       setMovimentos([])
+      setProdutosPreco([])
       setCarregando(false)
       return
     }
     setCarregando(true)
     try {
-      const [p, i, f, pr, mv] = await Promise.all([
+      const [p, i, f, pr, mv, pp] = await Promise.all([
         pedidosCompraService.listar(empresasIds),
         pedidosCompraService.listarItens(empresasIds),
         fornecedoresService.listar(empresasIds),
         estoqueService.listarProdutos(empresasIds),
         estoqueService.listarMovimentos(empresasIds),
+        vinculoPrecoService.listarProdutosPreco(empresasIds),
       ])
       setPedidos(p)
       setItens(i)
       setFornecedores(f)
       setProdutos(pr)
       setMovimentos(mv)
+      setProdutosPreco(pp)
     } catch (err) {
       toast({
         variant: 'destructive',
@@ -260,7 +284,7 @@ export default function PedidosCompra() {
 
   const abrirNovoPedido = () => {
     setFormPedido({ ...NOVO_PEDIDO, numero: String(pedidos.length + 1).padStart(4, '0') })
-    setItensForm([{ descricao: '', quantidade: 1, valor_unitario: 0 }])
+    setItensForm([ITEM_VAZIO])
     setModalPedido(true)
   }
 
@@ -278,15 +302,16 @@ export default function PedidosCompra() {
     })
     const doPedido = itens
       .filter((i) => i.pedido === pedido.id)
-      .map((i) => ({
+      .map<ItemPedidoDraft>((i) => ({
         id: i.id,
         descricao: i.descricao,
         codigo: i.codigo,
         unidade: i.unidade,
         quantidade: Number(i.quantidade) || 0,
         valor_unitario: Number(i.valor_unitario) || 0,
+        produto: i.produto,
       }))
-    setItensForm(doPedido.length ? doPedido : [{ descricao: '', quantidade: 1, valor_unitario: 0 }])
+    setItensForm(doPedido.length ? doPedido : [ITEM_VAZIO])
     setModalPedido(true)
   }
 
@@ -363,10 +388,14 @@ export default function PedidosCompra() {
   const receberNoEstoque = async (pedido: PedidoCompraRecord) => {
     setRecebendo(pedido.id)
     try {
-      const resultado = await estoqueService.receberPedido(pedido, itens, produtos, movimentos, {
-        empresaId: pedido.empresa,
-        userId: user?.id || '',
-      })
+      const resultado = await estoqueService.receberPedido(
+        pedido,
+        itens,
+        produtos,
+        movimentos,
+        { empresaId: pedido.empresa, userId: user?.id || '' },
+        produtosPreco,
+      )
       toast({
         title: 'Pedido recebido no estoque',
         description: `${resultado.recebidos} item(ns) lançado(s)${
@@ -382,6 +411,94 @@ export default function PedidosCompra() {
       })
     } finally {
       setRecebendo(null)
+    }
+  }
+
+  const abrirNovoProdutoCatalogo = (idxItem: number | null) => {
+    const item = idxItem !== null ? itensForm[idxItem] : undefined
+    setItemAlvoProduto(idxItem)
+    setNovoProduto({
+      codigo: item?.codigo || '',
+      nome: item?.descricao || '',
+      unidade: item?.unidade || 'UN',
+      categoria: '',
+      custo: item?.valor_unitario ? String(item.valor_unitario) : '',
+      preco_venda: '',
+    })
+    setModalProdutoCatalogo(true)
+  }
+
+  const salvarProdutoCatalogo = async () => {
+    if (!empresaId) {
+      toast({
+        variant: 'destructive',
+        title: 'Empresa não selecionada',
+        description: 'Escolha uma empresa específica no seletor do topo.',
+      })
+      return
+    }
+    if (!novoProduto.nome.trim()) {
+      toast({ variant: 'destructive', title: 'Informe o nome do produto' })
+      return
+    }
+    setSalvando(true)
+    try {
+      const criado = await pb.collection('produtos').create({
+        empresa: empresaId,
+        user: user?.id || '',
+        codigo: novoProduto.codigo.trim() || undefined,
+        nome: novoProduto.nome.trim(),
+        unidade: novoProduto.unidade.trim().toUpperCase() || 'UN',
+        categoria: novoProduto.categoria.trim() || undefined,
+        custo: novoProduto.custo ? Number(novoProduto.custo) : undefined,
+        preco_venda: novoProduto.preco_venda ? Number(novoProduto.preco_venda) : undefined,
+      })
+
+      // Espelha no Estoque já vinculado, para o recebimento ter onde dar saldo.
+      await estoqueService.criarProduto({
+        empresaId,
+        userId: user?.id || '',
+        codigo: novoProduto.codigo.trim() || undefined,
+        nome: novoProduto.nome.trim(),
+        unidade: novoProduto.unidade.trim().toUpperCase() || 'UN',
+        categoria: novoProduto.categoria.trim() || undefined,
+        preco_custo: novoProduto.custo ? Number(novoProduto.custo) : undefined,
+        preco_venda: novoProduto.preco_venda ? Number(novoProduto.preco_venda) : undefined,
+        produto_preco: criado.id,
+        ativo: true,
+      })
+
+      if (itemAlvoProduto !== null) {
+        setItensForm((lista) =>
+          lista.map((x, i) =>
+            i === itemAlvoProduto
+              ? {
+                  ...x,
+                  produto: criado.id,
+                  descricao: novoProduto.nome.trim(),
+                  codigo: novoProduto.codigo.trim() || x.codigo,
+                  unidade: novoProduto.unidade.trim().toUpperCase() || x.unidade,
+                  valor_unitario: novoProduto.custo ? Number(novoProduto.custo) : x.valor_unitario,
+                }
+              : x,
+          ),
+        )
+      }
+
+      toast({
+        title: 'Produto cadastrado',
+        description: `${novoProduto.nome.trim()} foi criado na Formação de Preço e ligado ao Estoque.`,
+      })
+      setModalProdutoCatalogo(false)
+      await carregar()
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Erro ao cadastrar produto',
+        description: err?.message || 'Verifique os dados informados.',
+      })
+    } finally {
+      setSalvando(false)
     }
   }
 
@@ -879,110 +996,168 @@ export default function PedidosCompra() {
                   size="sm"
                   variant="outline"
                   className="gap-1 h-7"
-                  onClick={() =>
-                    setItensForm((lista) => [
-                      ...lista,
-                      { descricao: '', quantidade: 1, valor_unitario: 0 },
-                    ])
-                  }
+                  onClick={() => setItensForm((lista) => [...lista, ITEM_VAZIO])}
                 >
                   <Plus className="w-3.5 h-3.5" /> Item
                 </Button>
               </div>
 
+              <p className="text-[11px] text-slate-500 mb-2">
+                Escolha um produto do catálogo da Formação de Preço e o item é preenchido
+                automaticamente — ou digite a descrição livremente. No recebimento, o produto é
+                criado no Estoque quando ainda não existir.
+              </p>
+
               <div className="space-y-2">
                 {itensForm.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="grid grid-cols-12 gap-2 items-end bg-white rounded p-2 border"
-                  >
-                    <div className="col-span-2">
-                      <Label className="text-[11px]">Código</Label>
-                      <Input
-                        className="h-8"
-                        value={item.codigo || ''}
-                        onChange={(e) =>
-                          setItensForm((lista) =>
-                            lista.map((x, i) => (i === idx ? { ...x, codigo: e.target.value } : x)),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="col-span-4">
-                      <Label className="text-[11px]">Descrição *</Label>
-                      <Input
-                        className="h-8"
-                        value={item.descricao}
-                        onChange={(e) =>
-                          setItensForm((lista) =>
-                            lista.map((x, i) =>
-                              i === idx ? { ...x, descricao: e.target.value } : x,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="col-span-1">
-                      <Label className="text-[11px]">Un.</Label>
-                      <Input
-                        className="h-8"
-                        value={item.unidade || ''}
-                        onChange={(e) =>
-                          setItensForm((lista) =>
-                            lista.map((x, i) =>
-                              i === idx ? { ...x, unidade: e.target.value } : x,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="col-span-2">
-                      <Label className="text-[11px]">Qtd.</Label>
-                      <Input
-                        className="h-8"
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={item.quantidade}
-                        onChange={(e) =>
-                          setItensForm((lista) =>
-                            lista.map((x, i) =>
-                              i === idx ? { ...x, quantidade: Number(e.target.value) } : x,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="col-span-2">
-                      <Label className="text-[11px]">Vlr. unitário</Label>
-                      <Input
-                        className="h-8"
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={item.valor_unitario}
-                        onChange={(e) =>
-                          setItensForm((lista) =>
-                            lista.map((x, i) =>
-                              i === idx ? { ...x, valor_unitario: Number(e.target.value) } : x,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="col-span-1 flex justify-end">
+                  <div key={idx} className="bg-white rounded p-2 border space-y-2">
+                    <div className="flex items-end gap-2">
+                      <div className="flex-1 min-w-0">
+                        <Label className="text-[11px]">Produto do catálogo</Label>
+                        <Select
+                          value={item.produto || '__avulso'}
+                          onValueChange={(v) => {
+                            if (v === '__novo') {
+                              abrirNovoProdutoCatalogo(idx)
+                              return
+                            }
+                            const escolhido =
+                              v === '__avulso' ? undefined : produtosPreco.find((p) => p.id === v)
+                            setItensForm((lista) =>
+                              lista.map((x, i) =>
+                                i === idx
+                                  ? {
+                                      ...x,
+                                      produto: escolhido?.id,
+                                      descricao: escolhido ? escolhido.nome : x.descricao,
+                                      codigo: escolhido?.codigo ?? x.codigo,
+                                      unidade: escolhido?.unidade ?? x.unidade,
+                                      valor_unitario: escolhido?.custo ?? x.valor_unitario,
+                                    }
+                                  : x,
+                              ),
+                            )
+                          }}
+                        >
+                          <SelectTrigger className="h-8">
+                            <SelectValue placeholder="Item avulso" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__avulso">Item avulso (texto livre)</SelectItem>
+                            {produtosPreco.map((p) => (
+                              <SelectItem key={p.id} value={p.id}>
+                                {p.codigo ? `${p.codigo} — ` : ''}
+                                {p.nome}
+                              </SelectItem>
+                            ))}
+                            <SelectItem value="__novo">+ Cadastrar novo produto…</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                       <Button
+                        type="button"
                         size="sm"
-                        variant="ghost"
-                        className="h-8 px-2 text-rose-600"
-                        onClick={() =>
-                          setItensForm((lista) =>
-                            lista.length === 1 ? lista : lista.filter((_, i) => i !== idx),
-                          )
-                        }
+                        variant="outline"
+                        className="h-8 gap-1 shrink-0"
+                        title="Cadastrar produto no catálogo e usar neste item"
+                        onClick={() => abrirNovoProdutoCatalogo(idx)}
                       >
-                        <X className="w-4 h-4" />
+                        <Package className="w-3.5 h-3.5" />
+                        Novo
                       </Button>
+                    </div>
+
+                    <div className="grid grid-cols-12 gap-2 items-end">
+                      <div className="col-span-2">
+                        <Label className="text-[11px]">Código</Label>
+                        <Input
+                          className="h-8"
+                          value={item.codigo || ''}
+                          onChange={(e) =>
+                            setItensForm((lista) =>
+                              lista.map((x, i) =>
+                                i === idx ? { ...x, codigo: e.target.value } : x,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="col-span-4">
+                        <Label className="text-[11px]">Descrição *</Label>
+                        <Input
+                          className="h-8"
+                          value={item.descricao}
+                          onChange={(e) =>
+                            setItensForm((lista) =>
+                              lista.map((x, i) =>
+                                i === idx ? { ...x, descricao: e.target.value } : x,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="col-span-1">
+                        <Label className="text-[11px]">Un.</Label>
+                        <Input
+                          className="h-8"
+                          value={item.unidade || ''}
+                          onChange={(e) =>
+                            setItensForm((lista) =>
+                              lista.map((x, i) =>
+                                i === idx ? { ...x, unidade: e.target.value } : x,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <Label className="text-[11px]">Qtd.</Label>
+                        <Input
+                          className="h-8"
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={item.quantidade}
+                          onChange={(e) =>
+                            setItensForm((lista) =>
+                              lista.map((x, i) =>
+                                i === idx ? { ...x, quantidade: Number(e.target.value) } : x,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <Label className="text-[11px]">Vlr. unitário</Label>
+                        <Input
+                          className="h-8"
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={item.valor_unitario}
+                          onChange={(e) =>
+                            setItensForm((lista) =>
+                              lista.map((x, i) =>
+                                i === idx ? { ...x, valor_unitario: Number(e.target.value) } : x,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="col-span-1 flex justify-end">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 px-2 text-rose-600"
+                          onClick={() =>
+                            setItensForm((lista) =>
+                              lista.length === 1 ? lista : lista.filter((_, i) => i !== idx),
+                            )
+                          }
+                        >
+                          <X className="w-4 h-4" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -1196,6 +1371,89 @@ export default function PedidosCompra() {
             <Button onClick={salvarFornecedor} disabled={salvando} className="gap-2">
               {salvando && <Loader2 className="w-4 h-4 animate-spin" />}
               {formFornecedor.id ? 'Salvar alterações' : 'Cadastrar fornecedor'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ------------------------------------- Modal novo produto (catálogo) */}
+      <Dialog open={modalProdutoCatalogo} onOpenChange={setModalProdutoCatalogo}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Package className="w-5 h-5 text-blue-600" />
+              Novo produto
+            </DialogTitle>
+            <DialogDescription>
+              O produto é criado no cadastro da Formação de Preço e já fica ligado ao Estoque, para
+              receber saldo quando o pedido for recebido.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label>Código</Label>
+                <Input
+                  value={novoProduto.codigo}
+                  onChange={(e) => setNovoProduto((p) => ({ ...p, codigo: e.target.value }))}
+                />
+              </div>
+              <div className="col-span-2">
+                <Label>Nome *</Label>
+                <Input
+                  value={novoProduto.nome}
+                  onChange={(e) => setNovoProduto((p) => ({ ...p, nome: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <Label>Unidade</Label>
+                <Input
+                  value={novoProduto.unidade}
+                  onChange={(e) => setNovoProduto((p) => ({ ...p, unidade: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label>Categoria</Label>
+                <Input
+                  value={novoProduto.categoria}
+                  onChange={(e) => setNovoProduto((p) => ({ ...p, categoria: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label>Custo (R$)</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  value={novoProduto.custo}
+                  onChange={(e) => setNovoProduto((p) => ({ ...p, custo: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Preço de venda (R$)</Label>
+              <Input
+                type="number"
+                step="0.01"
+                value={novoProduto.preco_venda}
+                onChange={(e) => setNovoProduto((p) => ({ ...p, preco_venda: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setModalProdutoCatalogo(false)}
+              disabled={salvando}
+            >
+              Cancelar
+            </Button>
+            <Button onClick={salvarProdutoCatalogo} disabled={salvando} className="gap-2">
+              {salvando && <Loader2 className="w-4 h-4 animate-spin" />}
+              Cadastrar
             </Button>
           </DialogFooter>
         </DialogContent>

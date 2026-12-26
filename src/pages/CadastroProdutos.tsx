@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { produtosService, fichasTecnicasService } from '@/services/formacaoPrecoService'
-import type { ProdutoRecord, FichaTecnicaRecord, EmpresaRecord } from '@/types/finance'
+import { estoqueService, vinculoPrecoService } from '@/services/gestaoFinanceiraService'
+import type { EstoqueProdutoRecord } from '@/types/gestaoFinanceira'
+import type { ProdutoRecord, FichaTecnicaRecord } from '@/types/finance'
 import { useFilter } from '@/contexts/FilterContext'
+import { useAuth } from '@/contexts/AuthContext'
 import { useRealtime } from '@/hooks/use-realtime'
 import { useToast } from '@/hooks/use-toast'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
@@ -38,11 +41,8 @@ import {
   Download,
   AlertCircle,
   TrendingUp,
-  Percent,
   Layers,
   ClipboardList,
-  ArrowUpDown,
-  Tag,
   DollarSign,
   Info,
   Link as LinkIcon,
@@ -51,6 +51,7 @@ import {
   History,
   Building2,
   ArrowRightLeft,
+  Boxes,
 } from 'lucide-react'
 import { ModalHistoricoPrecos } from '@/components/ModalHistoricoPrecos'
 import { InputValorBrl } from '@/components/ui/input-valor-brl'
@@ -106,9 +107,13 @@ type ProdutoErrors = Partial<Record<keyof ProdutoFormData | 'general', string>>
 export default function CadastroProdutos() {
   const { toast } = useToast()
   const { selectedEmpresaId, setSelectedEmpresaId, empresas, selectedEmpresa } = useFilter()
+  const { user } = useAuth()
 
   const [produtos, setProdutos] = useState<ProdutoRecord[]>([])
   const [fichas, setFichas] = useState<FichaTecnicaRecord[]>([])
+  // Produtos do Estoque ligados a este cadastro: o vínculo mora em
+  // estoque_produtos.produto_preco (não há campo espelho em produtos).
+  const [estoqueProdutos, setEstoqueProdutos] = useState<EstoqueProdutoRecord[]>([])
   const [loading, setLoading] = useState(true)
 
   // Filtro e busca
@@ -151,12 +156,16 @@ export default function CadastroProdutos() {
     try {
       setLoading(true)
       // Carrega produtos e fichas filtrando pela empresa selecionada (ou todos se nenhuma empresa)
-      const [prodList, fichasList] = await Promise.all([
+      const [prodList, fichasList, estoqueList] = await Promise.all([
         produtosService.getAll(selectedEmpresaId || undefined),
         fichasTecnicasService.getAll(selectedEmpresaId || undefined),
+        selectedEmpresaId
+          ? estoqueService.listarProdutos([selectedEmpresaId]).catch(() => [])
+          : Promise.resolve([] as EstoqueProdutoRecord[]),
       ])
       setProdutos(prodList)
       setFichas(fichasList)
+      setEstoqueProdutos(estoqueList)
     } catch (err) {
       console.error('Erro ao carregar produtos:', err)
       toast({
@@ -187,6 +196,12 @@ export default function CadastroProdutos() {
     return map
   }, [fichas])
 
+  // produtoPrecoId → produto de estoque vinculado
+  const vinculosEstoque = useMemo(
+    () => vinculoPrecoService.montarMapaVinculos(estoqueProdutos),
+    [estoqueProdutos],
+  )
+
   // Categorias únicas
   const categorias = useMemo(() => {
     const set = new Set<string>()
@@ -216,7 +231,6 @@ export default function CadastroProdutos() {
   const stats = useMemo(() => {
     const total = produtos.length
     const comFicha = produtos.filter((p) => fichasMap.has(p.id)).length
-    const valorTotalEstoque = produtos.reduce((acc, p) => acc + (Number(p.preco_venda) || 0), 0)
     const margemMedia =
       produtos.length > 0
         ? produtos.reduce((acc, p) => {
@@ -229,7 +243,6 @@ export default function CadastroProdutos() {
           }, 0) / produtos.length
         : 0
 
-    // Métricas de Capacidade e Utilização
     const produtosComCapacidade = produtos.filter(
       (p) =>
         p.capacidade_producao !== undefined &&
@@ -238,23 +251,16 @@ export default function CadastroProdutos() {
     )
 
     let somaUtilizacao = 0
-    let ociososCount = 0 // < 50%
-    let moderadosCount = 0 // 50-79%
-    let gargaloCount = 0 // >= 90% (e semáforo verde se >= 80%)
+    let ociososCount = 0
+    let gargaloCount = 0
 
     for (const p of produtosComCapacidade) {
       const cap = Number(p.capacidade_producao) || 0
       const vendida = Number(p.quantidade_vendida) || 0
       const utilPct = cap > 0 ? (vendida / cap) * 100 : 0
       somaUtilizacao += utilPct
-      if (utilPct < 50) {
-        ociososCount++
-      } else if (utilPct < 80) {
-        moderadosCount++
-      }
-      if (utilPct >= 90) {
-        gargaloCount++
-      }
+      if (utilPct < 50) ociososCount++
+      if (utilPct >= 90) gargaloCount++
     }
 
     const utilizacaoMedia =
@@ -263,17 +269,14 @@ export default function CadastroProdutos() {
     return {
       total,
       comFicha,
-      valorTotalEstoque,
       margemMedia,
       produtosComCapacidadeCount: produtosComCapacidade.length,
       utilizacaoMedia,
       ociososCount,
-      moderadosCount,
       gargaloCount,
     }
   }, [produtos, fichasMap])
 
-  // Handlers do Formulário
   const setField = <K extends keyof ProdutoFormData>(key: K, value: ProdutoFormData[K]) => {
     setFormData((prev) => ({ ...prev, [key]: value }))
     if (errors[key]) setErrors((prev) => ({ ...prev, [key]: undefined }))
@@ -298,7 +301,6 @@ export default function CadastroProdutos() {
     const m = tipo === 'margem_desejada' ? (val ?? NaN) : parseCampoNum(formData.margem_desejada)
 
     if (tipo === 'margem_desejada' && !isNaN(m) && m < 100 && !isNaN(c) && c > 0) {
-      // Sugere Preço de venda = Custo / (1 - margem/100)
       const novoPreco = c / (1 - m / 100)
       if (novoPreco > 0) {
         setFormData((prev) => ({
@@ -314,7 +316,6 @@ export default function CadastroProdutos() {
       p > 0 &&
       c >= 0
     ) {
-      // Calcula margem efetiva = ((Preço - Custo) / Preço) * 100
       const novaMargem = ((p - c) / p) * 100
       setFormData((prev) => ({
         ...prev,
@@ -338,15 +339,13 @@ export default function CadastroProdutos() {
     if (form.capacidade_producao.trim() !== '') {
       const cap = parseCampoNum(form.capacidade_producao)
       if (isNaN(cap) || cap < 0) {
-        errs.capacidade_producao =
-          'Informe um número válido para a capacidade de produção (maior ou igual a zero)'
+        errs.capacidade_producao = 'Informe um número válido para a capacidade de produção'
       }
     }
     if (form.quantidade_vendida.trim() !== '') {
       const qtd = parseCampoNum(form.quantidade_vendida)
       if (isNaN(qtd) || qtd < 0) {
-        errs.quantidade_vendida =
-          'Informe um número válido para a quantidade vendida (maior ou igual a zero)'
+        errs.quantidade_vendida = 'Informe um número válido para a quantidade vendida'
       }
     }
     if (form.custo.trim() !== '') {
@@ -471,7 +470,6 @@ export default function CadastroProdutos() {
     }
   }
 
-  // Vincular Preço Sugerido
   const handleOpenVincular = (p: ProdutoRecord) => {
     const ficha = fichasMap.get(p.id)
     if (!ficha) return
@@ -488,7 +486,6 @@ export default function CadastroProdutos() {
 
   const handleOpenTransferir = (p: ProdutoRecord) => {
     setProdutoParaTransferir(p)
-    // Inicializa com a primeira empresa diferente da atual
     const outraEmpresa = empresas.find((e) => e.id !== p.empresa)
     setEmpresaDestinoId(outraEmpresa ? outraEmpresa.id : '')
     setTransferirModalOpen(true)
@@ -625,6 +622,47 @@ export default function CadastroProdutos() {
     }
   }
 
+  /**
+   * Cria o produto no Estoque (Gestão Financeira) já vinculado a este cadastro.
+   * Os dois cadastros seguem existindo e independentes: aqui ficam custo,
+   * preço, margem e ficha técnica; no estoque ficam NCM, saldo e movimentos.
+   */
+  const criarNoEstoque = async (p: ProdutoRecord) => {
+    if (!selectedEmpresaId || selectedEmpresaId.startsWith('grupo-')) {
+      toast({
+        variant: 'destructive',
+        title: 'Selecione uma empresa',
+        description: 'Escolha a empresa no seletor do topo para criar o produto no estoque.',
+      })
+      return
+    }
+    try {
+      const criado = await estoqueService.criarProduto({
+        empresaId: selectedEmpresaId,
+        userId: user?.id || '',
+        codigo: p.codigo || undefined,
+        nome: p.nome,
+        unidade: p.unidade || 'UN',
+        categoria: p.categoria || undefined,
+        preco_custo: p.custo ?? undefined,
+        preco_venda: p.preco_venda ?? undefined,
+        produto_preco: p.id,
+        ativo: true,
+      })
+      setEstoqueProdutos((lista) => [...lista, criado])
+      toast({
+        title: 'Produto criado no Estoque',
+        description: `${p.nome} agora tem saldo no Estoque de Produtos, já vinculado a este cadastro.`,
+      })
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Erro ao criar no estoque',
+        description: err?.message || 'Tente novamente.',
+      })
+    }
+  }
+
   // Exportar CSV
   const handleExportCsv = () => {
     if (produtos.length === 0) {
@@ -664,6 +702,7 @@ export default function CadastroProdutos() {
       'Preço Venda (R$)',
       'Margem (%)',
       'Possui Ficha Técnica',
+      'Estoque Vinculado',
       'Observações',
     ]
 
@@ -709,6 +748,7 @@ export default function CadastroProdutos() {
           fmtNum(p.preco_venda),
           margemFinal !== undefined ? margemFinal.toFixed(1) + '%' : '',
           ficha ? 'Sim' : 'Não',
+          vinculosEstoque[p.id] ? vinculosEstoque[p.id].nome : 'Não',
           p.observacoes || '',
         ]
           .map(escapeCsv)
@@ -734,7 +774,7 @@ export default function CadastroProdutos() {
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      {/* Seletor de Empresa, Banner de Contexto e Indicador de Quantidade Resumido */}
+      {/* Contexto da empresa ativa */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
@@ -748,13 +788,11 @@ export default function CadastroProdutos() {
               <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
                 {selectedEmpresa?.nome || 'Nenhuma selecionada'}
               </span>
-              {/* Indicador Resumido da Empresa Ativa */}
               <Badge
                 variant="outline"
                 className="text-xs font-semibold bg-emerald-50 text-emerald-800 border-emerald-200"
               >
-                {stats.total} {stats.total === 1 ? 'produto' : 'produtos'} ·{' '}
-                {selectedEmpresa?.nome || 'Geral'}
+                {stats.total} {stats.total === 1 ? 'produto' : 'produtos'}
               </Badge>
               {fichas.length > 0 && (
                 <Badge
@@ -795,7 +833,7 @@ export default function CadastroProdutos() {
         )}
       </div>
 
-      {/* Cards de Métricas Rápidas & KPIs de Utilização da Capacidade */}
+      {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="bg-white border-slate-200 shadow-xs">
           <CardContent className="p-4 flex items-center justify-between">
@@ -813,7 +851,6 @@ export default function CadastroProdutos() {
           </CardContent>
         </Card>
 
-        {/* KPI 1: Média de Utilização da Capacidade */}
         <Card className="bg-white border-slate-200 shadow-xs">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
@@ -824,7 +861,7 @@ export default function CadastroProdutos() {
                   : '—'}
               </h3>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                {stats.produtosComCapacidadeCount} de {stats.total} produtos com capacidade
+                {stats.produtosComCapacidadeCount} de {stats.total} com capacidade
               </p>
             </div>
             <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
@@ -833,7 +870,6 @@ export default function CadastroProdutos() {
           </CardContent>
         </Card>
 
-        {/* KPI 2: Produtos Ociosos (<50%) */}
         <Card className="bg-white border-slate-200 shadow-xs">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
@@ -849,7 +885,6 @@ export default function CadastroProdutos() {
           </CardContent>
         </Card>
 
-        {/* KPI 3: Produtos em Gargalo (≥90%) */}
         <Card className="bg-white border-slate-200 shadow-xs">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
@@ -865,7 +900,6 @@ export default function CadastroProdutos() {
           </CardContent>
         </Card>
       </div>
-
       {/* Ações e Filtros */}
       <Card className="bg-white border-slate-200 shadow-xs">
         <CardHeader className="pb-3 border-b border-slate-100">
@@ -880,7 +914,6 @@ export default function CadastroProdutos() {
               </CardDescription>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              {/* Botão Relatório PDF A4 Utilização da Capacidade */}
               <Button
                 type="button"
                 onClick={() => setModalPdfCapacidadeOpen(true)}
@@ -945,7 +978,6 @@ export default function CadastroProdutos() {
             )}
           </div>
 
-          {/* Tabela de Produtos */}
           {loading ? (
             <div className="py-16 flex justify-center items-center">
               <div className="w-7 h-7 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
@@ -988,6 +1020,7 @@ export default function CadastroProdutos() {
                     <th className="py-3 px-3.5 text-right">Preço Venda (R$)</th>
                     <th className="py-3 px-3.5 text-right">Margem (%)</th>
                     <th className="py-3 px-3.5 text-center">Ficha Técnica</th>
+                    <th className="py-3 px-3.5 text-center">Estoque</th>
                     <th className="py-3 px-3.5 text-right">Ações</th>
                   </tr>
                 </thead>
@@ -1000,8 +1033,8 @@ export default function CadastroProdutos() {
                       precoVenda && custoFinal && precoVenda > 0
                         ? ((precoVenda - custoFinal) / precoVenda) * 100
                         : p.margem_desejada
-
                     const margemPositiva = (margemCalculada || 0) >= 0
+                    const vinculo = vinculosEstoque[p.id]
 
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
@@ -1043,19 +1076,14 @@ export default function CadastroProdutos() {
                           {p.capacidade_producao !== undefined &&
                           p.capacidade_producao !== null &&
                           p.capacidade_producao > 0 ? (
-                            <div className="inline-flex items-center gap-1">
-                              <Badge
-                                variant="outline"
-                                className="text-[11px] font-semibold bg-indigo-50/80 text-indigo-700 border-indigo-200"
-                                title={`Capacidade de Produção: ${p.capacidade_producao.toLocaleString('pt-BR')} ${p.unidade || 'unidades'}`}
-                              >
-                                {p.capacidade_producao.toLocaleString('pt-BR')} {p.unidade}
-                              </Badge>
-                            </div>
+                            <Badge
+                              variant="outline"
+                              className="text-[11px] font-semibold bg-indigo-50/80 text-indigo-700 border-indigo-200"
+                            >
+                              {p.capacidade_producao.toLocaleString('pt-BR')} {p.unidade}
+                            </Badge>
                           ) : (
-                            <span className="text-slate-400 italic" title="Não informada">
-                              —
-                            </span>
+                            <span className="text-slate-400 italic">—</span>
                           )}
                         </td>
                         <td className="py-3 px-3.5 text-right whitespace-nowrap font-medium text-slate-700">
@@ -1085,35 +1113,26 @@ export default function CadastroProdutos() {
                                 </Badge>
                               )
                             }
-
                             const vendida = Number(p.quantidade_vendida) || 0
                             const utilPct = (vendida / cap) * 100
-
                             if (utilPct >= 80) {
                               return (
-                                <div className="inline-flex flex-col items-center gap-0.5">
-                                  <Badge className="text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                                    {utilPct.toFixed(1)}%{utilPct >= 90 ? ' · Gargalo' : ' · Alta'}
-                                  </Badge>
-                                </div>
+                                <Badge className="text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                  {utilPct.toFixed(1)}%{utilPct >= 90 ? ' · Gargalo' : ' · Alta'}
+                                </Badge>
                               )
                             } else if (utilPct >= 50) {
                               return (
-                                <div className="inline-flex flex-col items-center gap-0.5">
-                                  <Badge className="text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                                    {utilPct.toFixed(1)}% · Moderada
-                                  </Badge>
-                                </div>
-                              )
-                            } else {
-                              return (
-                                <div className="inline-flex flex-col items-center gap-0.5">
-                                  <Badge className="text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
-                                    {utilPct.toFixed(1)}% · Ocioso
-                                  </Badge>
-                                </div>
+                                <Badge className="text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                  {utilPct.toFixed(1)}% · Moderada
+                                </Badge>
                               )
                             }
+                            return (
+                              <Badge className="text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                                {utilPct.toFixed(1)}% · Ocioso
+                              </Badge>
+                            )
                           })()}
                         </td>
                         <td className="py-3 px-3.5 text-right font-medium text-slate-800 whitespace-nowrap">
@@ -1177,6 +1196,30 @@ export default function CadastroProdutos() {
                             </Link>
                           )}
                         </td>
+                        <td className="py-3 px-3.5 text-center whitespace-nowrap">
+                          {vinculo ? (
+                            <Link
+                              to="/gestao-financeira/estoque"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 px-2 py-1 rounded-md transition-colors"
+                              title={`Ver ${vinculo.nome} no Estoque de Produtos`}
+                            >
+                              <Boxes className="w-3 h-3" />
+                              Ligado ao estoque
+                            </Link>
+                          ) : (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-6 px-1.5 text-[10px] text-slate-600 border-dashed border-slate-300 font-medium"
+                              title="Criar este produto no Estoque de Produtos, já vinculado"
+                              onClick={() => criarNoEstoque(p)}
+                            >
+                              <Plus className="w-2.5 h-2.5 mr-1" />
+                              Criar no estoque
+                            </Button>
+                          )}
+                        </td>
                         <td className="py-3 px-3.5 text-right whitespace-nowrap">
                           <div className="flex items-center justify-end gap-1">
                             {empresas.length > 1 && (
@@ -1228,7 +1271,6 @@ export default function CadastroProdutos() {
           )}
         </CardContent>
       </Card>
-
       {/* Modal Cadastro/Edição de Produto */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="sm:max-w-[540px] bg-white">
@@ -1256,7 +1298,6 @@ export default function CadastroProdutos() {
             )}
 
             <div className="space-y-3 py-4">
-              {/* Seletor de Empresa no Modal */}
               <div className="space-y-1.5 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
                 <Label
                   htmlFor="prod-empresa"
@@ -1345,19 +1386,15 @@ export default function CadastroProdutos() {
                 </div>
               </div>
 
-              {/* Capacidade de Produção e Quantidade Vendida */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50/70 border border-slate-200 rounded-lg">
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label
-                      htmlFor="prod-capacidade"
-                      className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
-                    >
-                      <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                      Capacidade de Produção
-                    </Label>
-                    <span className="text-[10px] text-slate-400 font-normal">Opcional</span>
-                  </div>
+                  <Label
+                    htmlFor="prod-capacidade"
+                    className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-indigo-600" />
+                    Capacidade de Produção
+                  </Label>
                   <InputValorBrl
                     id="prod-capacidade"
                     placeholder="Ex: 5000"
@@ -1369,30 +1406,23 @@ export default function CadastroProdutos() {
                     onValueChange={(v) =>
                       setField('capacidade_producao', v === undefined ? '' : String(v))
                     }
-                    className={`h-9 text-xs bg-white ${errors.capacidade_producao ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
+                    className="h-9 text-xs bg-white"
                   />
-                  {errors.capacidade_producao ? (
+                  {errors.capacidade_producao && (
                     <p className="text-[10px] text-red-600 font-medium">
                       {errors.capacidade_producao}
-                    </p>
-                  ) : (
-                    <p className="text-[10px] text-slate-500">
-                      Capacidade máx. produtiva no período.
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label
-                      htmlFor="prod-quantidade-vendida"
-                      className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
-                    >
-                      <TrendingUp className="w-3.5 h-3.5 text-blue-600" />
-                      Quantidade Vendida no Período
-                    </Label>
-                    <span className="text-[10px] text-slate-400 font-normal">Opcional</span>
-                  </div>
+                  <Label
+                    htmlFor="prod-quantidade-vendida"
+                    className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                  >
+                    <TrendingUp className="w-3.5 h-3.5 text-blue-600" />
+                    Quantidade Vendida no Período
+                  </Label>
                   <InputValorBrl
                     id="prod-quantidade-vendida"
                     placeholder="Ex: 3800"
@@ -1404,21 +1434,16 @@ export default function CadastroProdutos() {
                     onValueChange={(v) =>
                       setField('quantidade_vendida', v === undefined ? '' : String(v))
                     }
-                    className={`h-9 text-xs bg-white ${errors.quantidade_vendida ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
+                    className="h-9 text-xs bg-white"
                   />
-                  {errors.quantidade_vendida ? (
+                  {errors.quantidade_vendida && (
                     <p className="text-[10px] text-red-600 font-medium">
                       {errors.quantidade_vendida}
-                    </p>
-                  ) : (
-                    <p className="text-[10px] text-slate-500">
-                      Volume realizado para cálculo da utilização.
                     </p>
                   )}
                 </div>
               </div>
 
-              {/* Bloco de Formação de Preço */}
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                   <DollarSign className="w-3.5 h-3.5 text-blue-600" />
@@ -1571,7 +1596,6 @@ export default function CadastroProdutos() {
                       Selecione o Preço Sugerido para o Produto:
                     </Label>
 
-                    {/* Opção 1: Margem */}
                     <div
                       onClick={() => setTipoPrecoVinculo('margem')}
                       className={`p-3 rounded-lg border cursor-pointer transition-all flex items-center justify-between ${
@@ -1604,7 +1628,6 @@ export default function CadastroProdutos() {
                       </span>
                     </div>
 
-                    {/* Opção 2: Markup */}
                     <div
                       onClick={() => setTipoPrecoVinculo('markup')}
                       className={`p-3 rounded-lg border cursor-pointer transition-all flex items-center justify-between ${
@@ -1671,7 +1694,6 @@ export default function CadastroProdutos() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal Histórico de Preços */}
       <ModalHistoricoPrecos
         open={historicoModalOpen}
         onOpenChange={setHistoricoModalOpen}
@@ -1679,7 +1701,6 @@ export default function CadastroProdutos() {
         onPrecoUpdated={loadData}
       />
 
-      {/* Modal Relatório PDF A4 Utilização da Capacidade */}
       <ModalPdfCapacidadeA4
         open={modalPdfCapacidadeOpen}
         onOpenChange={setModalPdfCapacidadeOpen}
@@ -1712,17 +1733,6 @@ export default function CadastroProdutos() {
                     <span className="font-mono text-slate-700">{produtoParaTransferir.codigo}</span>
                   </div>
                 )}
-                {produtoParaTransferir.capacidade_producao !== undefined &&
-                  produtoParaTransferir.capacidade_producao !== null &&
-                  produtoParaTransferir.capacidade_producao > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Capacidade de Produção:</span>
-                      <span className="font-semibold text-indigo-700">
-                        {produtoParaTransferir.capacidade_producao.toLocaleString('pt-BR')}{' '}
-                        {produtoParaTransferir.unidade}
-                      </span>
-                    </div>
-                  )}
                 <div className="flex justify-between">
                   <span className="text-slate-500">Empresa de Origem:</span>
                   <span className="font-semibold text-slate-700">
@@ -1735,6 +1745,12 @@ export default function CadastroProdutos() {
                   <div className="flex justify-between text-emerald-700 font-medium">
                     <span>Ficha Técnica Vinculada:</span>
                     <span>Sim (será transferida junto)</span>
+                  </div>
+                )}
+                {vinculosEstoque[produtoParaTransferir.id] && (
+                  <div className="flex justify-between text-cyan-700 font-medium">
+                    <span>Produto no Estoque:</span>
+                    <span>{vinculosEstoque[produtoParaTransferir.id].nome}</span>
                   </div>
                 )}
               </div>
@@ -1760,7 +1776,7 @@ export default function CadastroProdutos() {
                     .filter((emp) => emp.id !== produtoParaTransferir.empresa)
                     .map((emp) => (
                       <option key={emp.id} value={emp.id}>
-                        {emp.nome} {emp.cnpj ? `(${emp.cnpj})` : ''} - {emp.segmento || 'Geral'}
+                        {emp.nome} {emp.cnpj ? `(${emp.cnpj})` : ''}
                       </option>
                     ))}
                 </select>
@@ -1798,7 +1814,6 @@ export default function CadastroProdutos() {
         </DialogContent>
       </Dialog>
 
-      {/* Confirmação de Exclusão */}
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent className="bg-white">
           <AlertDialogHeader>

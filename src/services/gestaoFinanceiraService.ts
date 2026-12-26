@@ -8,6 +8,8 @@
  * - estoque vem dos movimentos (soma), não de um campo denormalizado
  * - a integração com o Contas a Pagar usa titulos_pagar (migração 0126),
  *   reaproveitando o plano de contas que já existe na empresa
+ * - o cadastro de Produtos da Formação de Preço (coleção `produtos`) é
+ *   independente: o vínculo é guardado em estoque_produtos.produto_preco
  */
 import pb from '@/lib/pocketbase/client'
 import { fetchAllRecords } from '@/lib/pocketbase/fetchAll'
@@ -21,6 +23,7 @@ import type {
   NotaFiscalEntradaRecord,
   PedidoCompraItemRecord,
   PedidoCompraRecord,
+  ProdutoPrecoResumo,
   StatusPedidoCompra,
 } from '@/types/gestaoFinanceira'
 
@@ -131,6 +134,7 @@ export const pedidosCompraService = {
         empresa: dados.empresaId,
         user: dados.userId,
         pedido: pedido.id,
+        produto: item.produto || undefined,
         descricao: item.descricao,
         codigo: item.codigo || undefined,
         unidade: item.unidade || undefined,
@@ -147,7 +151,8 @@ export const pedidosCompraService = {
       }
     }
 
-    return pedido
+    // Reconcilia com a nota de entrada, quando o pedido já estiver vinculado.
+    return recarregarPedido(pedido.id)
   },
 
   async excluir(id: string): Promise<void> {
@@ -158,6 +163,12 @@ export const pedidosCompraService = {
   async mudarStatus(id: string, status: StatusPedidoCompra): Promise<void> {
     await pb.collection('pedidos_compra').update(id, { status })
   },
+}
+
+async function recarregarPedido(id: string): Promise<PedidoCompraRecord> {
+  return pb.collection('pedidos_compra').getOne<PedidoCompraRecord>(id, {
+    expand: 'fornecedor',
+  })
 }
 
 // -------------------------------------------------------------------- Estoque
@@ -214,10 +225,17 @@ export const estoqueService = {
   },
 
   /**
-   * Recebe um pedido de compra no estoque: cria/atualiza os produtos pelo
-   * código (ou nome) e lança a entrada de cada item.
-   * Reimportar o mesmo pedido não duplica: os movimentos com origem
-   * 'pedido_compra' e o mesmo pedido são considerados já lançados.
+   * Recebe um pedido de compra no estoque.
+   *
+   * Ordem de resolução do produto de cada item:
+   * 1. o produto escolhido no item (relation `produto`)
+   * 2. um produto já vinculado ao cadastro da Formação de Preço pelo mesmo nome
+   * 3. produto existente com o mesmo código/nome
+   * 4. cria um produto novo e, se houver equivalente na Formação de Preço
+   *    (mesmo nome), já deixa o vínculo feito
+   *
+   * Reimportar o mesmo pedido não duplica: movimentos com origem
+   * 'pedido_compra' do mesmo pedido contam como já lançados.
    */
   async receberPedido(
     pedido: PedidoCompraRecord,
@@ -225,6 +243,7 @@ export const estoqueService = {
     produtos: EstoqueProdutoRecord[],
     movimentos: EstoqueMovimentoRecord[],
     dados: DadosEmpresa,
+    produtosPreco: ProdutoPrecoResumo[] = [],
   ): Promise<{ recebidos: number; jaRecebidos: number; produtosCriados: number }> {
     const doPedido = movimentos.filter((m) => m.pedido === pedido.id)
     const jaLancados = new Set(doPedido.map((m) => m.produto))
@@ -237,20 +256,27 @@ export const estoqueService = {
       const codigo = (item.codigo || '').trim().toLowerCase()
       const nome = (item.descricao || '').trim().toLowerCase()
 
-      let produto = produtos.find(
-        (p) =>
-          (codigo && (p.codigo || '').trim().toLowerCase() === codigo) ||
-          (p.nome || '').trim().toLowerCase() === nome,
-      )
+      let produto =
+        (item.produto ? produtos.find((p) => p.id === item.produto) : undefined) ||
+        produtos.find(
+          (p) =>
+            (codigo && (p.codigo || '').trim().toLowerCase() === codigo) ||
+            (p.nome || '').trim().toLowerCase() === nome,
+        )
 
       if (!produto) {
+        const doPreco = produtosPreco.find((p) => (p.nome || '').trim().toLowerCase() === nome)
+
         produto = await pb.collection('estoque_produtos').create({
           empresa: dados.empresaId,
           user: dados.userId,
-          codigo: item.codigo || undefined,
+          codigo: item.codigo || doPreco?.codigo || undefined,
           nome: item.descricao,
-          unidade: item.unidade || 'UN',
+          unidade: item.unidade || doPreco?.unidade || 'UN',
+          categoria: doPreco?.categoria,
           preco_custo: item.valor_unitario,
+          preco_venda: doPreco?.preco_venda,
+          produto_preco: doPreco?.id,
           ativo: true,
         })
         produtosCriados++
@@ -311,6 +337,82 @@ export const estoqueService = {
         abaixoMinimo: (p.estoque_minimo || 0) > 0 && saldo < (p.estoque_minimo || 0),
       }
     })
+  },
+}
+
+// ------------------------------------------- Ligação com a Formação de Preço
+/**
+ * O cadastro de Produtos da Formação de Preço (coleção `produtos`) é um cadastro
+ * próprio, com custo, preço de venda, margem e ficha técnica. O estoque tem o
+ * seu, com NCM, saldo e movimentos. Os dois continuam existindo: o vínculo é
+ * uma relation opcional em estoque_produtos.produto_preco.
+ */
+export const vinculoPrecoService = {
+  /** Produtos da Formação de Preço das empresas ativas. */
+  async listarProdutosPreco(empresasIds: string[]): Promise<ProdutoPrecoResumo[]> {
+    if (!empresasIds.length) return []
+    try {
+      const lista = await fetchAllRecords<Record<string, unknown>>('produtos', {
+        filter: filtroEmpresas(empresasIds),
+        sort: 'nome',
+      })
+      return lista.map((p) => ({
+        id: String(p.id),
+        nome: String(p.nome || 'Sem nome'),
+        codigo: p.codigo ? String(p.codigo) : undefined,
+        unidade: p.unidade ? String(p.unidade) : undefined,
+        categoria: p.categoria ? String(p.categoria) : undefined,
+        custo: p.custo !== undefined ? Number(p.custo) : undefined,
+        preco_venda: p.preco_venda !== undefined ? Number(p.preco_venda) : undefined,
+        empresa: p.empresa ? String(p.empresa) : undefined,
+      }))
+    } catch {
+      // Coleção sem acesso para o perfil atual: a tela segue sem a lista.
+      return []
+    }
+  },
+
+  /** Liga/desliga o produto de estoque do cadastro da Formação de Preço. */
+  async vincular(estoqueProdutoId: string, produtoPrecoId: string | null): Promise<void> {
+    await pb
+      .collection('estoque_produtos')
+      .update(estoqueProdutoId, { produto_preco: produtoPrecoId || '' })
+  },
+
+  /**
+   * Cria o produto no cadastro da Formação de Preço a partir do produto de
+   * estoque e devolve o id criado (já vinculado).
+   */
+  async criarProdutoPrecoAPartirDoEstoque(
+    produto: EstoqueProdutoRecord,
+    dados: DadosEmpresa,
+  ): Promise<string> {
+    const criado = await pb.collection('produtos').create({
+      empresa: dados.empresaId,
+      user: dados.userId,
+      codigo: produto.codigo || undefined,
+      nome: produto.nome,
+      unidade: produto.unidade || 'UN',
+      categoria: produto.categoria || undefined,
+      custo: produto.preco_custo ?? undefined,
+      preco_venda: produto.preco_venda ?? undefined,
+      observacoes: 'Criado a partir do Estoque (Gestão Financeira).',
+    })
+    await pb.collection('estoque_produtos').update(produto.id, { produto_preco: criado.id })
+    return criado.id
+  },
+
+  /** Mapa produtoPrecoId → produto de estoque vinculado (leitura da tela de preço). */
+  montarMapaVinculos(
+    produtos: EstoqueProdutoRecord[],
+  ): Record<string, { id: string; nome: string; codigo?: string }> {
+    const mapa: Record<string, { id: string; nome: string; codigo?: string }> = {}
+    for (const p of produtos) {
+      if (p.produto_preco) {
+        mapa[p.produto_preco] = { id: p.id, nome: p.nome, codigo: p.codigo }
+      }
+    }
+    return mapa
   },
 }
 

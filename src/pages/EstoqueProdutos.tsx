@@ -5,6 +5,8 @@
  * - Importação de NF-e por XML: cria a nota de entrada, casa os itens com os
  *   produtos (por código, depois NCM/nome) e lança as entradas no estoque
  * - Exportação das notas conferidas para o Contas a Pagar (titulos_pagar)
+ * - Vínculo com o cadastro de Produtos da Formação de Preço: o estoque é a
+ *   base de saldo, a Formação de Preço é a base de custo/preço/margem.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useFilter } from '@/contexts/FilterContext'
@@ -13,13 +15,18 @@ import { useToast } from '@/hooks/use-toast'
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import { carregarContasPlano } from '@/components/financeiro/useTitulosFinanceiro'
 import { titulosService } from '@/services/titulosService'
-import { estoqueService, notasEntradaService } from '@/services/gestaoFinanceiraService'
+import {
+  estoqueService,
+  notasEntradaService,
+  vinculoPrecoService,
+} from '@/services/gestaoFinanceiraService'
 import { parseNfeXml, dataXmlParaIso, type NotaXmlNfe } from '@/lib/nfeXmlParser'
 import type {
   EstoqueMovimentoRecord,
   EstoqueProdutoRecord,
   NotaFiscalEntradaItemRecord,
   NotaFiscalEntradaRecord,
+  ProdutoPrecoResumo,
 } from '@/types/gestaoFinanceira'
 import pb from '@/lib/pocketbase/client'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -55,10 +62,10 @@ import {
 import {
   AlertCircle,
   ArrowDownCircle,
-  ArrowUpCircle,
   CheckCircle2,
   FileCode2,
   FileDown,
+  Link2,
   Loader2,
   Package,
   Pencil,
@@ -86,6 +93,8 @@ function dataBr(iso?: string): string {
   return `${d}/${m}/${a}`
 }
 
+const COLECOES_REALTIME = ['estoque_produtos', 'estoque_movimentos', 'notas_fiscais_entrada']
+
 interface FormProduto {
   id?: string
   codigo: string
@@ -100,6 +109,7 @@ interface FormProduto {
   estoque_minimo: string
   localizacao: string
   observacoes: string
+  produto_preco: string
 }
 
 const NOVO_PRODUTO: FormProduto = {
@@ -115,11 +125,8 @@ const NOVO_PRODUTO: FormProduto = {
   estoque_minimo: '',
   localizacao: '',
   observacoes: '',
+  produto_preco: '',
 }
-
-// Coleções assinadas pelo realtime (constante fora do componente: uma lista
-// recriada a cada render derrubaria e reassinaria as inscrições em loop).
-const COLECOES_REALTIME = ['estoque_produtos', 'estoque_movimentos', 'notas_fiscais_entrada']
 
 export default function EstoqueProdutos() {
   const { toast } = useToast()
@@ -140,6 +147,7 @@ export default function EstoqueProdutos() {
   const [movimentos, setMovimentos] = useState<EstoqueMovimentoRecord[]>([])
   const [notas, setNotas] = useState<NotaFiscalEntradaRecord[]>([])
   const [notasItens, setNotasItens] = useState<NotaFiscalEntradaItemRecord[]>([])
+  const [produtosPreco, setProdutosPreco] = useState<ProdutoPrecoResumo[]>([])
   const [busca, setBusca] = useState('')
 
   const [modalProduto, setModalProduto] = useState(false)
@@ -169,21 +177,24 @@ export default function EstoqueProdutos() {
       setMovimentos([])
       setNotas([])
       setNotasItens([])
+      setProdutosPreco([])
       setCarregando(false)
       return
     }
     setCarregando(true)
     try {
-      const [p, m, n, ni] = await Promise.all([
+      const [p, m, n, ni, pp] = await Promise.all([
         estoqueService.listarProdutos(empresasIds),
         estoqueService.listarMovimentos(empresasIds),
         notasEntradaService.listar(empresasIds),
         notasEntradaService.listarItens(empresasIds),
+        vinculoPrecoService.listarProdutosPreco(empresasIds),
       ])
       setProdutos(p)
       setMovimentos(m)
       setNotas(n)
       setNotasItens(ni)
+      setProdutosPreco(pp)
     } catch (err) {
       console.error(err)
       toast({
@@ -252,6 +263,7 @@ export default function EstoqueProdutos() {
       estoque_minimo: p.estoque_minimo ? String(p.estoque_minimo) : '',
       localizacao: p.localizacao || '',
       observacoes: p.observacoes || '',
+      produto_preco: p.produto_preco || '',
     })
     setModalProduto(true)
   }
@@ -288,7 +300,7 @@ export default function EstoqueProdutos() {
         estoque_minimo: formProduto.estoque_minimo ? Number(formProduto.estoque_minimo) : undefined,
         localizacao: formProduto.localizacao.trim() || undefined,
         observacoes: formProduto.observacoes.trim() || undefined,
-        ativo: true,
+        produto_preco: formProduto.produto_preco || '',
       }
       if (formProduto.id) {
         await estoqueService.atualizarProduto(formProduto.id, corpo)
@@ -367,9 +379,7 @@ export default function EstoqueProdutos() {
     }
   }
 
-  /**
-   * Lê o XML no navegador e mostra a prévia antes de gravar.
-   */
+  /** Lê o XML no navegador e mostra a prévia antes de gravar. */
   const lerArquivoXml = async (arquivo: File) => {
     setImportando(true)
     try {
@@ -392,7 +402,6 @@ export default function EstoqueProdutos() {
     const { xml } = previa
     setSalvando(true)
     try {
-      // 1) Nota de entrada
       const nota = await pb.collection('notas_fiscais_entrada').create({
         empresa: empresaId,
         user: user?.id || '',
@@ -423,32 +432,32 @@ export default function EstoqueProdutos() {
         status: 'importada',
       })
 
-      // 2) Itens + entrada de estoque
       let produtosCriados = 0
       for (const item of xml.itens) {
         const codigo = (item.codigo_produto || '').trim().toLowerCase()
         let produto = produtos.find(
-          (p) =>
-            (codigo && (p.codigo || '').trim().toLowerCase() === codigo) ||
-            (item.ncm &&
-              (p.ncm || '') === item.ncm &&
-              (p.nome || '').toLowerCase() === item.descricao.toLowerCase()),
+          (p) => codigo && (p.codigo || '').trim().toLowerCase() === codigo,
         )
-
         if (!produto && item.ncm) {
           produto = produtos.find((p) => (p.ncm || '') && (p.ncm || '') === item.ncm)
         }
 
         if (!produto) {
+          const doPreco = produtosPreco.find(
+            (p) => (p.nome || '').trim().toLowerCase() === item.descricao.trim().toLowerCase(),
+          )
           produto = await pb.collection('estoque_produtos').create({
             empresa: empresaId,
             user: user?.id || '',
-            codigo: item.codigo_produto || undefined,
+            codigo: item.codigo_produto || doPreco?.codigo || undefined,
             nome: item.descricao,
-            unidade: item.unidade || 'UN',
+            unidade: item.unidade || doPreco?.unidade || 'UN',
+            categoria: doPreco?.categoria,
             ncm: item.ncm || undefined,
             cfop_padrao: item.cfop || undefined,
             preco_custo: item.valor_unitario,
+            preco_venda: doPreco?.preco_venda,
+            produto_preco: doPreco?.id,
             ativo: true,
           })
           produtosCriados++
@@ -521,7 +530,10 @@ export default function EstoqueProdutos() {
     if (!notaParaExcluir) return
     try {
       await notasEntradaService.excluir(notaParaExcluir.id)
-      toast({ title: 'Nota excluída', description: 'Itens e movimentos ligados a ela saem junto.' })
+      toast({
+        title: 'Nota excluída',
+        description: 'Itens e movimentos ligados a ela saem junto.',
+      })
       setNotaParaExcluir(null)
       await carregar()
     } catch (err: any) {
@@ -611,6 +623,20 @@ export default function EstoqueProdutos() {
     }
   }
 
+  const vincularProdutoPreco = async (produtoId: string, precoId: string) => {
+    try {
+      await vinculoPrecoService.vincular(produtoId, precoId === '__nenhum' ? null : precoId)
+      toast({ title: 'Vínculo atualizado' })
+      await carregar()
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Erro ao vincular',
+        description: err?.message || 'Tente novamente.',
+      })
+    }
+  }
+
   return (
     <div className="space-y-6 animate-fadeIn">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -636,7 +662,6 @@ export default function EstoqueProdutos() {
         </div>
       </div>
 
-      {/* Resumo */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card>
           <CardContent className="p-4">
@@ -678,7 +703,6 @@ export default function EstoqueProdutos() {
         </Card>
       </div>
 
-      {/* Importação XML */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
@@ -719,7 +743,6 @@ export default function EstoqueProdutos() {
         </CardContent>
       </Card>
 
-      {/* Abas */}
       <div className="flex gap-2 border-b">
         {(
           [
@@ -781,6 +804,7 @@ export default function EstoqueProdutos() {
                       <th className="py-2 pr-3 text-right">Custo</th>
                       {aba === 'saldo' && <th className="py-2 pr-3 text-right">Valor</th>}
                       {aba === 'produtos' && <th className="py-2 pr-3 text-right">Venda</th>}
+                      {aba === 'produtos' && <th className="py-2 pr-3">Formação de Preço</th>}
                       <th className="py-2 pr-3 text-right">Ações</th>
                     </tr>
                   </thead>
@@ -814,8 +838,58 @@ export default function EstoqueProdutos() {
                         {aba === 'produtos' && (
                           <td className="py-2 pr-3 text-right">{brl(p.preco_venda)}</td>
                         )}
+                        {aba === 'produtos' && (
+                          <td className="py-2 pr-3">
+                            <Select
+                              value={p.produto_preco || '__nenhum'}
+                              onValueChange={(v) => vincularProdutoPreco(p.id, v)}
+                            >
+                              <SelectTrigger className="h-7 text-xs w-52">
+                                <SelectValue placeholder="Sem vínculo" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__nenhum">Sem vínculo</SelectItem>
+                                {produtosPreco.map((pp) => (
+                                  <SelectItem key={pp.id} value={pp.id}>
+                                    {pp.codigo ? `${pp.codigo} — ` : ''}
+                                    {pp.nome}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </td>
+                        )}
                         <td className="py-2 pr-3">
                           <div className="flex justify-end gap-1">
+                            {aba === 'produtos' && !p.produto_preco && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-7 px-2 text-slate-500 hover:text-blue-600"
+                                title="Criar no cadastro da Formação de Preço"
+                                onClick={async () => {
+                                  try {
+                                    await vinculoPrecoService.criarProdutoPrecoAPartirDoEstoque(p, {
+                                      empresaId: p.empresa,
+                                      userId: user?.id || '',
+                                    })
+                                    toast({
+                                      title: 'Produto criado na Formação de Preço',
+                                      description: `${p.nome} já está vinculado.`,
+                                    })
+                                    await carregar()
+                                  } catch (err: any) {
+                                    toast({
+                                      variant: 'destructive',
+                                      title: 'Erro ao criar produto',
+                                      description: err?.message || 'Tente novamente.',
+                                    })
+                                  }
+                                }}
+                              >
+                                <Link2 className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="ghost"
@@ -1072,7 +1146,8 @@ export default function EstoqueProdutos() {
           <DialogHeader>
             <DialogTitle>{formProduto.id ? 'Editar Produto' : 'Novo Produto'}</DialogTitle>
             <DialogDescription>
-              O NCM é o que permite casar os itens da nota fiscal com o produto certo.
+              O NCM casa os itens da nota fiscal com o produto certo. O vínculo com a Formação de
+              Preço liga este item ao cadastro de custo e preço de venda.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
@@ -1170,6 +1245,40 @@ export default function EstoqueProdutos() {
                 />
               </div>
             </div>
+
+            <div>
+              <Label className="flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-blue-600" />
+                Produto na Formação de Preço
+              </Label>
+              <Select
+                value={formProduto.produto_preco || '__nenhum'}
+                onValueChange={(v) =>
+                  setFormProduto((p) => ({
+                    ...p,
+                    produto_preco: v === '__nenhum' ? '' : v,
+                  }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Sem vínculo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__nenhum">Sem vínculo</SelectItem>
+                  {produtosPreco.map((pp) => (
+                    <SelectItem key={pp.id} value={pp.id}>
+                      {pp.codigo ? `${pp.codigo} — ` : ''}
+                      {pp.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Os dois cadastros continuam independentes: aqui fica o saldo e o NCM, na Formação de
+                Preço o custo, a margem e a ficha técnica.
+              </p>
+            </div>
+
             <div>
               <Label>Observações</Label>
               <Textarea

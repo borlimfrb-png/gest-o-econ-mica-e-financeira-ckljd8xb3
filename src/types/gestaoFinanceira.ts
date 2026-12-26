@@ -1,6 +1,6 @@
 /**
  * Tipos do menu Gestão Financeira:
- * - Pedidos de Compras (fornecedores, pedidos, itens)
+ * - Pedidos de Compra (fornecedores, pedidos, itens)
  * - Estoque de Produtos (produtos, movimentos, notas de entrada)
  * - Fiscal (ajustes da apuração)
  *
@@ -68,6 +68,10 @@ export interface PedidoCompraItemRecord {
   updated: string
 }
 
+/**
+ * produto_preco liga este item ao cadastro de Produtos da Formação de Preço
+ * (relação opcional; os dois cadastros continuam independentes).
+ */
 export interface EstoqueProdutoRecord {
   id: string
   empresa: string
@@ -85,6 +89,7 @@ export interface EstoqueProdutoRecord {
   localizacao?: string
   ativo?: boolean
   observacoes?: string
+  produto_preco?: string
   created: string
   updated: string
 }
@@ -208,4 +213,18 @@ export interface ItemPedidoDraft {
   unidade?: string
   quantidade: number
   valor_unitario: number
+  /** Produto de estoque escolhido no catálogo */
+  produto?: string
+}
+
+/** Produto do cadastro da Formação de Preço (coleção produtos). */
+export interface ProdutoPrecoResumo {
+  id: string
+  nome: string
+  codigo?: string
+  unidade?: string
+  categoria?: string
+  custo?: number
+  preco_venda?: number
+  empresa?: string
 }
