@@ -782,7 +782,7 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
     label: 'Financeiro',
     icon: Coins,
     tipo: 'dropdown',
-    subtitulo: 'Contas a Pagar/Receber, Tesouraria & Documentos Fiscais',
+    subtitulo: 'Recebíveis, Contratos & Documentos Fiscais',
     itens: [
       {
         id: 'fin-geral',
