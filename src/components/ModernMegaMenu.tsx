@@ -210,30 +210,21 @@ export function ModernMegaMenu({
   const isMega = grupo.tipo === 'mega' && grupo.colunas && grupo.colunas.length > 0
   const columnCount = isMega ? grupo.colunas!.length : 1
 
+  // ── Largura do painel conforme o número de colunas ────────────────────────
+  const painelLargura = !isMega
+    ? 'w-[280px]'
+    : columnCount >= 4
+      ? 'w-[960px] max-w-[95vw]'
+      : columnCount === 3
+        ? 'w-[720px] max-w-[88vw]'
+        : 'w-[540px] max-w-[85vw]'
+
   // Determinar posicionamento do painel suspenso para não estourar a viewport
   const getPanelPositionClass = () => {
-    if (align === 'right') {
-      return isMega
-        ? columnCount >= 3
-          ? 'w-[720px] max-w-[88vw] right-0'
-          : 'w-[540px] max-w-[85vw] right-0'
-        : 'w-[280px] right-0'
-    }
-
-    if (align === 'left') {
-      return isMega
-        ? columnCount >= 3
-          ? 'w-[720px] max-w-[88vw] left-0'
-          : 'w-[540px] max-w-[85vw] left-0'
-        : 'w-[280px] left-0'
-    }
-
+    if (align === 'right') return `${painelLargura} right-0`
+    if (align === 'left') return `${painelLargura} left-0`
     // Alinhamento padrão adaptativo
-    return isMega
-      ? columnCount >= 3
-        ? 'w-[720px] max-w-[88vw] left-0'
-        : 'w-[540px] max-w-[85vw] left-0'
-      : 'w-[280px] left-0'
+    return `${painelLargura} left-0`
   }
 
   return (
@@ -312,7 +303,8 @@ export function ModernMegaMenu({
                 className={cn(
                   'grid gap-3 max-h-[calc(100vh-12rem)] overflow-y-auto overscroll-contain pr-1',
                   columnCount === 2 && 'grid-cols-2',
-                  columnCount >= 3 && 'grid-cols-3',
+                  columnCount === 3 && 'grid-cols-3',
+                  columnCount >= 4 && 'grid-cols-4',
                 )}
               >
                 {grupo.colunas.map((col, idx) => (

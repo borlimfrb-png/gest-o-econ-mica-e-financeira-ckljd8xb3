@@ -168,6 +168,30 @@ export const CATALOGO_FERRAMENTAS: FerramentaCatalogo[] = [
     rota: '/gestao-financeira/fiscal',
   },
   {
+    id: 'gerencial_contas_pagar',
+    nome: 'Gestão Financeira · Contas a Pagar',
+    descricao: 'Títulos de fornecedores com baixas totais/parciais e semáforo de vencimento',
+    rota: '/gerencial/contas-pagar',
+  },
+  {
+    id: 'gerencial_contas_receber',
+    nome: 'Gestão Financeira · Contas a Receber',
+    descricao: 'Títulos de clientes com recebimentos totais/parciais e semáforo de vencimento',
+    rota: '/gerencial/contas-receber',
+  },
+  {
+    id: 'financeiro_fluxo_caixa',
+    nome: 'Gestão Financeira · Fluxo de Caixa',
+    descricao: 'Entradas × saídas, saldo acumulado, timeline de movimentos e baixa de títulos',
+    rota: '/gerencial/tesouraria',
+  },
+  {
+    id: 'gerencial_fin_controle_bancario',
+    nome: 'Gestão Financeira · Controle Bancário',
+    descricao: 'Contas bancárias, saldo por banco, transferências e conciliação',
+    rota: '/gerencial/controle-bancario',
+  },
+  {
     id: 'baixa_recebiveis',
     nome: 'Baixa de Recebíveis',
     descricao: 'Controle e baixa de recebíveis',
