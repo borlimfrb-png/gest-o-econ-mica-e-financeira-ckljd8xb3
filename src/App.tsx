@@ -68,6 +68,7 @@ const GerencialContasPagar = lazy(() => import('./pages/GerencialContasPagar'))
 const GerencialContasReceber = lazy(() => import('./pages/GerencialContasReceber'))
 const GerencialControleBancario = lazy(() => import('./pages/GerencialControleBancario'))
 const GerencialFluxoCaixa = lazy(() => import('./pages/GerencialFluxoCaixa'))
+const CaixaProjetado = lazy(() => import('./pages/CaixaProjetado'))
 const BaixaRecebiveis = lazy(() => import('./pages/BaixaRecebiveis'))
 const Contratos = lazy(() => import('./pages/Contratos'))
 const NotasFiscais = lazy(() => import('./pages/NotasFiscais'))
@@ -579,6 +580,14 @@ const App = () => (
                           element={
                             <ModuloRoute modulo="gerencial_fin_controle_bancario">
                               <GerencialControleBancario />
+                            </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/gerencial/caixa-projetado"
+                          element={
+                            <ModuloRoute modulo="gerencial_caixa_projetado">
+                              <CaixaProjetado />
                             </ModuloRoute>
                           }
                         />

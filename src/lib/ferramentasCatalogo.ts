@@ -94,6 +94,13 @@ export const CATALOGO_FERRAMENTAS: FerramentaCatalogo[] = [
     descricao: 'Entradas e saídas consolidadas por período',
     rota: '/gerencial/fluxo-caixa',
   },
+
+  {
+    id: 'gerencial_caixa_projetado',
+    nome: 'Gestão Financeira · Caixa Projetado e Aging',
+    descricao: 'Projeção de caixa por vencimento de títulos e aging de recebíveis com PDD sugerida',
+    rota: '/gerencial/caixa-projetado',
+  },
   {
     id: 'gerencial_analise_faturamento',
     nome: 'Análise de Faturamento',
