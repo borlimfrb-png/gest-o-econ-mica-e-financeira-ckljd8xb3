@@ -28,6 +28,7 @@ import {
   TITULOS_GRUPOS_DRE,
 } from '@/lib/dreGerencialTypes'
 import { MESES_ROTULOS } from '@/lib/analiseFaturamentoCalculo'
+import { calcularAnaliseDespesasVariaveis } from '@/lib/despesasVariaveisCalculo'
 import {
   calcularBalanco,
   calcularDre,
@@ -39,7 +40,15 @@ import {
   formatPercent,
 } from '@/lib/financeCalculations'
 import type { BalancoRecord, DreRecord } from '@/types/finance'
-import { AlertTriangle, ArrowRight, BarChart3, Percent, TrendingUp } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowRight,
+  BarChart3,
+  ChevronDown,
+  ChevronRight,
+  Percent,
+  TrendingUp,
+} from 'lucide-react'
 import {
   BlocoDespesasFixas,
   BlocoDespesasVariaveis,
@@ -224,6 +233,9 @@ function BlocoDreGerencial({
   ano,
   empresaSelecionada,
   mesFiltro,
+  lancamentos,
+  contas,
+  planoContas,
 }: {
   dre: import('@/lib/dreGerencialTypes').DreMatrizResultado | null
   temDados: boolean
@@ -232,9 +244,24 @@ function BlocoDreGerencial({
   mesFiltro?: number | null
   ano: number
   empresaSelecionada: boolean
+  lancamentos: import('@/types/finance').LancamentoRecord[]
+  contas: import('@/types/finance').ContaRecord[]
+  planoContas: import('@/types/finance').PlanoContaRecord[]
 }) {
   const drillDown = useDrillDown()
   const dadosGraficoDre = useDadosGraficoDreMensal(dre, ano)
+
+  // Abertura das Despesas Variáveis direto no resumo do DRE: mostra cada conta
+  // classificada como 'Despesa Variável' com o seu % sobre a receita do período
+  // (mesma base e mesmo motor da tela /gerencial/despesas-variaveis).
+  const [despesasVariaveisAbertas, setDespesasVariaveisAbertas] = useState(false)
+  const analiseVariaveis = useMemo(
+    () =>
+      despesasVariaveisAbertas
+        ? calcularAnaliseDespesasVariaveis(lancamentos, contas, dre?.meses ?? [], planoContas)
+        : null,
+    [despesasVariaveisAbertas, lancamentos, contas, planoContas, dre],
+  )
 
   const linhas = useMemo(() => {
     if (!dre) return []
@@ -271,30 +298,156 @@ function BlocoDreGerencial({
               <div className="divide-y rounded-lg border">
                 {linhas.map((l) => {
                   const drillAtivo = empresaSelecionada && l.valor !== 0
+                  const ehDespesaVariavel = l.classificacao === 'Despesa Variável'
+                  // Contas de despesa variável com movimento: abre a lista de contas
+                  // com o % sobre o faturamento, sem sair da apresentação.
+                  const podeAbrirContas =
+                    ehDespesaVariavel && drillAtivo && (dre?.grupos.length ?? 0) > 0
+                  const percentualGrupo =
+                    ehDespesaVariavel && (dre?.totalReceitasPeriodo ?? 0) > 0
+                      ? ((l.valor * -1) / (dre!.totalReceitasPeriodo || 1)) * 100
+                      : null
+
                   return (
-                    <button
-                      key={l.titulo}
-                      type="button"
-                      onClick={(e) =>
-                        drillAtivo &&
-                        drillDown(`/gerencial/dre?grupo=${encodeURIComponent(l.classificacao)}`, e)
-                      }
-                      disabled={!drillAtivo}
-                      aria-label={
-                        drillAtivo
-                          ? `Abrir ${l.titulo} na DRE Gerencial`
-                          : `${l.titulo}: sem movimento no período`
-                      }
-                      title={drillAtivo ? 'Abrir na DRE Gerencial' : undefined}
-                      className={`flex w-full items-center justify-between px-3 py-2 text-sm text-left transition-colors ${
-                        drillAtivo
-                          ? 'cursor-pointer hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-inset'
-                          : 'cursor-default'
-                      }`}
-                    >
-                      <span className="text-muted-foreground">{l.titulo}</span>
-                      <span className="font-semibold tabular-nums">{formatCurrency(l.valor)}</span>
-                    </button>
+                    <div key={l.titulo}>
+                      <div
+                        className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-sm transition-colors ${
+                          drillAtivo ? 'hover:bg-muted/60' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            if (podeAbrirContas) {
+                              setDespesasVariaveisAbertas((v) => !v)
+                              return
+                            }
+                            if (drillAtivo) {
+                              drillDown(
+                                `/gerencial/dre?grupo=${encodeURIComponent(l.classificacao)}`,
+                                e,
+                              )
+                            }
+                          }}
+                          disabled={!drillAtivo}
+                          aria-expanded={ehDespesaVariavel ? despesasVariaveisAbertas : undefined}
+                          aria-label={
+                            podeAbrirContas
+                              ? `${despesasVariaveisAbertas ? 'Recolher' : 'Abrir'} as contas de ${l.titulo}`
+                              : drillAtivo
+                                ? `Abrir ${l.titulo} na DRE Gerencial`
+                                : `${l.titulo}: sem movimento no período`
+                          }
+                          title={
+                            podeAbrirContas
+                              ? 'Ver as contas e o % sobre o faturamento'
+                              : drillAtivo
+                                ? 'Abrir na DRE Gerencial'
+                                : undefined
+                          }
+                          className={`flex flex-1 items-center gap-1.5 text-left ${
+                            drillAtivo
+                              ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded'
+                              : 'cursor-default'
+                          }`}
+                        >
+                          {podeAbrirContas &&
+                            (despesasVariaveisAbertas ? (
+                              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            ))}
+                          <span className="text-muted-foreground">{l.titulo}</span>
+                          {percentualGrupo !== null && (
+                            <span className="text-[11px] text-muted-foreground">
+                              ({formatPercent(percentualGrupo, 1)} da receita)
+                            </span>
+                          )}
+                        </button>
+                        <span className="font-semibold tabular-nums">
+                          {formatCurrency(l.valor)}
+                        </span>
+                      </div>
+
+                      {ehDespesaVariavel && despesasVariaveisAbertas && (
+                        <div className="border-t bg-muted/30 px-3 py-2">
+                          {!analiseVariaveis || analiseVariaveis.contas.length === 0 ? (
+                            <p className="text-xs text-muted-foreground">
+                              Nenhuma conta classificada como Despesa Variável com movimento neste
+                              período.
+                            </p>
+                          ) : (
+                            <>
+                              <table className="w-full text-xs">
+                                <thead>
+                                  <tr className="text-left text-[10px] uppercase tracking-wide text-muted-foreground">
+                                    <th className="py-1 pr-2 font-medium">Conta</th>
+                                    <th className="py-1 pr-2 text-right font-medium">Valor</th>
+                                    <th className="py-1 text-right font-medium">% da receita</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                  {analiseVariaveis.contas.map((c) => (
+                                    <tr key={c.id}>
+                                      <td
+                                        className="py-1 pr-2 text-muted-foreground"
+                                        title={c.nome}
+                                      >
+                                        {c.codigo ? (
+                                          <span className="font-mono text-[10px] text-muted-foreground/80 mr-1">
+                                            {c.codigo}
+                                          </span>
+                                        ) : null}
+                                        {c.nome}
+                                      </td>
+                                      <td className="py-1 pr-2 text-right tabular-nums font-medium">
+                                        {formatCurrency(c.totalPeriodo)}
+                                      </td>
+                                      <td className="py-1 text-right tabular-nums">
+                                        {c.percentualPeriodo === null
+                                          ? '—'
+                                          : formatPercent(c.percentualPeriodo, 2)}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                                <tfoot>
+                                  <tr className="border-t font-semibold">
+                                    <td className="pt-1 pr-2">Total variável</td>
+                                    <td className="pt-1 pr-2 text-right tabular-nums">
+                                      {formatCurrency(
+                                        analiseVariaveis.totalDespesasVariaveisPeriodo,
+                                      )}
+                                    </td>
+                                    <td className="pt-1 text-right tabular-nums">
+                                      {analiseVariaveis.percentualTotalPeriodo === null
+                                        ? '—'
+                                        : formatPercent(analiseVariaveis.percentualTotalPeriodo, 2)}
+                                    </td>
+                                  </tr>
+                                  <tr className="text-[11px] text-muted-foreground">
+                                    <td className="pr-2">Receita base do período</td>
+                                    <td className="pr-2 text-right tabular-nums">
+                                      {formatCurrency(analiseVariaveis.faturamentoTotalPeriodo)}
+                                    </td>
+                                    <td className="text-right">
+                                      {analiseVariaveis.faturamentoTotalPeriodo > 0 ? '100%' : '—'}
+                                    </td>
+                                  </tr>
+                                </tfoot>
+                              </table>
+                              <Link
+                                to="/gerencial/despesas-variaveis"
+                                className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                              >
+                                Abrir Análise de Despesas Variáveis
+                                <ArrowRight className="h-3 w-3" />
+                              </Link>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   )
                 })}
                 <div className="flex items-center justify-between px-3 py-2 text-sm font-bold">
@@ -812,6 +965,9 @@ export function SecoesResumoExecutivo({ balancos, dres, empresaNome }: SecoesRes
             ano={resumos.ano}
             empresaSelecionada={!!selectedEmpresaId}
             mesFiltro={mesFiltro}
+            lancamentos={resumos.lancamentos}
+            contas={resumos.contas}
+            planoContas={resumos.planoContas}
           />
           <BlocoFaturamento
             faturamento={resumos.faturamento}
