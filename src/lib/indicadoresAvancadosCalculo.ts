@@ -37,6 +37,10 @@ export interface CicloCaixaResultado {
   pmpAproximado: boolean
   /** Compras usadas no denominador do PMP, para rastreabilidade na tela. */
   comprasBase: number
+  /** De onde saiu o denominador do PMP. */
+  origemCompras: 'notas_entrada' | 'variacao_estoques' | 'cmv'
+  /** Motivos de indicador nulo ou de aproximação, para a tela explicar o número. */
+  avisos: string[]
 }
 
 export interface CoberturaJurosResultado {
@@ -126,6 +130,8 @@ export function calcularIndicadoresAvancados(
     formaTributacao?: string | null
     /** Estoques do exercício anterior, para derivar as compras do PMP. */
     estoquesAnterior?: number | null
+    /** Compras reais do período (notas fiscais de entrada / pedidos recebidos). */
+    comprasPeriodo?: number | null
   },
 ): IndicadoresAvancadosResultado {
   const calcB = calcularBalanco(balanco)
@@ -191,6 +197,7 @@ export function calcularIndicadoresAvancados(
     receitaBruta: dre?.receita_bruta || 0,
     cmv: dre?.custo_mercadorias || 0,
     estoquesAnterior: opcoes?.estoquesAnterior ?? null,
+    comprasPeriodo: opcoes?.comprasPeriodo ?? null,
     dias: 360,
   })
 
@@ -206,6 +213,8 @@ export function calcularIndicadoresAvancados(
     cicloConversaoCaixa: prazos.cicloFinanceiro,
     pmpAproximado: prazos.pmpAproximado,
     comprasBase: prazos.compras,
+    origemCompras: prazos.origemCompras,
+    avisos: prazos.avisos,
   }
 
   // ===================== Cobertura de Juros =====================
