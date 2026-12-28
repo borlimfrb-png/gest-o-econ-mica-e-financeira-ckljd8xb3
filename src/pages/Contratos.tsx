@@ -3329,7 +3329,7 @@ export default function Contratos() {
                                   type="button"
                                   variant="ghost"
                                   size="sm"
-                                  onClick={(e) => handleExcluirContratoSalvo(c.id, e)}}
+                                  onClick={(e) => handleExcluirContratoSalvo(c.id, e)}
                                   className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
                                   title="Excluir contrato"
                                 >
