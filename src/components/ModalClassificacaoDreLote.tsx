@@ -17,12 +17,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
-import { Sparkles, Layers, CheckCircle2 } from 'lucide-react'
+import { Sparkles, Layers, CheckCircle2, AlertTriangle, Wand2 } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { contasService } from '@/services/financeService'
 import type { ContaRecord, ClassificacaoDre } from '@/types/finance'
 import { CLASSIFICACOES_DRE } from '@/types/finance'
 import { sugerirClassificacaoDre } from '@/lib/dreClassificacaoHeuristica'
+import { auditarClassificacaoDre, ROTULO_PROBLEMA } from '@/lib/auditoriaClassificacao'
 
 interface ModalClassificacaoDreLoteProps {
   open: boolean
@@ -112,6 +113,33 @@ export function ModalClassificacaoDreLote({
       return true
     })
   }, [contas, filtroTipo, classificacoes, preFilteredIds])
+
+  // Auditoria da classificação (28/12/2026): aponta as contas cujo grupo da DRE
+  // está errado pelo nome — custo como despesa fixa infla a margem de
+  // contribuição e zera o sentido do ponto de equilíbrio. Trabalha sobre o
+  // RASCUNHO (classificacoes), então corrigir aqui só muda a prévia: nada é
+  // gravado até o usuário clicar em Salvar Classificações.
+  const auditoria = React.useMemo(() => {
+    const contasComRascunho = contas.map((c) => ({
+      ...c,
+      classificacao_dre: (classificacoes[c.id] || undefined) as ClassificacaoDre | undefined,
+    }))
+    return auditarClassificacaoDre(contasComRascunho)
+  }, [contas, classificacoes])
+
+  const aplicarSugestoesAuditoria = () => {
+    setClassificacoes((prev) => {
+      const novo = { ...prev }
+      for (const achado of auditoria.achados) {
+        novo[achado.contaId] = achado.classificacaoSugerida
+      }
+      return novo
+    })
+    toast({
+      title: `${auditoria.achados.length} conta(s) ajustada(s) na prévia`,
+      description: 'Confira a lista e clique em Salvar Classificações para gravar.',
+    })
+  }
 
   const aplicarHeuristicaGeral = () => {
     const mapa = { ...classificacoes }
@@ -242,6 +270,50 @@ export function ModalClassificacaoDreLote({
             não saírem em nada.
           </DialogDescription>
         </DialogHeader>
+
+        {/* Auditoria da classificação — aponta grupo errado e permite aplicar na prévia */}
+        {auditoria.temProblema && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-2.5 space-y-1.5">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <p className="text-[11px] text-amber-900 flex items-start gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+                <span>
+                  <strong>{auditoria.achados.length} conta(s)</strong> parecem estar no grupo errado
+                  pelo nome. Custo como despesa fixa infla a margem de contribuição e distorce o
+                  ponto de equilíbrio.
+                </span>
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                onClick={aplicarSugestoesAuditoria}
+                className="h-7 text-[11px] font-semibold bg-amber-600 hover:bg-amber-700 text-white gap-1.5 shrink-0"
+              >
+                <Wand2 className="w-3 h-3" />
+                Aplicar sugestões na prévia
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {auditoria.achados.slice(0, 6).map((a) => (
+                <span
+                  key={a.contaId}
+                  className="text-[10px] bg-white border border-amber-200 rounded px-1.5 py-0.5 text-slate-700"
+                  title={a.motivo}
+                >
+                  {a.nome} <span className="text-slate-400">·</span>{' '}
+                  <span className="text-rose-600">{a.classificacaoAtual || 'fixa'}</span> →{' '}
+                  <span className="text-emerald-700">{a.classificacaoSugerida}</span>{' '}
+                  <span className="text-slate-400">({ROTULO_PROBLEMA[a.tipo]})</span>
+                </span>
+              ))}
+              {auditoria.achados.length > 6 && (
+                <span className="text-[10px] text-slate-500 px-1 py-0.5">
+                  +{auditoria.achados.length - 6} outra(s)
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100 flex-wrap">
           <div className="flex items-center gap-2">
