@@ -94,6 +94,9 @@ export default function GerencialIndicadoresAvancados() {
   const [loading, setLoading] = useState(true)
   const [balanco, setBalanco] = useState<BalancoRecord | null>(null)
   const [dre, setDre] = useState<DreRecord | null>(null)
+  // Balanço do exercício anterior: usado para derivar as COMPRAS do PMP.
+  // Sem ele, o PMP é aproximado pelo CMV e a tela sinaliza.
+  const [estoquesAnterior, setEstoquesAnterior] = useState<number | null>(null)
 
   // Premissas customizáveis pelo usuário
   const [custoCapitalWacc, setCustoCapitalWacc] = useState<number>(12.0) // 12% a.a.
@@ -211,6 +214,21 @@ export default function GerencialIndicadoresAvancados() {
 
       const [balancoItem, dreItem] = await Promise.all([balancoPromise, drePromise])
 
+      // Balanço do exercício anterior: só para o estoque inicial do PMP.
+      if (empresaIdAlvo) {
+        try {
+          const listaBalanco = await balancosService.getByEmpresa(empresaIdAlvo)
+          const anterior = listaBalanco
+            .filter((b) => Number(b.ano) === Number(anoInicial) - 1)
+            .sort((a, b) => Number(b.mes ?? 12) - Number(a.mes ?? 12))
+          setEstoquesAnterior(anterior.length ? Number(anterior[0].estoques) || 0 : null)
+        } catch {
+          setEstoquesAnterior(null)
+        }
+      } else {
+        setEstoquesAnterior(null)
+      }
+
       // Fallback sintético DRE
       if (!dreItem && empresaIdAlvo) {
         try {
@@ -276,14 +294,25 @@ export default function GerencialIndicadoresAvancados() {
   useRealtime('lancamentos', () => carregarDados())
 
   const resultado = useMemo<IndicadoresAvancadosResultado>(() => {
-    return calcularIndicadoresAvancados(balanco, dre, custoCapitalWacc)
-  }, [balanco, dre, custoCapitalWacc])
+    return calcularIndicadoresAvancados(balanco, dre, custoCapitalWacc, {
+      formaTributacao: selectedEmpresa?.forma_tributacao || null,
+      estoquesAnterior,
+    })
+  }, [balanco, dre, custoCapitalWacc, selectedEmpresa, estoquesAnterior])
+
+  const coresCobertura: Record<string, string> = {
+    confortavel: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+    adequada: 'bg-blue-100 text-blue-800 border-blue-200',
+    apertada: 'bg-amber-100 text-amber-800 border-amber-200',
+    critica: 'bg-red-100 text-red-800 border-red-200',
+    sem_dados: 'bg-slate-100 text-slate-700 border-slate-200',
+  }
 
   const handleExportarExcel = () => {
     exportarIndicadoresAvancadosExcel(resultado, selectedEmpresa, anoInicial)
     toast({
-      title: 'Planilha exportada com sucesso',
-      description: 'O relatório de Indicadores Econômicos Avançados foi gerado.',
+      title: 'Planilha exportada',
+      description: 'Os indicadores avançados foram gerados em Excel.',
     })
   }
 
@@ -291,567 +320,277 @@ export default function GerencialIndicadoresAvancados() {
     exportarIndicadoresAvancadosCsv(resultado, selectedEmpresa, anoInicial)
     toast({
       title: 'CSV exportado',
-      description: 'O arquivo com os indicadores avançados foi gerado com sucesso.',
+      description: 'Os indicadores avançados foram gerados em CSV.',
     })
   }
 
-  const handleImprimir = () => {
-    window.print()
-  }
-
-  const coresCobertura = {
-    confortavel: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-    adequada: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30',
-    apertada: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
-    critica: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
-  }
-
   return (
-    <div className="space-y-6 pb-10 animate-fadeIn print:p-0 print:m-0 print:bg-white print:text-black">
-      {/* Banner Superior Executivo Borlim */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#0B1F3A] via-[#0E284E] to-[#143A6E] border border-blue-900/40 p-6 sm:p-7 text-white shadow-xl shadow-slate-900/10 print:hidden">
-        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
+    <div className="space-y-4">
+      <ControleOrientacaoImpressao />
 
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
-          <div className="space-y-2.5 max-w-3xl">
-            <div className="flex items-center gap-2 flex-wrap">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate('/analise-economica-financeira')}
-                className="h-7 px-2 text-xs text-sky-200 hover:text-white hover:bg-white/10 gap-1 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                Voltar ao Hub
-              </Button>
-              <span className="text-slate-400">·</span>
-              <BorlimLogo
-                size="sm"
-                variant="light"
-                showSubtitle={false}
-                className="shadow-xs scale-90 origin-left"
-              />
-              <Badge className="bg-sky-500/20 text-sky-200 border-sky-400/30 text-xs font-semibold px-2.5 py-0.5 backdrop-blur-md">
-                <Layers className="w-3 h-3 mr-1 text-sky-300" />
-                Indicadores Avançados
-              </Badge>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2.5">
-              <span>Indicadores Econômicos Avançados</span>
-            </h1>
-
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Métricas executivas de alto nível: EVA® (Valor Econômico Agregado), Decomposição
-              DuPont (ROE = Margem × Giro × Alavancagem), Ciclo de Conversão de Caixa (CCC) e
-              Cobertura de Juros.
-            </p>
-          </div>
-
-          {/* Controles de Período e Exportação */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0 bg-white/5 border border-white/15 p-3 rounded-2xl backdrop-blur-md">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-sky-300" />
-              <Select
-                value={String(anoInicial)}
-                onValueChange={(val) => setAnoInicial(Number(val))}
-              >
-                <SelectTrigger className="h-8 w-24 bg-white/10 border-white/20 text-xs text-white">
-                  <SelectValue placeholder="Ano" />
-                </SelectTrigger>
-                <SelectContent className="bg-[#0B1F3A] border-slate-700 text-white">
-                  {(anosDisponiveis || [anoInicial, anoInicial - 1]).map((ano) => (
-                    <SelectItem key={ano} value={String(ano)} className="text-xs">
-                      {ano}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex items-center gap-1.5 border-t sm:border-t-0 sm:border-l border-white/15 pt-2 sm:pt-0 sm:pl-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleExportarExcel}
-                className="h-8 px-2.5 text-xs bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-200 border-emerald-400/30 gap-1.5 cursor-pointer"
-                title="Exportar Excel"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">Excel</span>
-              </Button>
-
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleExportarCsv}
-                className="h-8 px-2.5 text-xs bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-200 border-cyan-400/30 gap-1.5 cursor-pointer"
-                title="Exportar CSV"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">CSV</span>
-              </Button>
-
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleImprimir}
-                className="h-8 px-2.5 text-xs bg-white/10 hover:bg-white/20 text-white border-white/20 gap-1.5 cursor-pointer"
-                title="Imprimir Relatório A4"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline">PDF/A4</span>
-              </Button>
-
-              <ControleOrientacaoImpressao />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Banner de Impressão A4 */}
-      <div className="hidden print:block mb-6 border-b-2 border-slate-900 pb-4">
-        <div className="flex justify-between items-center">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="flex items-center gap-3">
+          <Button variant="outline" size="sm" onClick={() => navigate('/gerencial/indicadores')}>
+            <ArrowLeft className="mr-1 h-4 w-4" aria-hidden="true" />
+            Indicadores
+          </Button>
           <div>
-            <h1 className="text-xl font-bold text-slate-900 uppercase tracking-tight">
-              Indicadores Econômicos Avançados — Relatório Executivo
-            </h1>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Empresa: <strong>{nomeEntidade}</strong> | Exercício: <strong>{anoInicial}</strong>
+            <h1 className="text-xl font-bold text-slate-800">Indicadores Econômicos Avançados</h1>
+            <p className="text-sm text-muted-foreground">
+              {nomeEntidade} · Exercício {anoInicial}
             </p>
           </div>
-          <BorlimLogo size="sm" variant="dark" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={String(anoInicial)} onValueChange={(v) => setAnoInicial(Number(v))}>
+            <SelectTrigger className="h-8 w-[130px] text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(anosDisponiveis.length ? anosDisponiveis : [currentYear]).map((a) => (
+                <SelectItem key={a} value={String(a)}>
+                  {a}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button size="sm" variant="outline" onClick={() => window.print()}>
+            <Printer className="mr-1 h-4 w-4" aria-hidden="true" />
+            Imprimir
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleExportarExcel}>
+            <FileSpreadsheet className="mr-1 h-4 w-4" aria-hidden="true" />
+            Excel
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleExportarCsv}>
+            <Download className="mr-1 h-4 w-4" aria-hidden="true" />
+            CSV
+          </Button>
         </div>
       </div>
 
-      {/* Alerta de ausência de demonstrativos */}
-      {!resultado.resumo.temDados && (
-        <Card className="bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 shadow-sm">
-          <CardContent className="p-4 flex items-center gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
-            <div className="text-xs sm:text-sm">
-              <strong>Demonstrativos Incompletos:</strong> Balanço e/ou DRE não encontrados com
-              valores suficientes para o exercício {anoInicial}. Os cálculos exibem estimativas
-              parciais.
-            </div>
+      <Card className="print:hidden">
+        <CardHeader className="pb-2">
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            Premissas do cálculo
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Custo de capital do EVA e o regime tributário usado no NOPAT.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <span className="text-xs font-medium text-muted-foreground">
+              Custo de capital (WACC/KE) % a.a.
+            </span>
+            <input
+              type="number"
+              step="0.1"
+              value={custoCapitalWacc}
+              onChange={(e) => setCustoCapitalWacc(Number(e.target.value))}
+              className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            />
+          </div>
+          <div>
+            <span className="text-xs font-medium text-muted-foreground">
+              Alíquota de referência %
+            </span>
+            <input
+              type="number"
+              step="0.1"
+              value={aliquotaIrEfetiva}
+              onChange={(e) => setAliquotaIrEfetiva(Number(e.target.value))}
+              className="mt-1 h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            />
+          </div>
+          <div className="sm:col-span-2 flex items-end">
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              O NOPAT do EVA usa a alíquota do regime tributário cadastrado para a empresa (
+              {selectedEmpresa?.forma_tributacao || 'não informado'}), em vez de 34% fixos.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      {loading ? (
+        <Card>
+          <CardContent className="py-8 text-center text-sm text-muted-foreground">
+            Carregando demonstrativos…
           </CardContent>
         </Card>
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardContent className="pt-4">
+                <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                  <DollarSign className="h-3.5 w-3.5" aria-hidden="true" /> EVA
+                </p>
+                <p
+                  className={`text-lg font-bold ${
+                    resultado.eva.eva >= 0 ? 'text-emerald-600' : 'text-red-600'
+                  }`}
+                >
+                  {formatMoeda(resultado.eva.eva)}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  NOPAT {formatMoeda(resultado.eva.nopat)} · capital{' '}
+                  {formatMoeda(resultado.eva.capitalInvestido)}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                  <Percent className="h-3.5 w-3.5" aria-hidden="true" /> ROE / ROA
+                </p>
+                <p className="text-lg font-bold text-slate-800">
+                  {formatPercent(resultado.dupont.roe)} / {formatPercent(resultado.dupont.roa)}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  Giro {formatNumero(resultado.dupont.giroAtivo)}x · alavancagem{' '}
+                  {formatNumero(resultado.dupont.alavancagemFinanceira)}x
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" /> Ciclo de conversão de caixa
+                </p>
+                <p className="text-lg font-bold text-slate-800">
+                  {resultado.ciclo.cicloConversaoCaixa === null
+                    ? '—'
+                    : `${formatNumero(resultado.ciclo.cicloConversaoCaixa, 0)} dias`}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  PME {formatNumero(resultado.ciclo.pme, 0)} · PMR{' '}
+                  {formatNumero(resultado.ciclo.pmr, 0)} · PMP{' '}
+                  {formatNumero(resultado.ciclo.pmp, 0)}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4">
+                <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> Cobertura de juros
+                </p>
+                <p className="text-lg font-bold text-slate-800">
+                  {resultado.cobertura.cobertura === null
+                    ? '—'
+                    : `${formatNumero(resultado.cobertura.cobertura)}x`}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {ROTULO_CLASSIFICACAO_COBERTURA[resultado.cobertura.classificacao]}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <TrendingUp className="h-4 w-4" aria-hidden="true" />
+                EBIT e EBITDA por origem
+              </CardTitle>
+              <CardDescription className="text-xs">
+                EBITDA = EBIT + depreciação + amortização + exaustão. Sem D&amp;A lançada no
+                período, o EBITDA é igual ao EBIT — e isso aparece aqui, em vez de dois rótulos para
+                o mesmo número.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <p className="text-xs text-muted-foreground">EBIT (LAJIR)</p>
+                <p className="text-base font-semibold text-slate-800">
+                  {formatMoeda(resultado.resumo.ebit)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">D&amp;A somada de volta</p>
+                <p className="text-base font-semibold text-slate-800">
+                  {formatMoeda(resultado.resumo.ebitda - resultado.resumo.ebit)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">EBITDA</p>
+                <p className="text-base font-semibold text-slate-800">
+                  {formatMoeda(resultado.resumo.ebitda)}
+                </p>
+                {!resultado.resumo.ebitdaCompleto && (
+                  <Badge className="mt-1 border-amber-200 bg-amber-100 text-amber-800">
+                    Sem D&amp;A lançada: EBITDA = EBIT
+                  </Badge>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {resultado.ciclo.pmpAproximado && (
+            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
+                aria-hidden="true"
+              />
+              <p className="text-xs text-amber-900">
+                O PMP usou as compras aproximadas pelo CMV porque não há balanço do exercício
+                anterior para derivar a variação de estoques. Cadastre o balanço do ano anterior
+                para obter o prazo exato.
+              </p>
+            </div>
+          )}
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Layers className="h-4 w-4" aria-hidden="true" />
+                Memória de cálculo
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-lg border p-3">
+                <p className="text-xs font-semibold text-slate-700">Prazos médios</p>
+                <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
+                  <li>PMR: {formatNumero(resultado.ciclo.pmr, 1)} dias</li>
+                  <li>PMP: {formatNumero(resultado.ciclo.pmp, 1)} dias</li>
+                  <li>
+                    Compras usadas: {formatMoeda(resultado.ciclo.comprasBase)}
+                    {resultado.ciclo.pmpAproximado
+                      ? ' (aproximadas pelo CMV)'
+                      : ' (variação de estoques)'}
+                  </li>
+                  <li>PME: {formatNumero(resultado.ciclo.pme, 1)} dias</li>
+                </ul>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs font-semibold text-slate-700">EVA e cobertura de juros</p>
+                <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
+                  <li>NOPAT: {formatMoeda(resultado.eva.nopat)}</li>
+                  <li>Custo do capital: {formatMoeda(resultado.eva.custoCapital)}</li>
+                  <li>EBIT: {formatMoeda(resultado.cobertura.ebit)}</li>
+                  <li>
+                    Despesas financeiras: {formatMoeda(resultado.cobertura.despesasFinanceiras)}
+                  </li>
+                </ul>
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="rounded-lg border p-3 text-[11px] leading-relaxed text-muted-foreground">
+            <span className="flex items-center gap-1 font-medium text-slate-700">
+              <Info className="h-3.5 w-3.5" aria-hidden="true" />
+              Nota metodológica
+            </span>
+            PMR, PMP e PME seguem uma regra única no sistema. O PMP usa as COMPRAS do período como
+            denominador (Compras = CMV + Estoque Final − Estoque Inicial), e não mais as despesas
+            operacionais — que inflavam o denominador e faziam o prazo de pagamento parecer menor do
+            que é. A cobertura de juros usa EBIT ÷ despesas financeiras.
+          </div>
+
+          <DocumentPrintFooter />
+        </>
       )}
-
-      {/* Barra de Premissas Ajustáveis para EVA e WACC */}
-      <Card className="bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-xs print:hidden">
-        <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-sky-500 shrink-0" />
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-              Premissas de Custo de Capital:
-            </span>
-          </div>
-
-          <div className="flex items-center gap-4 flex-wrap">
-            <div className="flex items-center gap-2">
-              <label htmlFor="input-wacc" className="text-xs text-slate-500 font-medium">
-                WACC (Custo de Capital):
-              </label>
-              <div className="flex items-center gap-1">
-                <input
-                  id="input-wacc"
-                  type="number"
-                  step="0.5"
-                  min="1"
-                  max="50"
-                  value={custoCapitalWacc}
-                  onChange={(e) => setCustoCapitalWacc(Number(e.target.value) || 0)}
-                  className="w-16 h-8 text-xs font-mono font-bold text-right rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2"
-                />
-                <span className="text-xs text-slate-400">% a.a.</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <label htmlFor="input-ir" className="text-xs text-slate-500 font-medium">
-                IR/CSLL Efetivo:
-              </label>
-              <div className="flex items-center gap-1">
-                <input
-                  id="input-ir"
-                  type="number"
-                  step="1"
-                  min="0"
-                  max="40"
-                  value={aliquotaIrEfetiva}
-                  onChange={(e) => setAliquotaIrEfetiva(Number(e.target.value) || 0)}
-                  className="w-16 h-8 text-xs font-mono font-bold text-right rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-2"
-                />
-                <span className="text-xs text-slate-400">%</span>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* BLOCO 1: CARD EVA® — ECONOMIC VALUE ADDED */}
-      <Card className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-md overflow-hidden">
-        <CardHeader className="bg-gradient-to-r from-blue-900/10 via-sky-500/5 to-transparent pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <Badge className="bg-blue-600 text-white font-mono text-[10px]">EVA®</Badge>
-                <CardTitle className="text-base font-extrabold text-slate-900 dark:text-slate-100">
-                  Economic Value Added (Valor Econômico Agregado)
-                </CardTitle>
-              </div>
-              <CardDescription className="text-xs text-slate-500 mt-1">
-                EVA = NOPAT - (Capital Investido × WACC). Mede se o retorno operacional remunera o
-                custo de oportunidade do capital.
-              </CardDescription>
-            </div>
-
-            <div className="text-right">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                Resultado EVA
-              </span>
-              <span
-                className={`text-2xl sm:text-3xl font-black font-mono tracking-tight ${
-                  (resultado.eva.eva || 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'
-                }`}
-              >
-                {formatMoeda(resultado.eva.eva)}
-              </span>
-              <Badge
-                className={`text-[11px] font-bold mt-1 ${
-                  (resultado.eva.eva || 0) >= 0
-                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
-                }`}
-              >
-                {(resultado.eva.eva || 0) >= 0
-                  ? 'Criação de Valor Real'
-                  : 'Destruição de Valor Econômico'}
-              </Badge>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="pt-5">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-                NOPAT (Lucro Oper. Líq.)
-              </span>
-              <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 mt-1 block">
-                {formatMoeda(resultado.eva.nopat)}
-              </span>
-              <span className="text-[10.5px] text-slate-400 block mt-0.5">
-                EBIT - IR Efetivo ({aliquotaIrEfetiva}%)
-              </span>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-                Capital Investido
-              </span>
-              <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 mt-1 block">
-                {formatMoeda(resultado.eva.capitalInvestido)}
-              </span>
-              <span className="text-[10.5px] text-slate-400 block mt-0.5">PL + Dívidas LP</span>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-                Custo de Capital (R$)
-              </span>
-              <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 mt-1 block">
-                {formatMoeda(resultado.eva.custoCapital)}
-              </span>
-              <span className="text-[10.5px] text-slate-400 block mt-0.5">
-                {custoCapitalWacc}% a.a. sobre capital
-              </span>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-                Margem EVA
-              </span>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-sm font-extrabold text-sky-600 dark:text-sky-400">
-                  {formatPercent(resultado.eva.margemEva)}
-                </span>
-              </div>
-              <span className="text-[10.5px] text-slate-400 block mt-0.5">
-                EVA / Receita Líquida
-              </span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* BLOCO 2: DECOMPOSIÇÃO DUPONT (ROE & ROA) */}
-      <Card className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-md">
-        <CardHeader className="bg-gradient-to-r from-emerald-900/10 via-teal-500/5 to-transparent pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <Badge className="bg-emerald-600 text-white font-mono text-[10px]">DuPont</Badge>
-                <CardTitle className="text-base font-extrabold text-slate-900 dark:text-slate-100">
-                  Análise DuPont de 3 Fatores (Decomposição do ROE)
-                </CardTitle>
-              </div>
-              <CardDescription className="text-xs text-slate-500 mt-1">
-                ROE = Margem Líquida × Giro do Ativo × Multiplicador de Alavancagem Financeira
-              </CardDescription>
-            </div>
-
-            <div className="flex items-center gap-4">
-              <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                  ROA (Ativo)
-                </span>
-                <span className="text-lg font-black text-teal-600 dark:text-teal-400 font-mono">
-                  {formatPercent(resultado.dupont.roa)}
-                </span>
-              </div>
-              <div className="text-right border-l border-slate-200 dark:border-slate-700 pl-4">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                  ROE (PL)
-                </span>
-                <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                  {formatPercent(resultado.dupont.roe)}
-                </span>
-              </div>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="pt-5 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Fator 1: Margem Líquida */}
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 relative">
-              <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
-                1. Eficiência Operacional
-              </span>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                Margem Líquida
-              </h3>
-              <p className="text-[11px] text-slate-400 font-mono mt-0.5">
-                Lucro Líquido / Receita Líquida
-              </p>
-              <div className="mt-3">
-                <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
-                  {formatPercent(resultado.dupont.margemLiquida)}
-                </span>
-              </div>
-            </div>
-
-            {/* Fator 2: Giro do Ativo */}
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 relative">
-              <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
-                2. Eficiência de Ativos
-              </span>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                Giro do Ativo
-              </h3>
-              <p className="text-[11px] text-slate-400 font-mono mt-0.5">
-                Receita Líquida / Ativo Total
-              </p>
-              <div className="mt-3">
-                <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
-                  {formatNumero(resultado.dupont.giroAtivo, 2)}x
-                </span>
-              </div>
-            </div>
-
-            {/* Fator 3: Alavancagem */}
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800 relative">
-              <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
-                3. Alavancagem Financeira
-              </span>
-              <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-                Multiplicador de Alavancagem
-              </h3>
-              <p className="text-[11px] text-slate-400 font-mono mt-0.5">
-                Ativo Total / Patrimônio Líquido
-              </p>
-              <div className="mt-3">
-                <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
-                  {formatNumero(resultado.dupont.alavancagemFinanceira, 2)}x
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-emerald-50/50 dark:bg-emerald-950/20 p-3 rounded-xl border border-emerald-200 dark:border-emerald-800/50 flex items-center gap-2 text-xs text-emerald-900 dark:text-emerald-200">
-            <Info className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>
-              <strong>Identidade DuPont:</strong> Margem (
-              {formatPercent(resultado.dupont.margemLiquida)}) × Giro (
-              {formatNumero(resultado.dupont.giroAtivo, 2)}x) × Alavancagem (
-              {formatNumero(resultado.dupont.alavancagemFinanceira, 2)}x) = ROE de{' '}
-              <strong>{formatPercent(resultado.dupont.roe)}</strong>.
-            </span>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* BLOCO 3: CICLO DE CONVERSÃO DE CAIXA (CCC / PME / PMR / PMP) */}
-      <Card className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-md">
-        <CardHeader className="bg-gradient-to-r from-purple-900/10 via-indigo-500/5 to-transparent pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <Badge className="bg-purple-600 text-white font-mono text-[10px]">CCC</Badge>
-                <CardTitle className="text-base font-extrabold text-slate-900 dark:text-slate-100">
-                  Ciclo de Conversão de Caixa (Base Comercial: 360 dias)
-                </CardTitle>
-              </div>
-              <CardDescription className="text-xs text-slate-500 mt-1">
-                CCC = PME (Estoques) + PMR (Recebimento) - PMP (Pagamento a Fornecedores).
-              </CardDescription>
-            </div>
-
-            <div className="text-right">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                Ciclo de Caixa (CCC)
-              </span>
-              <span className="text-2xl sm:text-3xl font-black font-mono text-purple-600 dark:text-purple-400 tracking-tight">
-                {resultado.ciclo.cicloConversaoCaixa !== null
-                  ? `${Math.round(resultado.ciclo.cicloConversaoCaixa)} dias`
-                  : '—'}
-              </span>
-              <span className="text-[11px] text-slate-400 block mt-0.5">
-                Ciclo Operacional:{' '}
-                {resultado.ciclo.cicloOperacional !== null
-                  ? `${Math.round(resultado.ciclo.cicloOperacional)} dias`
-                  : '—'}
-              </span>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="pt-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-bold uppercase text-slate-400">
-                PME (Prazo Médio de Estoque)
-              </span>
-              <div className="flex items-baseline justify-between mt-2">
-                <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
-                  {resultado.ciclo.pme !== null ? `${Math.round(resultado.ciclo.pme)} dias` : '—'}
-                </span>
-                <Clock className="w-4 h-4 text-purple-500" />
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1">(Estoques / Custo) × 360</p>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-bold uppercase text-slate-400">
-                PMR (Recebimento de Vendas)
-              </span>
-              <div className="flex items-baseline justify-between mt-2">
-                <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
-                  {resultado.ciclo.pmr !== null ? `${Math.round(resultado.ciclo.pmr)} dias` : '—'}
-                </span>
-                <Clock className="w-4 h-4 text-sky-500" />
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1">(Contas a Receber / Receita) × 360</p>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] font-bold uppercase text-slate-400">
-                PMP (Pagamento a Fornecedores)
-              </span>
-              <div className="flex items-baseline justify-between mt-2">
-                <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
-                  {resultado.ciclo.pmp !== null ? `${Math.round(resultado.ciclo.pmp)} dias` : '—'}
-                </span>
-                <Clock className="w-4 h-4 text-emerald-500" />
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1">
-                (Fornecedores / Compras/Custo) × 360
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* BLOCO 4: COBERTURA DE JUROS */}
-      <Card className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-md">
-        <CardHeader className="bg-gradient-to-r from-amber-900/10 via-orange-500/5 to-transparent pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <Badge className="bg-amber-600 text-white font-mono text-[10px]">ICJ</Badge>
-                <CardTitle className="text-base font-extrabold text-slate-900 dark:text-slate-100">
-                  Índice de Cobertura de Juros (EBIT / Despesas Financeiras)
-                </CardTitle>
-              </div>
-              <CardDescription className="text-xs text-slate-500 mt-1">
-                Capacidade do lucro operacional (EBIT/EBITDA) de suportar as despesas financeiras da
-                dívida.
-              </CardDescription>
-            </div>
-
-            <div className="text-right">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                Índice de Cobertura
-              </span>
-              <span className="text-2xl sm:text-3xl font-black font-mono text-slate-900 dark:text-slate-100 tracking-tight">
-                {resultado.cobertura.cobertura !== null
-                  ? `${formatNumero(resultado.cobertura.cobertura, 2)}x`
-                  : '—'}
-              </span>
-              <Badge
-                className={`text-[11px] font-bold mt-1 border ${
-                  coresCobertura[resultado.cobertura.classificacao]
-                }`}
-              >
-                {ROTULO_CLASSIFICACAO_COBERTURA[resultado.cobertura.classificacao]}
-              </Badge>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="pt-5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-                EBITDA (EBIT oficial)
-              </span>
-              <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 mt-1 block">
-                {formatMoeda(resultado.cobertura.ebit)}
-              </span>
-              <span className="text-[10.5px] text-slate-400 block mt-0.5">
-                Paridade com Dashboard BI
-              </span>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-                Despesas Financeiras
-              </span>
-              <span className="text-sm font-extrabold text-slate-900 dark:text-slate-100 mt-1 block">
-                {formatMoeda(resultado.cobertura.despesasFinanceiras)}
-              </span>
-              <span className="text-[10.5px] text-slate-400 block mt-0.5">
-                Custo da dívida no exercício
-              </span>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-100 dark:border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-                Diagnóstico de Risco
-              </span>
-              <p className="text-xs text-slate-700 dark:text-slate-300 font-medium mt-1 leading-snug">
-                {DESCRICAO_CLASSIFICACAO_COBERTURA[resultado.cobertura.classificacao]}
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <DocumentPrintFooter />
     </div>
   )
 }

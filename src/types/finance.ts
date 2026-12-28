@@ -195,6 +195,13 @@ export interface DreRecord extends RecordModel {
   despesas_financeiras: number
   outras_receitas_despesas: number
   imposto_renda: number
+  /**
+   * Depreciação + amortização + exaustão do exercício, quando informada.
+   * Opcional: a tabela `dre` não tem campo próprio na origem, então o valor
+   * pode não existir. Sem ele, o EBITDA apurado fica igual ao EBIT e as telas
+   * sinalizam `ebitdaCompleto: false`.
+   */
+  depreciacao_amortizacao?: number
 }
 
 export type TipoCentro = 'Receita' | 'Despesa'
@@ -571,7 +578,25 @@ export interface DreCalculado {
   resultadoOperacional: number
   resultadoAntesIR: number
   lucroLiquido: number
+  /**
+   * EBIT (LAJIR): Lucro Líquido + IR + Despesas Financeiras.
+   * É o resultado ANTES de juros e impostos sobre o lucro — a métrica que
+   * representa a operação pura. Não desconta depreciação/amortização.
+   */
+  ebit: number
+  /**
+   * EBITDA (LAJIDA): EBIT + Depreciação + Amortização + Exaustão.
+   * Só é igual ao EBIT quando não há depreciação/amortização lançada — nesse
+   * caso `ebitdaCompleto` é false e a tela deve avisar.
+   */
   ebitda: number
+  /**
+   * false quando o EBITDA foi apurado sem depreciação/amortização/despesas de
+   * exaustão lançadas no período (ou seja, `ebitda` == `ebit`).
+   */
+  ebitdaCompleto: boolean
+  /** Soma de depreciação, amortização e exaustão encontrada nas contas do período. */
+  depreciacaoAmortizacao: number
 }
 
 export type RegimeTributario = 'Simples Nacional' | 'Lucro Presumido' | 'Lucro Real' | 'MEI'

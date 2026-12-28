@@ -1,10 +1,12 @@
 /**
  * Indicadores Econômicos Avançados — EVA, DuPont, Ciclo de Conversão de Caixa e Cobertura de Juros.
- * Reutiliza os motores oficiais de Balanço e DRE (financeCalculations) e a paridade EBITDA do sistema.
+ * Reutiliza os motores oficiais de Balanço e DRE (financeCalculations), a regra única de
+ * prazos médios (prazosMedios) e a paridade EBIT/EBITDA do sistema.
  */
 
 import type { BalancoRecord, DreRecord } from '@/types/finance'
 import { calcularBalanco, calcularDre } from './financeCalculations'
+import { calcularPrazosMedios } from './prazosMedios'
 
 export interface EvaResultado {
   temDados: boolean
@@ -31,6 +33,10 @@ export interface CicloCaixaResultado {
   pmp: number | null // Prazo Médio de Pagamento (dias)
   cicloOperacional: number | null
   cicloConversaoCaixa: number | null
+  /** true quando as compras do PMP foram aproximadas pelo CMV (sem estoque do ano anterior). */
+  pmpAproximado: boolean
+  /** Compras usadas no denominador do PMP, para rastreabilidade na tela. */
+  comprasBase: number
 }
 
 export interface CoberturaJurosResultado {
@@ -48,7 +54,10 @@ export interface IndicadoresAvancadosResumo {
   patrimonioLiquido: number
   receitaLiquida: number
   lucroLiquido: number
-  ebitAproximado: number
+  ebit: number
+  ebitda: number
+  /** false quando não havia depreciação/amortização lançada: EBITDA == EBIT. */
+  ebitdaCompleto: boolean
 }
 
 export interface IndicadoresAvancadosResultado {
@@ -91,10 +100,33 @@ export function classificarCobertura(c: number | null): CoberturaJurosResultado[
   return 'critica'
 }
 
+/**
+ * Alíquota efetiva de IRPJ + CSLL sobre o lucro, por regime tributário.
+ * Aplicada ao NOPAT do EVA. O Lucro Real é a regra geral (25% + 9% = 34%);
+ * o Presumido também sofre 34% sobre o lucro apurado; Simples Nacional e MEI
+ * já recolhem tudo dentro da alíquota única do regime, então o NOPAT não
+ * recebe uma segunda camada de 34%.
+ */
+export function aliquotaEfetivaLucro(formaTributacao?: string | null): number {
+  const regime = (formaTributacao || '').toLowerCase()
+  if (regime.includes('simples')) return 0
+  if (regime.includes('mei')) return 0
+  if (regime.includes('presumido')) return 0.34
+  if (regime.includes('real')) return 0.34
+  // Sem regime informado: mantém a premissa conservadora de Lucro Real.
+  return 0.34
+}
+
 export function calcularIndicadoresAvancados(
   balanco: Partial<BalancoRecord> | null,
   dre: Partial<DreRecord> | null,
   custoCapitalPct: number, // custo de capital (WACC/KE) em % ao ano
+  opcoes?: {
+    /** Regime tributário da empresa (empresas.forma_tributacao), usado no NOPAT do EVA. */
+    formaTributacao?: string | null
+    /** Estoques do exercício anterior, para derivar as compras do PMP. */
+    estoquesAnterior?: number | null
+  },
 ): IndicadoresAvancadosResultado {
   const calcB = calcularBalanco(balanco)
   const calcD = calcularDre(dre)
@@ -104,15 +136,24 @@ export function calcularIndicadoresAvancados(
   const passivoTotal = calcB.passivoTotal
   const receitaLiquida = calcD.receitaLiquida
   const lucroLiquido = calcD.lucroLiquido
-  // Paridade EBITDA oficial: EBITDA = Lucro Líquido + IR + Despesas Financeiras (mesma fórmula do Dashboard BI/DRE)
-  const ebitAproximado = calcD.ebitda
+  // EBIT: resultado antes de juros e tributos sobre o lucro (LAJIR).
+  const ebit = calcD.ebit
+  const ebitda = calcD.ebitda
   const despesasFinanceiras = dre?.despesas_financeiras || 0
 
   const seguro = (num: number, den: number): number | null => (den > 0 ? num / den : null)
 
   // ===================== EVA =====================
-  const nopat = ebitAproximado * (1 - 0.34)
-  const capitalInvestido = patrimonioLiquido + (balanco?.emprestimos_longo_prazo || 0)
+  // NOPAT = EBIT × (1 − alíquota efetiva do regime da empresa).
+  // Antes a alíquota era 34% fixa para todos, o que penalizava Simples/MEI.
+  const aliquota = aliquotaEfetivaLucro(opcoes?.formaTributacao)
+  const nopat = ebit * (1 - aliquota)
+  // Capital investido = patrimônio líquido + dívida onerosa TOTAL
+  // (curto e longo prazo). Considerar só o longo prazo subestimava o capital
+  // de empresas que se financiam com capital de giro.
+  const dividaOnerosa =
+    (balanco?.emprestimos_curto_prazo || 0) + (balanco?.emprestimos_longo_prazo || 0)
+  const capitalInvestido = patrimonioLiquido + dividaOnerosa
   const custoCapital = capitalInvestido * (custoCapitalPct / 100)
   const eva = nopat - custoCapital
   const evaResultado: EvaResultado = {
@@ -141,36 +182,39 @@ export function calcularIndicadoresAvancados(
   }
 
   // ===================== Ciclo de Conversão de Caixa =====================
-  const contasReceber = balanco?.contas_receber || 0
-  const estoques = balanco?.estoques || 0
-  const fornecedores = balanco?.fornecedores || 0
-
-  const receitaBruta = dre?.receita_bruta || 0
-  const baseVendas = receitaBruta > 0 ? receitaBruta : receitaLiquida
-  const cmv = dre?.custo_mercadorias || 0
-
-  const pme = cmv > 0 ? (estoques / cmv) * 360 : null
-  const pmr = baseVendas > 0 ? (contasReceber / baseVendas) * 360 : null
-  const pmp = cmv > 0 ? (fornecedores / cmv) * 360 : null
-  const cicloOperacional = pme !== null && pmr !== null ? pme + pmr : null
-  const cicloConversaoCaixa =
-    cicloOperacional !== null && pmp !== null ? cicloOperacional - pmp : null
+  // Regra única (src/lib/prazosMedios.ts): PMP usa COMPRAS como denominador,
+  // nunca CMV solto nem despesas operacionais.
+  const prazos = calcularPrazosMedios({
+    contasReceber: balanco?.contas_receber || 0,
+    fornecedores: balanco?.fornecedores || 0,
+    estoques: balanco?.estoques || 0,
+    receitaBruta: dre?.receita_bruta || 0,
+    cmv: dre?.custo_mercadorias || 0,
+    estoquesAnterior: opcoes?.estoquesAnterior ?? null,
+    dias: 360,
+  })
 
   const ciclo: CicloCaixaResultado = {
-    temDados: contasReceber > 0 || estoques > 0 || fornecedores > 0,
-    pme,
-    pmr,
-    pmp,
-    cicloOperacional,
-    cicloConversaoCaixa,
+    temDados:
+      (balanco?.contas_receber || 0) > 0 ||
+      (balanco?.estoques || 0) > 0 ||
+      (balanco?.fornecedores || 0) > 0,
+    pme: prazos.pme,
+    pmr: prazos.pmr,
+    pmp: prazos.pmp,
+    cicloOperacional: prazos.cicloOperacional,
+    cicloConversaoCaixa: prazos.cicloFinanceiro,
+    pmpAproximado: prazos.pmpAproximado,
+    comprasBase: prazos.compras,
   }
 
   // ===================== Cobertura de Juros =====================
-  const cobertura = despesasFinanceiras > 0 ? ebitAproximado / despesasFinanceiras : null
+  // Cobertura de juros é, por definição, EBIT ÷ juros — não EBITDA ÷ juros.
+  const cobertura = despesasFinanceiras > 0 ? ebit / despesasFinanceiras : null
 
   const coberturaResultado: CoberturaJurosResultado = {
-    temDados: ebitAproximado !== 0 || despesasFinanceiras > 0,
-    ebit: ebitAproximado,
+    temDados: ebit !== 0 || despesasFinanceiras > 0,
+    ebit,
     despesasFinanceiras,
     cobertura,
     classificacao: classificarCobertura(cobertura),
@@ -188,7 +232,9 @@ export function calcularIndicadoresAvancados(
       patrimonioLiquido,
       receitaLiquida,
       lucroLiquido,
-      ebitAproximado,
+      ebit,
+      ebitda,
+      ebitdaCompleto: calcD.ebitdaCompleto,
     },
   }
 }

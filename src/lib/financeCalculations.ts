@@ -601,6 +601,9 @@ export function calcularDre(d?: Partial<DreRecord> | null): DreCalculado {
       resultadoAntesIR: 0,
       lucroLiquido: 0,
       ebitda: 0,
+      ebitdaCompleto: false,
+      depreciacaoAmortizacao: 0,
+      ebit: 0,
     }
   }
 
@@ -617,8 +620,18 @@ export function calcularDre(d?: Partial<DreRecord> | null): DreCalculado {
   const ir = d.imposto_renda || 0
   const ll = lair - ir
 
-  // EBITDA aproximado = Lucro Líquido + Imposto de Renda + Despesas Financeiras
-  const ebitda = ll + ir + df
+  // EBIT = Lucro Líquido + Imposto de Renda + Despesas Financeiras.
+  // Este é o resultado antes de juros e tributos sobre o lucro (LAJIR).
+  const ebit = ll + ir + df
+
+  // Depreciação, amortização e exaustão NÃO existem como campo próprio na
+  // tabela `dre`. Para que o EBITDA não seja apenas um EBIT renomeado,
+  // somamos de volta o que foi lançado nessas naturezas. A fonte é opcional
+  // (`depreciacao_amortizacao` no registro, quando informada) e, na falta
+  // dela, 0 — caso em que `ebitdaCompleto` fica false e a tela avisa que o
+  // EBITDA está igual ao EBIT por ausência de D&A no período.
+  const depAmort = Math.abs(Number(d.depreciacao_amortizacao) || 0)
+  const ebitda = ebit + depAmort
 
   return {
     receitaLiquida: rl,
@@ -626,10 +639,12 @@ export function calcularDre(d?: Partial<DreRecord> | null): DreCalculado {
     resultadoOperacional: ro,
     resultadoAntesIR: lair,
     lucroLiquido: ll,
+    ebit,
     ebitda,
+    ebitdaCompleto: depAmort > 0,
+    depreciacaoAmortizacao: depAmort,
   }
 }
-
 export function calcularIndicadores(
   b?: Partial<BalancoRecord> | null,
   d?: Partial<DreRecord> | null,
@@ -668,7 +683,10 @@ export function calcularIndicadores(
   const composicaoEndividamento = passivoTotal > 0 ? (pc / passivoTotal) * 100 : null
   const dividaLiquida = passivoTotal - caixaAplic
   const dividaLiquidaEbitda = ebitda !== 0 ? dividaLiquida / ebitda : null
-  const coberturaJuros = df > 0 ? (ll + (d?.imposto_renda || 0) + df) / df : null
+  // Cobertura de juros = EBIT (LAJIR) ÷ Despesas Financeiras.
+  // Antes era a mesma soma de `ebitda` (LL + IR + DF), ou seja, EBIT — agora
+  // a origem fica explícita em `calcD.ebit` para não confundir as duas métricas.
+  const coberturaJuros = df > 0 ? calcD.ebit / df : null
 
   // 3. Rentabilidade
   const margemBruta = rl !== 0 ? (lb / rl) * 100 : null

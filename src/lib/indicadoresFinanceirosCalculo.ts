@@ -20,9 +20,10 @@
  *    - Margem Operacional = (Lucro Operacional / Receita) * 100
  *    - Margem Líquida = (Lucro Líquido / Receita) * 100
  *
- * 4. Prazos Médios (Eficiência):
- *    - Prazo Médio de Recebimento (PMR) = (Contas a Receber / Receita Bruta/Líquida) * 360
- *    - Prazo Médio de Pagamento (PMP) = (Fornecedores / Compras ou Despesas) * 360
+ * 4. Prazos Médios (Eficiência) — regra ÚNICA em src/lib/prazosMedios.ts:
+ *    - PMR = (Contas a Receber / Receita Bruta) * 360
+ *    - PMP = (Fornecedores / COMPRAS) * 360
+ *    - PME = (Estoques / CMV) * 360
  */
 
 import type {
@@ -33,6 +34,7 @@ import type {
 } from '@/types/finance'
 import { calcularBalanco } from './financeCalculations'
 import { calcularDreGerencialMatriz } from './dreGerencialCalculo'
+import { calcularPrazosMedios } from './prazosMedios'
 import type { MesItem } from './dreGerencialTypes'
 
 export type StatusIndicador = 'Excelente' | 'Adequada' | 'Atenção' | 'Crítica' | 'Indefinido'
@@ -59,14 +61,14 @@ export interface PainelIndicadoresResultado {
   temBalancoNoPeriodo: boolean
   ano: number
   indicadores: ItemIndicadorFinanceiro[]
-  resumoCategorias: {
+  resumoCategorias: Array<{
     categoria: string
     quantidade: number
     excelentes: number
     adequadas: number
     atencao: number
     criticas: number
-  }[]
+  }>
   totaisDRE: {
     receitaTotal: number
     despesasVariaveisTotal: number
@@ -74,6 +76,8 @@ export interface PainelIndicadoresResultado {
     despesasFinanceirasTotal: number
     lucroLiquidoTotal: number
   }
+  /** true quando as compras do PMP foram aproximadas pelo CMV (sem estoque do ano anterior). */
+  pmpAproximado: boolean
   totaisBalanco: {
     ativoCirculante: number
     realizavelLongoPrazo: number
@@ -182,8 +186,10 @@ export function calcularPainelIndicadoresFinanceiros(params: {
   meses: MesItem[]
   planoContas?: PlanoContaRecord[]
   ano: number
+  /** Estoques do balanço do exercício anterior, para derivar as compras do PMP. */
+  estoquesAnterior?: number | null
 }): PainelIndicadoresResultado {
-  const { balanco, lancamentos, contas, meses, planoContas, ano } = params
+  const { balanco, lancamentos, contas, meses, planoContas, ano, estoquesAnterior } = params
 
   // 1. DRE Gerencial Matriz do período
   const matrizDre = calcularDreGerencialMatriz(lancamentos, contas, meses, planoContas)
@@ -231,12 +237,22 @@ export function calcularPainelIndicadoresFinanceiros(params: {
   const pl = bCalc.patrimonioLiquido
   const passivoExigivelTotal = pc + pnc
   const estoques = balanco?.estoques || 0
-  const contasReceber =
-    (balanco as any)?.clientes ||
-    (balanco as any)?.contas_receber ||
-    (balanco as any)?.duplicatas_receber ||
-    0
-  const fornecedores = (balanco as any)?.fornecedores || 0
+  // `contas_receber` é o campo real da coleção `balancos`. `clientes` e
+  // `duplicatas_receber` não existem no schema — eram resíduo e nunca retornavam valor.
+  const contasReceber = balanco?.contas_receber || 0
+  const fornecedores = balanco?.fornecedores || 0
+
+  // Regra ÚNICA dos prazos médios (src/lib/prazosMedios.ts).
+  // O PMP usa COMPRAS como denominador — nunca despesas operacionais.
+  const prazos = calcularPrazosMedios({
+    contasReceber,
+    fornecedores,
+    estoques,
+    receitaBruta: receitaTotal,
+    cmv: despesasVariaveisTotal,
+    estoquesAnterior: estoquesAnterior ?? null,
+    dias: 360,
+  })
 
   // 3. Apuração dos Indicadores
   const indicadores: ItemIndicadorFinanceiro[] = []
@@ -425,14 +441,14 @@ export function calcularPainelIndicadoresFinanceiros(params: {
     nome: 'Margem Operacional',
     sigla: 'MO',
     categoria: 'Rentabilidade',
-    formula: '(Lucro Operacional ÷ Receita) × 100',
+    formula: '((Receita − Custos − Despesas Operacionais) ÷ Receita) × 100',
     valor: moValor,
     unidade: 'percentual',
     status: moClas.status,
     badgeVariant: moClas.badgeVariant,
     explicacao:
-      'Lucratividade da atividade principal após suportar todas as despesas fixas e operacionais.',
-    temDadosBalanco: true, // calculado a partir do DRE
+      'Eficiência operacional pura da empresa antes dos efeitos financeiros e tributários.',
+    temDadosBalanco: true,
     detalhesCalculo: {
       numerador: { label: 'Lucro Operacional', valor: lucroOperacional },
       denominador: { label: 'Receita DRE', valor: receitaTotal },
@@ -463,14 +479,14 @@ export function calcularPainelIndicadoresFinanceiros(params: {
 
   // --- PRAZO MÉDIO DE RECEBIMENTO (PMR) ---
   const temReceber = temBalancoNoPeriodo && contasReceber > 0 && receitaTotal > 0
-  const pmrValor = temReceber ? (contasReceber / receitaTotal) * 360 : null
+  const pmrValor = prazos.pmr
   const pmrClas = classificarStatusIndicador('pmr', pmrValor)
   indicadores.push({
     id: 'pmr',
     nome: 'Prazo Médio de Recebimento',
     sigla: 'PMR',
     categoria: 'Eficiência',
-    formula: '(Contas a Receber ÷ Receita Total) × 360',
+    formula: '(Contas a Receber ÷ Receita Bruta) × 360',
     valor: pmrValor,
     unidade: 'dias',
     status: pmrClas.status,
@@ -480,31 +496,34 @@ export function calcularPainelIndicadoresFinanceiros(params: {
     temDadosBalanco: temReceber,
     detalhesCalculo: {
       numerador: { label: 'Contas a Receber', valor: contasReceber },
-      denominador: { label: 'Receita Total', valor: receitaTotal },
+      denominador: { label: 'Receita Bruta', valor: receitaTotal },
     },
   })
 
   // --- PRAZO MÉDIO DE PAGAMENTO (PMP) ---
-  const baseCompras = despesasVariaveisTotal + despesasFixasTotal
+  // Regra única: denominador são as COMPRAS do período, não as despesas
+  // operacionais (que inflavam o denominador e encolhiam o prazo).
+  const baseCompras = prazos.compras
   const temFornecedores = temBalancoNoPeriodo && fornecedores > 0 && baseCompras > 0
-  const pmpValor = temFornecedores ? (fornecedores / baseCompras) * 360 : null
+  const pmpValor = prazos.pmp
   const pmpClas = classificarStatusIndicador('pmp', pmpValor)
   indicadores.push({
     id: 'pmp',
     nome: 'Prazo Médio de Pagamento',
     sigla: 'PMP',
     categoria: 'Eficiência',
-    formula: '(Fornecedores ÷ Despesas Operacionais) × 360',
+    formula: '(Fornecedores ÷ Compras) × 360',
     valor: pmpValor,
     unidade: 'dias',
     status: pmpClas.status,
     badgeVariant: pmpClas.badgeVariant,
-    explicacao:
-      'Tempo médio em dias concedido pelos fornecedores e parceiros para liquidação das faturas.',
+    explicacao: prazos.pmpAproximado
+      ? 'Tempo médio em dias concedido pelos fornecedores. Compras aproximadas pelo CMV porque não há balanço do exercício anterior.'
+      : 'Tempo médio em dias concedido pelos fornecedores para liquidação das compras do período.',
     temDadosBalanco: temFornecedores,
     detalhesCalculo: {
       numerador: { label: 'Fornecedores a Pagar', valor: fornecedores },
-      denominador: { label: 'Despesas Operacionais', valor: baseCompras },
+      denominador: { label: 'Compras do período', valor: baseCompras },
     },
   })
 
@@ -547,6 +566,7 @@ export function calcularPainelIndicadoresFinanceiros(params: {
       despesasFinanceirasTotal,
       lucroLiquidoTotal,
     },
+    pmpAproximado: prazos.pmpAproximado,
     totaisBalanco: {
       ativoCirculante: ac,
       realizavelLongoPrazo: rlp,
