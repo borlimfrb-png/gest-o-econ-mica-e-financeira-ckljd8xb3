@@ -450,6 +450,19 @@ export default function PontoEquilibrio() {
         </Card>
       )}
 
+      {/* Custo que estava classificado como Despesa Fixa (28/12/2026) */}
+      {resultado.custosRealocados.length > 0 && (
+        <Card className="border-sky-200 bg-sky-50">
+          <CardContent className="py-4 text-sm text-sky-900">
+            <strong>Custo do produto no lugar errado:</strong> a(s) conta(s){' '}
+            {resultado.custosRealocados.join(', ')} estavam classificadas como Despesa Fixa e foram
+            tratadas como custo variável neste cálculo. Sem isso a margem de contribuição viraria a
+            receita inteira e o ponto de equilíbrio perderia o sentido. Ajuste a classificação em
+            Plano de Contas para o resultado ficar igual nas outras telas.
+          </CardContent>
+        </Card>
+      )}
+
       {carregando ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
