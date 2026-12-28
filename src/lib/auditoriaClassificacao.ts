@@ -180,20 +180,11 @@ export function auditarClassificacaoDre(
       continue
     }
 
-    // 3. Despesa financeira fora do grupo dela.
-    if (ehFinanceira(nome) && atual !== null && atual !== 'Despesa Financeira') {
-      achados.push({
-        ...base,
-        classificacaoSugerida: 'Despesa Financeira',
-        tipo: 'financeira_fora_do_grupo',
-        motivo:
-          'É despesa financeira (juro, tarifa, IOF) e está em outro grupo: o EBIT sai errado e a cobertura de juros perde a base.',
-        telasAfetadas: ['Cobertura de Juros (EVA)', 'DRE Gerencial', 'Indicadores Econômicos'],
-      })
-      continue
-    }
-
-    // 4. Receita financeira fora do grupo dela.
+    // 3. Receita financeira fora do grupo dela — checada ANTES da despesa
+    // financeira de propósito: "Juros sobre Aplicação Financeira" e "Juros
+    // Recebidos" contêm o termo "juros" (despesa) mas são RECEITA. Sem esta
+    // ordem o auditor mandava trocar receita por despesa, invertendo o sinal
+    // do resultado financeiro. (Corrigido em 28/12/2026.)
     if (ehReceitaFinanceira(nome) && atual !== null && atual !== 'Receita Financeira') {
       achados.push({
         ...base,
@@ -202,6 +193,25 @@ export function auditarClassificacaoDre(
         motivo:
           'É rendimento/receita financeira e está em outro grupo: o resultado financeiro fica misturado com a operação.',
         telasAfetadas: ['DRE Gerencial', 'Indicadores Econômicos'],
+      })
+      continue
+    }
+
+    // 4. Despesa financeira fora do grupo dela. Só aponta se NÃO for receita
+    // financeira — a checagem acima já tratou esse caso.
+    if (
+      ehFinanceira(nome) &&
+      !ehReceitaFinanceira(nome) &&
+      atual !== null &&
+      atual !== 'Despesa Financeira'
+    ) {
+      achados.push({
+        ...base,
+        classificacaoSugerida: 'Despesa Financeira',
+        tipo: 'financeira_fora_do_grupo',
+        motivo:
+          'É despesa financeira (juro, tarifa, IOF) e está em outro grupo: o EBIT sai errado e a cobertura de juros perde a base.',
+        telasAfetadas: ['Cobertura de Juros (EVA)', 'DRE Gerencial', 'Indicadores Econômicos'],
       })
       continue
     }
