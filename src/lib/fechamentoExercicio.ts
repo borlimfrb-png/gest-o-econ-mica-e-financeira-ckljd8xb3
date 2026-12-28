@@ -29,7 +29,8 @@ import type {
   PlanoContaRecord,
 } from '@/types/finance'
 import type { DreMatrizResultado } from './dreGerencialTypes'
-import { calcularDreGerencialMatriz, gerarListaMeses } from './dreGerencialCalculo'
+import { gerarListaMeses } from './dreGerencialTypes'
+import { calcularDreGerencialMatriz } from './dreGerencialCalculo'
 
 /** Origem de um valor: registro manual fechado ou derivado das fontes operacionais. */
 export type OrigemDemonstrativo = 'manual' | 'derivado'
