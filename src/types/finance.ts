@@ -721,6 +721,12 @@ export interface ContratoRecord extends RecordModel {
   valor_2?: number
   vencimento_2?: string
   observacoes_pagamento?: string
+  // Rescisão contratual (migração 0134, 28/12/2026)
+  status?: 'Vigente' | 'Encerrado' | 'Renovado'
+  data_rescisao_aviso?: string
+  data_encerramento?: string
+  motivo_rescisao?: string
+  resumo_rescisao?: string
   expand?: {
     contratante?: EmpresaRecord
     contratante_2?: EmpresaRecord

@@ -76,10 +76,12 @@ import {
   ArrowRight,
   Mail,
   CreditCard,
+  FileX2,
 } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import InputValorBrl from '@/components/ui/input-valor-brl'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
+import { DialogRescisaoContrato } from '@/components/contratos/DialogRescisaoContrato'
 
 // Modelos das 7 cláusulas padrão
 export interface ClausulasContrato {
@@ -279,6 +281,12 @@ export default function Contratos() {
   // Modal de Pré-visualização A4 rápida a partir do histórico
   const [previewModalOpen, setPreviewModalOpen] = useState(false)
   const [contratoParaVisualizar, setContratoParaVisualizar] = useState<ContratoRecord | null>(null)
+
+  // Rescisão contratual (28/12/2026)
+  const [rescisaoOpen, setRescisaoOpen] = useState(false)
+  const [contratoParaRescindir, setContratoParaRescindir] = useState<ContratoRecord | null>(null)
+  const [parcelasRescisao, setParcelasRescisao] = useState<RecebivelRecord[]>([])
+  const [carregandoRescisao, setCarregandoRescisao] = useState(false)
 
   // Estado da Pré-visualização Principal
   const [contratoGerado, setContratoGerado] = useState<{
@@ -1216,6 +1224,28 @@ export default function Contratos() {
       title: 'Contrato carregado',
       description: `Contrato de ${contratanteObj?.nome || 'Empresa'} carregado com as formas de pagamento.`,
     })
+  }
+
+  // Abrir modal de rescisão do contrato (28/12/2026)
+  const handleAbrirRescisao = async (c: ContratoRecord) => {
+    setContratoParaRescindir(c)
+    setParcelasRescisao([])
+    setRescisaoOpen(true)
+    setCarregandoRescisao(true)
+    try {
+      const parcelas = await recebiveisService.listarPorContrato(c.id)
+      setParcelasRescisao(parcelas)
+    } catch (err) {
+      console.error('Erro ao carregar parcelas do contrato para rescisão', err)
+      toast({
+        variant: 'destructive',
+        title: 'Não foi possível ler as parcelas',
+        description: 'A rescisão foi bloqueada para não cancelar o título errado.',
+      })
+      setRescisaoOpen(false)
+    } finally {
+      setCarregandoRescisao(false)
+    }
   }
 
   // Abrir modal de visualização A4 do contrato do histórico
@@ -3279,12 +3309,27 @@ export default function Contratos() {
                                   Renovar
                                 </Button>
 
+                                {/* Botão Rescindir — encerra pela cláusula, cancela parcelas futuras */}
+                                {c.status !== 'Encerrado' && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => handleAbrirRescisao(c)}
+                                    className="h-7 text-xs text-amber-600 hover:text-amber-800 hover:bg-amber-50 px-2"
+                                    title="Encerrar por rescisão com aviso de 30 dias"
+                                  >
+                                    <FileX2 className="w-3.5 h-3.5 mr-1" />
+                                    Rescindir
+                                  </Button>
+                                )}
+
                                 {/* Botão Excluir */}
                                 <Button
                                   type="button"
                                   variant="ghost"
                                   size="sm"
-                                  onClick={(e) => handleExcluirContratoSalvo(c.id, e)}
+                                  onClick={(e) => handleExcluirContratoSalvo(c.id, e)}}
                                   className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
                                   title="Excluir contrato"
                                 >
@@ -3478,6 +3523,27 @@ export default function Contratos() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ========================================================================= */}
+      {/* MODAL DE RESCISÃO CONTRATUAL (28/12/2026) */}
+      {/* ========================================================================= */}
+      <DialogRescisaoContrato
+        aberto={rescisaoOpen}
+        contrato={contratoParaRescindir}
+        parcelas={parcelasRescisao.map((p) => ({
+          id: p.id,
+          vencimento: p.vencimento,
+          valor: p.valor,
+          status: p.status,
+          parcela: p.parcela,
+        }))}
+        onFechar={() => setRescisaoOpen(false)}
+        onConcluido={() => {
+          setContratoParaRescindir(null)
+          setParcelasRescisao([])
+          carregarContratos()
+        }}
+      />
 
       {/* ========================================================================= */}
       {/* MODAL DE PRÉ-VISUALIZAÇÃO A4 RÁPIDA A PARTIR DO HISTÓRICO */}
