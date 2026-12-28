@@ -81,12 +81,14 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import InputValorBrl from '@/components/ui/input-valor-brl'
 import { ControleOrientacaoImpressao } from '@/lib/impressao'
 
-// Modelos das 6 cláusulas padrão
+// Modelos das 7 cláusulas padrão
 export interface ClausulasContrato {
   objeto: string
   prazo: string
   valor: string
   reajuste: string
+  // Rescisão mútua com aviso prévio de 30 dias, sem multa (28/12/2026)
+  rescisao: string
   obrigacoes: string
   foro: string
 }
@@ -100,6 +102,8 @@ export const CLAUSULAS_PADRAO: ClausulasContrato = {
     'Pelos serviços prestados, a CONTRATANTE pagará à CONTRATADA o valor mensal de {VALOR_PARCELA}, totalizando o valor global de {VALOR_TOTAL} ao longo da vigência contratual de {MESES} meses.\n\n{CONDICOES_PAGAMENTO_DETALHADAS}\n\nOs pagamentos serão efetuados mediante as formas acordadas (Pix, Boleto Bancário, Transferência ou Cartão) conforme dados bancários informados pela CONTRATADA.',
   reajuste:
     'O valor estipulado na Cláusula Terceira será reajustado anualmente a cada 12 (doze) meses de vigência, aplicando-se a variação positiva acumulada do IGP-M/FGV (Índice Geral de Preços do Mercado) ou, na sua ausência ou extinção, pelo IPCA/IBGE acumulado no período.',
+  rescisao:
+    'O presente contrato poderá ser rescindido, a qualquer tempo, por qualquer das partes — CONTRATADA ou CONTRATANTE, isolada ou conjuntamente quando houver mais de um CONTRATANTE —, mediante comunicação escrita à outra parte com antecedência mínima de 30 (trinta) dias.\n\nA rescisão nos termos desta cláusula opera de pleno direito e sem qualquer ônus: não será devida multa, penalidade, indenização, aviso prévio indenizado nem cobrança das mensalidades vincendas ou remanescentes até o término do prazo de vigência contratual.\n\nDurante o período de aviso prévio os serviços permanecerão em execução normal, sendo devidos apenas os valores proporcionais aos serviços efetivamente prestados até a data de encerramento. Encerrado o aviso, a CONTRATADA emitirá o demonstrativo de encerramento, com a relação das parcelas quitadas e daquelas eventualmente vencidas e não pagas, que permanecem exigíveis.',
   obrigacoes:
     'I – Da CONTRATADA: Prestar os serviços acordados com zelo, ética e técnica profissional, guardando sigilo irrestrito de todas as informações comerciais, fiscais e estratégicas a que tiver acesso.\n\nII – Da CONTRATANTE: Fornecer em tempo hábil todos os documentos contábeis, extratos, demonstrativos e dados necessários para a correta elaboração dos diagnósticos e relatórios.',
   foro: 'Para dirimir quaisquer controvérsias oriundas do presente contrato, as partes elegem o Foro da comarca de {CIDADE_ESTADO}, com renúncia expressa a qualquer outro, por mais privilegiado que seja.',
@@ -240,6 +244,8 @@ export default function Contratos() {
 
   // Formulário de geração
   const [contratanteId, setContratanteId] = useState<string>('')
+  // Segundo contratante (28/12/2026): vazio = contrato de cliente único.
+  const [contratante2Id, setContratante2Id] = useState<string>('')
   const [dataInicio, setDataInicio] = useState<string>(dataHojeIso())
   const [prazoInicial, setPrazoInicial] = useState<number>(1)
   const [quantidadeMeses, setQuantidadeMeses] = useState<number>(12)
@@ -295,6 +301,16 @@ export default function Contratos() {
       cidade?: string
       estado?: string
     }
+    /** Segundo contratante (28/12/2026). Ausente = contrato de um cliente só. */
+    contratante_2?: {
+      id: string
+      razao_social: string
+      nome_fantasia?: string
+      cnpj: string
+      endereco: string
+      cidade?: string
+      estado?: string
+    } | null
     data_inicio: string
     prazo_inicial: number
     quantidade_meses: number
@@ -422,6 +438,17 @@ export default function Contratos() {
   const contratanteSelecionada = useMemo(() => {
     return empresas.find((e) => e.id === contratanteId)
   }, [empresas, contratanteId])
+
+  // Segundo contratante selecionado (opcional)
+  const contratante2Selecionada = useMemo(() => {
+    return empresas.find((e) => e.id === contratante2Id)
+  }, [empresas, contratante2Id])
+
+  // Empresas disponíveis para o 2º contratante (não repete a primeira)
+  const empresasSegundoContratante = useMemo(
+    () => empresas.filter((e) => e.id !== contratanteId),
+    [empresas, contratanteId],
+  )
 
   // Endereço formatado da Minha Empresa
   const enderecoMinhaEmpresa = useMemo(() => {
@@ -788,6 +815,17 @@ export default function Contratos() {
         cidade: contratanteSelecionada.cidade,
         estado: contratanteSelecionada.estado,
       },
+      contratante_2: contratante2Selecionada
+        ? {
+            id: contratante2Selecionada.id,
+            razao_social: contratante2Selecionada.nome,
+            nome_fantasia: contratante2Selecionada.nome_fantasia,
+            cnpj: contratante2Selecionada.cnpj,
+            endereco: montarEndereco(contratante2Selecionada),
+            cidade: contratante2Selecionada.cidade,
+            estado: contratante2Selecionada.estado,
+          }
+        : null,
       data_inicio: dataInicio,
       prazo_inicial: Number(prazoInicial),
       quantidade_meses: Number(quantidadeMeses),
@@ -843,6 +881,8 @@ export default function Contratos() {
         dia_vencimento: contratoGerado.dia_vencimento,
         data_final: contratoGerado.data_final,
         parcelas: contratoGerado.parcelas.length,
+        // Segundo contratante (28/12/2026): grava o vínculo ou limpa quando volta a 1 cliente.
+        contratante_2: contratoGerado.contratante_2?.id || '',
         periodos_cobranca: contratoGerado.periodos_cobranca,
         forma_pagamento_1: contratoGerado.forma_pagamento_1,
         valor_1: contratoGerado.valor_1,
@@ -1007,6 +1047,7 @@ export default function Contratos() {
     const dataInicioRenovacao = dataFimAnterior >= dataHojeIso() ? dataFimAnterior : dataHojeIso()
 
     setContratanteId(c.contratante)
+    setContratante2Id(c.contratante_2 || '')
     setDataInicio(dataInicioRenovacao)
     setPrazoInicial(c.prazo_inicial || 1)
     setQuantidadeMeses(c.quantidade_meses || 12)
@@ -1026,6 +1067,10 @@ export default function Contratos() {
   // Carregar contrato salvo para visualização na tela principal de edição
   const handleCarregarContratoSalvo = (c: ContratoRecord) => {
     const contratanteObj = c.expand?.contratante || empresas.find((e) => e.id === c.contratante)
+    // Segundo contratante, quando o contrato tiver (28/12/2026)
+    const contratante2Obj = c.contratante_2
+      ? c.expand?.contratante_2 || empresas.find((e) => e.id === c.contratante_2)
+      : undefined
     const valorNum = Number(c.valor_parcela) || 0
     const dataInicioStr = c.data_inicio ? c.data_inicio.slice(0, 10) : dataHojeIso()
     const dataFimCalculada = c.data_final
@@ -1055,6 +1100,7 @@ export default function Contratos() {
             }))
 
     setContratanteId(c.contratante)
+    setContratante2Id(c.contratante_2 || '')
     setDataInicio(dataInicioStr)
     setPrazoInicial(c.prazo_inicial)
     setQuantidadeMeses(c.quantidade_meses)
@@ -1120,6 +1166,17 @@ export default function Contratos() {
         cidade: contratanteObj?.cidade,
         estado: contratanteObj?.estado,
       },
+      contratante_2: contratante2Obj
+        ? {
+            id: contratante2Obj.id,
+            razao_social: contratante2Obj.nome,
+            nome_fantasia: contratante2Obj.nome_fantasia,
+            cnpj: contratante2Obj.cnpj || '',
+            endereco: montarEndereco(contratante2Obj),
+            cidade: contratante2Obj.cidade,
+            estado: contratante2Obj.estado,
+          }
+        : null,
       data_inicio: dataInicioStr,
       prazo_inicial: c.prazo_inicial,
       quantidade_meses: c.quantidade_meses,
@@ -1575,6 +1632,48 @@ export default function Contratos() {
                           </p>
                         </div>
                       )}
+                    </div>
+
+                    {/* 2b. Segundo contratante (opcional) — 28/12/2026 */}
+                    <div className="space-y-1.5">
+                      <Label
+                        htmlFor="contrato-contratante-2"
+                        className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                      >
+                        <Building2 className="w-3.5 h-3.5 text-emerald-600" />
+                        Segundo cliente (opcional)
+                      </Label>
+                      <Select
+                        value={contratante2Id || 'nenhum'}
+                        onValueChange={(val) => setContratante2Id(val === 'nenhum' ? '' : val)}
+                        disabled={loadingEmpresas}
+                      >
+                        <SelectTrigger id="contrato-contratante-2" className="h-9 text-xs bg-white">
+                          <SelectValue placeholder="Contrato de um cliente só" />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-64">
+                          <SelectItem value="nenhum" className="text-xs text-slate-500">
+                            Nenhum — contrato de um cliente só
+                          </SelectItem>
+                          {empresasSegundoContratante.map((emp) => (
+                            <SelectItem key={emp.id} value={emp.id} className="text-xs">
+                              <div className="flex flex-col text-left py-0.5">
+                                <span className="font-semibold text-slate-800">
+                                  {emp.nome} {emp.nome_fantasia ? `(${emp.nome_fantasia})` : ''}
+                                </span>
+                                <span className="text-[10px] text-slate-500 font-mono">
+                                  CNPJ: {emp.cnpj || 'Não informado'}
+                                </span>
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-[11px] text-slate-400">
+                        Com um segundo cliente, o contrato passa a ter dois CONTRATANTES, que
+                        respondem solidariamente pela mensalidade — os dois entram na qualificação,
+                        na cláusula de rescisão e na assinatura.
+                      </p>
                     </div>
 
                     {/* 3. Data de Início da Consultoria e Prazo Inicial */}
@@ -2377,12 +2476,16 @@ export default function Contratos() {
                       </p>
                     </div>
 
-                    <p>E, de outro lado:</p>
+                    <p>
+                      {contratoGerado.contratante_2
+                        ? 'E, de outro lado, os CONTRATANTES:'
+                        : 'E, de outro lado:'}
+                    </p>
 
                     {/* CONTRATANTE */}
                     <div className="pl-4 border-l-2 border-slate-600 space-y-1 bg-slate-50/70 p-3 rounded-r-lg font-sans text-xs">
                       <p className="font-bold text-slate-900 uppercase">
-                        CONTRATANTE:{' '}
+                        {contratoGerado.contratante_2 ? 'CONTRATANTE 1:' : 'CONTRATANTE:'}{' '}
                         <span className="font-normal text-slate-800">
                           {contratoGerado.contratante.razao_social}
                         </span>
@@ -2402,6 +2505,34 @@ export default function Contratos() {
                         {contratoGerado.contratante.endereco || 'Endereço não informado'}
                       </p>
                     </div>
+
+                    {/* CONTRATANTE 2 — só quando o contrato tem dois clientes */}
+                    {contratoGerado.contratante_2 && (
+                      <div className="pl-4 border-l-2 border-slate-600 space-y-1 bg-slate-50/70 p-3 rounded-r-lg font-sans text-xs">
+                        <p className="font-bold text-slate-900 uppercase">
+                          CONTRATANTE 2:{' '}
+                          <span className="font-normal text-slate-800">
+                            {contratoGerado.contratante_2.razao_social}
+                          </span>
+                          {contratoGerado.contratante_2.nome_fantasia && (
+                            <span className="text-slate-600 font-normal">
+                              {' '}
+                              (Nome Fantasia: {contratoGerado.contratante_2.nome_fantasia})
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-slate-700">
+                          <strong>CNPJ:</strong>{' '}
+                          <span className="font-mono">
+                            {contratoGerado.contratante_2.cnpj || '—'}
+                          </span>
+                        </p>
+                        <p className="text-slate-700">
+                          <strong>Endereço:</strong>{' '}
+                          {contratoGerado.contratante_2.endereco || 'Endereço não informado'}
+                        </p>
+                      </div>
+                    )}
 
                     <p>
                       Têm entre si, justo e acordado, o presente Contrato de Prestação de Serviços
@@ -2464,10 +2595,23 @@ export default function Contratos() {
                       </p>
                     </div>
 
-                    {/* CLÁUSULA 5 - DAS OBRIGAÇÕES */}
+                    {/* CLÁUSULA 5 - DA RESCISÃO */}
                     <div className="space-y-1.5">
                       <h3 className="font-bold text-slate-950 font-sans uppercase text-xs sm:text-sm">
-                        CLÁUSULA QUINTA – DAS OBRIGAÇÕES DAS PARTES
+                        CLÁUSULA QUINTA – DA RESCISÃO
+                      </h3>
+                      <p className="whitespace-pre-line">
+                        {renderClausulaTexto(
+                          contratoGerado.clausulasPersonalizadas?.rescisao || clausulas.rescisao,
+                          contratoGerado,
+                        )}
+                      </p>
+                    </div>
+
+                    {/* CLÁUSULA 6 - DAS OBRIGAÇÕES */}
+                    <div className="space-y-1.5">
+                      <h3 className="font-bold text-slate-950 font-sans uppercase text-xs sm:text-sm">
+                        CLÁUSULA SEXTA – DAS OBRIGAÇÕES DAS PARTES
                       </h3>
                       <p className="whitespace-pre-line">
                         {renderClausulaTexto(
@@ -2478,10 +2622,10 @@ export default function Contratos() {
                       </p>
                     </div>
 
-                    {/* CLÁUSULA 6 - DO FORO */}
+                    {/* CLÁUSULA 7 - DO FORO */}
                     <div className="space-y-1.5">
                       <h3 className="font-bold text-slate-950 font-sans uppercase text-xs sm:text-sm">
-                        CLÁUSULA SEXTA – DO FORO
+                        CLÁUSULA SÉTIMA – DO FORO
                       </h3>
                       <p className="whitespace-pre-line">
                         {renderClausulaTexto(
@@ -2525,6 +2669,20 @@ export default function Contratos() {
                         CNPJ: {contratoGerado.contratante.cnpj || '—'}
                       </p>
                     </div>
+
+                    {/* Segundo contratante: assinatura extra */}
+                    {contratoGerado.contratante_2 && (
+                      <div className="space-y-1 sm:col-span-2 sm:mt-4">
+                        <div className="border-t border-slate-900 mx-auto w-4/5 pt-1" />
+                        <p className="font-bold text-slate-900 uppercase">
+                          {contratoGerado.contratante_2.razao_social}
+                        </p>
+                        <p className="text-slate-600 text-[11px]">CONTRATANTE 2 (Cliente)</p>
+                        <p className="text-slate-500 text-[10px] font-mono">
+                          CNPJ: {contratoGerado.contratante_2.cnpj || '—'}
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   {/* Resumo das Condições e Períodos de Cobrança Pactuados */}
@@ -3246,10 +3404,29 @@ export default function Contratos() {
               />
             </div>
 
-            {/* Cláusula 5 */}
+            {/* Cláusula 5 – Rescisão (28/12/2026) */}
+            <div className="space-y-1.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-bold text-[#0B1F3A] uppercase tracking-wide">
+                  Cláusula Quinta – Da Rescisão
+                </Label>
+                <span className="text-[10px] text-slate-400">Aviso de 30 dias · sem multa</span>
+              </div>
+              <Textarea
+                rows={7}
+                value={clausulasEdit.rescisao}
+                onChange={(e) =>
+                  setClausulasEdit((prev) => ({ ...prev, rescisao: e.target.value }))
+                }
+                className="text-xs bg-white resize-y font-sans leading-relaxed"
+                placeholder="Texto da Cláusula de Rescisão..."
+              />
+            </div>
+
+            {/* Cláusula 6 */}
             <div className="space-y-1.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
               <Label className="text-xs font-bold text-[#0B1F3A] uppercase tracking-wide">
-                Cláusula Quinta – Das Obrigações das Partes
+                Cláusula Sexta – Das Obrigações das Partes
               </Label>
               <Textarea
                 rows={4}
@@ -3262,11 +3439,11 @@ export default function Contratos() {
               />
             </div>
 
-            {/* Cláusula 6 */}
+            {/* Cláusula 7 */}
             <div className="space-y-1.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
               <div className="flex items-center justify-between">
                 <Label className="text-xs font-bold text-[#0B1F3A] uppercase tracking-wide">
-                  Cláusula Sexta – Do Foro
+                  Cláusula Sétima – Do Foro
                 </Label>
                 <span className="text-[10px] text-slate-400">Variável: {'{CIDADE_ESTADO}'}</span>
               </div>

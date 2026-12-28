@@ -13,6 +13,8 @@ export interface SalvarContratoInput {
   contratada_endereco?: string
   contratada_crc?: string
   contratante: string
+  /** Segundo contratante (opcional). Vazio = contrato de cliente único. */
+  contratante_2?: string
   data_inicio: string // YYYY-MM-DD
   prazo_inicial: number
   quantidade_meses: number
@@ -41,7 +43,7 @@ export const contratosService = {
     return await pb.collection('contratos').getFullList<ContratoRecord>({
       filter: `user = '${userId}'`,
       sort: '-created',
-      expand: 'contratante',
+      expand: 'contratante,contratante_2',
     })
   },
 
@@ -50,7 +52,7 @@ export const contratosService = {
    */
   async getById(id: string): Promise<ContratoRecord> {
     return await pb.collection('contratos').getOne<ContratoRecord>(id, {
-      expand: 'contratante',
+      expand: 'contratante,contratante_2',
     })
   },
 
@@ -87,6 +89,7 @@ export const contratosService = {
       contratada_endereco: data.contratada_endereco || '',
       contratada_crc: data.contratada_crc || '',
       contratante: data.contratante,
+      contratante_2: data.contratante_2 || '',
       data_inicio: dataInicioFormatted,
       prazo_inicial: Number(data.prazo_inicial) || 0,
       quantidade_meses: Number(data.quantidade_meses) || 0,
@@ -105,7 +108,7 @@ export const contratosService = {
     }
 
     return await pb.collection('contratos').create<ContratoRecord>(payload as any, {
-      expand: 'contratante',
+      expand: 'contratante,contratante_2',
     })
   },
 
@@ -122,6 +125,7 @@ export const contratosService = {
       payload.contratada_endereco = data.contratada_endereco
     if (data.contratada_crc !== undefined) payload.contratada_crc = data.contratada_crc
     if (data.contratante !== undefined) payload.contratante = data.contratante
+    if (data.contratante_2 !== undefined) payload.contratante_2 = data.contratante_2 || ''
     if (data.data_inicio !== undefined) {
       payload.data_inicio = data.data_inicio.includes(' ')
         ? data.data_inicio
@@ -165,7 +169,7 @@ export const contratosService = {
       payload.observacoes_pagamento = data.observacoes_pagamento
 
     return await pb.collection('contratos').update<ContratoRecord>(id, payload as any, {
-      expand: 'contratante',
+      expand: 'contratante,contratante_2',
     })
   },
 

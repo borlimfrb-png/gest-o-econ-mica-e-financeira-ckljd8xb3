@@ -702,6 +702,8 @@ export interface ContratoRecord extends RecordModel {
   contratada_endereco?: string
   contratada_crc?: string
   contratante: string
+  /** Segundo contratante (migração 0131, 28/12/2026). Vazio = contrato de cliente único. */
+  contratante_2?: string
   data_inicio: string
   prazo_inicial: number
   quantidade_meses: number
@@ -721,6 +723,7 @@ export interface ContratoRecord extends RecordModel {
   observacoes_pagamento?: string
   expand?: {
     contratante?: EmpresaRecord
+    contratante_2?: EmpresaRecord
   }
 }
 
