@@ -4,6 +4,10 @@ import { useFilter } from '@/contexts/FilterContext'
 import { useMinhaEmpresa } from '@/contexts/MinhaEmpresaContext'
 import { balancosService, dreService } from '@/services/financeService'
 import type { BalancoRecord, DreRecord } from '@/types/finance'
+import { lancamentosService, contasService, planoContasService } from '@/services/financeService'
+import { derivarBalancoDoAno, derivarDreDoAno } from '@/lib/fechamentoExercicio'
+import { estoqueService, notasEntradaService } from '@/services/gestaoFinanceiraService'
+import { titulosService } from '@/services/titulosService'
 import {
   calcularBalanco,
   calcularDre,
@@ -134,15 +138,137 @@ export default function IndicadoresPontoEquilibrio() {
     loadData()
   })
 
-  // Demonstrações do ano selecionado
-  const balancoAtual = useMemo(
-    () => balancos.find((b) => b.ano === selectedAno) || null,
-    [balancos, selectedAno],
-  )
-  const dreAtual = useMemo(
-    () => dres.find((d) => d.ano === selectedAno) || null,
-    [dres, selectedAno],
-  )
+  // ===== Fechamento pelas fontes (28/12/2026) =====
+  // O ano em curso não tem balanço nem DRE cadastrados à mão. Antes, sem os
+  // dois registros, a tela ficava em branco. Agora o exercício é derivado dos
+  // lançamentos (mesma regra da DRE Gerencial), dos títulos e do estoque, e a
+  // tela avisa de onde veio cada número.
+  const [derivado, setDerivado] = useState<{
+    balanco: BalancoRecord | null
+    dre: DreRecord | null
+    origemBalanco: 'manual' | 'derivado' | null
+    origemDre: 'manual' | 'derivado' | null
+  }>({ balanco: null, dre: null, origemBalanco: null, origemDre: null })
+
+  useEffect(() => {
+    let cancelado = false
+    const derivar = async () => {
+      if (!selectedEmpresaId || selectedEmpresaId.startsWith('grupo-')) {
+        if (!cancelado)
+          setDerivado({ balanco: null, dre: null, origemBalanco: null, origemDre: null })
+        return
+      }
+      const manualB = balancos.find((b) => Number(b.ano) === Number(selectedAno)) || null
+      const manualD = dres.find((d) => Number(d.ano) === Number(selectedAno)) || null
+      if (manualB && manualD) {
+        if (!cancelado)
+          setDerivado({
+            balanco: manualB,
+            dre: manualD,
+            origemBalanco: 'manual',
+            origemDre: 'manual',
+          })
+        return
+      }
+      try {
+        const ids = [selectedEmpresaId]
+        const [lancs, contas, planos] = await Promise.all([
+          lancamentosService.getAll({ empresaId: selectedEmpresaId }).catch(() => []),
+          contasService.getAll({ empresaId: selectedEmpresaId }).catch(() => []),
+          planoContasService.getAll({ empresaId: selectedEmpresaId }).catch(() => []),
+        ])
+        let estoqueFinal: number | null = null
+        try {
+          const [produtos, movimentos] = await Promise.all([
+            estoqueService.listarProdutos(ids).catch(() => []),
+            estoqueService.listarMovimentos(ids).catch(() => []),
+          ])
+          const saldos = estoqueService.calcularSaldos(produtos, movimentos)
+          const total = saldos.reduce((s, p) => s + (Number(p.valorEstoque) || 0), 0)
+          estoqueFinal = total > 0 ? Number(total.toFixed(2)) : null
+        } catch {
+          estoqueFinal = null
+        }
+        let titulosReceber: Array<{ valor: number; baixado: number }> = []
+        let titulosPagar: Array<{ valor: number; baixado: number }> = []
+        try {
+          const [receber, pagar] = await Promise.all([
+            titulosService.listarTodos('receber', ids).catch(() => []),
+            titulosService.listarTodos('pagar', ids).catch(() => []),
+          ])
+          titulosReceber = receber.map((t) => ({ valor: Number(t.valor) || 0, baixado: 0 }))
+          titulosPagar = pagar.map((t) => ({ valor: Number(t.valor) || 0, baixado: 0 }))
+        } catch {
+          titulosReceber = []
+          titulosPagar = []
+        }
+
+        const bDer = manualB
+          ? null
+          : derivarBalancoDoAno({
+              lancamentos: lancs,
+              contas,
+              planoContas: planos,
+              ano: selectedAno,
+              valorEstoqueFinal: estoqueFinal,
+              titulosReceber,
+              titulosPagar,
+            })
+        const dDer = manualD
+          ? null
+          : derivarDreDoAno({ lancamentos: lancs, contas, planoContas: planos, ano: selectedAno })
+
+        if (cancelado) return
+        const balancoFinal =
+          manualB ||
+          (bDer
+            ? ({
+                ...(bDer.balanco as BalancoRecord),
+                id: `derivado-${selectedAno}`,
+                empresa: selectedEmpresaId,
+              } as BalancoRecord)
+            : null)
+        const dreFinal =
+          manualD ||
+          (dDer
+            ? ({
+                ...(dDer.dre as DreRecord),
+                id: `derivado-${selectedAno}`,
+                empresa: selectedEmpresaId,
+              } as DreRecord)
+            : null)
+        setDerivado({
+          balanco: balancoFinal,
+          dre: dreFinal,
+          origemBalanco: manualB ? 'manual' : balancoFinal ? 'derivado' : null,
+          origemDre: manualD ? 'manual' : dreFinal ? 'derivado' : null,
+        })
+      } catch (err) {
+        console.error('Erro ao derivar demonstrações do ponto de equilíbrio:', err)
+        if (!cancelado)
+          setDerivado({
+            balanco: manualB,
+            dre: manualD,
+            origemBalanco: manualB ? 'manual' : null,
+            origemDre: manualD ? 'manual' : null,
+          })
+      }
+    }
+    derivar()
+    return () => {
+      cancelado = true
+    }
+  }, [selectedEmpresaId, selectedAno, balancos, dres])
+
+  // Demonstrações efetivas do ano: cadastradas ou derivadas das fontes.
+  const balancoAtual =
+    derivado.origemBalanco !== null
+      ? derivado.balanco
+      : balancos.find((b) => Number(b.ano) === Number(selectedAno)) || null
+  const dreAtual =
+    derivado.origemDre !== null
+      ? derivado.dre
+      : dres.find((d) => Number(d.ano) === Number(selectedAno)) || null
 
   const calcB = useMemo(() => calcularBalanco(balancoAtual), [balancoAtual])
   const calcD = useMemo(() => calcularDre(dreAtual), [dreAtual])

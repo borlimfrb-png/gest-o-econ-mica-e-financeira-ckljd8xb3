@@ -3,22 +3,36 @@ import { calcularDreGerencialMatriz } from '@/lib/dreGerencialCalculo'
 import { gerarListaMeses, type MesItem } from '@/lib/dreGerencialTypes'
 import { extrairAnosDosLancamentos } from './analiseAnual360'
 import type { MargemMesCalculado } from './margemContribuicaoCalculo'
+import { contaEhCustoForaDeLugar, tipoDeCustoPeloNome } from './custosGerenciais'
 
 /**
  * Ponto de Equilíbrio (Gerencial):
- *   Margem de Contribuição (MC) = Receita − Despesas Variáveis  (fonte: margemContribuicaoCalculo)
+ *   Margem de Contribuição (MC) = Receita − Custos Variáveis (custo do produto + despesas de venda)
  *   MC %                        = MC / Receita (null quando não há receita)
- *   Despesas Fixas              = grupo 'Despesa Fixa' da matriz oficial da DRE
+ *   Despesas Fixas              = grupo 'Despesa Fixa' da matriz oficial da DRE, SEM o custo que
+ *                                 tiver sido classificado ali por engano
  *   Ponto de Equilíbrio (PE)    = Despesas Fixas / MC %   (null quando MC % <= 0 — nunca divide por zero)
  *   Resultado                   = Receita − Fixas − Variáveis
  *   Margem de Segurança (%)     = (Receita − PE) / Receita  (null quando sem receita ou PE indefinido)
- *   GAO                         = MC / Resultado (null quando resultado <= 0 — GAO não faz sentido com prejuízo)
+ *   GAO                         = MC / Resultado (null quando resultado <= 0)
  *
  * ÚNICA FONTE DE DADOS: a mesma matriz oficial da DRE Gerencial usada pelas telas
- * irmãs (Margem de Contribuição, Despesas Fixas, Estudo por Grupo de Despesas) —
- * a margem de contribuição NÃO é recalculada de forma divergente: cada mês do PE
- * contém a linha de MC calculada por calcularDreGerencialMatriz com as mesmas
- * regras de estorno, exclusões e plano de contas.
+ * irmãs (Margem de Contribuição, Despesas Fixas, Estudo por Grupo de Despesas).
+ *
+ * CORREÇÃO (28/12/2026) — o cálculo saía errado quando o custo do produto não
+ * estava no grupo "Despesa Variável":
+ *
+ * 1. Custo classificado como "Despesa Fixa" (caso comum de plano de contas
+ *    importado, em que o CMV entra em custo fixo) fazia a margem de
+ *    contribuição virar a receita inteira: MC = Receita − 0. O PE então saía
+ *    igual às despesas fixas (MC% = 100%) e a margem de segurança virava
+ *    sempre positiva. Agora o custo reconhecido pelo nome da conta é retirado
+ *    do grupo Fixa e trazido para o custo variável.
+ *
+ * 2. Dentro do grupo "Despesa Variável" nem tudo é custo: comissão, frete de
+ *    venda e tributo sobre a venda são despesa variável, não custo do produto.
+ *    A separação agora fica explícita nos campos `custosProduto` e
+ *    `despesasVariaveisVenda`, sem mudar o total usado no PE.
  */
 
 const MAX_ANOS_COMPARADOS = 6
@@ -28,7 +42,12 @@ export interface PontoEquilibrioMes {
   rotuloCurto: string // 'Jan/25'
   mes: number
   receita: number
+  /** Total variável = custo do produto + despesas variáveis de venda. */
   despesasVariaveis: number
+  /** Custo do produto/serviço (CMV/CPV/insumo), venha do grupo Variável ou do Fixa. */
+  custosProduto: number
+  /** Despesas variáveis de venda (comissão, frete, tributo sobre a venda). */
+  despesasVariaveisVenda: number
   despesasFixas: number
   margemValor: number
   /** null = sem receita no mês (exibe "—") */
@@ -51,6 +70,8 @@ export interface PontoEquilibrioAno {
   meses: PontoEquilibrioMes[]
   totalReceita: number
   totalDespesasVariaveis: number
+  totalCustosProduto: number
+  totalDespesasVariaveisVenda: number
   totalDespesasFixas: number
   margemTotal: number
   margemAnualPercentual: number | null
@@ -75,13 +96,25 @@ export interface PontoEquilibrioResultado {
   mesesAnoAtivo: MesItem[]
   temDados: boolean
   temDespesasFixas: boolean
+  /** Contas de custo que estavam classificadas como Despesa Fixa (avisado na tela). */
+  custosRealocados: string[]
 }
 
-/** Linha da matriz (mês) convertida a partir da margem de contribuição calculada. */
-function montarMes(m: MargemMesCalculado, despesasFixas: number): PontoEquilibrioMes {
-  const receita = m.receita
-  const margemPercentual = m.margemPercentual
-  const resultado = receita - despesasFixas - m.despesasVariaveis
+interface ComposicaoMes {
+  receita: number
+  custosProduto: number
+  despesasVariaveisVenda: number
+  despesasFixas: number
+}
+
+/** Linha da matriz (mês) convertida a partir da composição de custos do mês. */
+function montarMes(m: MargemMesCalculado, composicao: ComposicaoMes): PontoEquilibrioMes {
+  const receita = composicao.receita
+  const despesasFixas = composicao.despesasFixas
+  const despesasVariaveis = composicao.custosProduto + composicao.despesasVariaveisVenda
+  const margemValor = receita - despesasVariaveis
+  const margemPercentual = receita > 0 ? (margemValor / receita) * 100 : null
+  const resultado = receita - despesasFixas - despesasVariaveis
 
   // PE = Despesas Fixas ÷ MC% — somente quando a margem % é positiva (contábil).
   const pontoEquilibrio =
@@ -97,7 +130,7 @@ function montarMes(m: MargemMesCalculado, despesasFixas: number): PontoEquilibri
   // GAO = MC ÷ Resultado — só faz sentido quando há lucro (resultado > 0);
   // com prejuízo a alavancagem opera "ao contrário" e é exibida como "—".
   const grauAlavancagemOperacional =
-    m.margemValor > 0 && resultado > 0 ? m.margemValor / resultado : null
+    margemValor > 0 && resultado > 0 ? margemValor / resultado : null
 
   const temMovimento = m.temMovimento || despesasFixas !== 0
 
@@ -114,9 +147,11 @@ function montarMes(m: MargemMesCalculado, despesasFixas: number): PontoEquilibri
     rotuloCurto: m.rotuloCurto,
     mes: m.mes,
     receita,
-    despesasVariaveis: m.despesasVariaveis,
+    despesasVariaveis,
+    custosProduto: composicao.custosProduto,
+    despesasVariaveisVenda: composicao.despesasVariaveisVenda,
     despesasFixas,
-    margemValor: m.margemValor,
+    margemValor,
     margemPercentual,
     pontoEquilibrio,
     resultado,
@@ -146,6 +181,8 @@ export function calcularPontoEquilibrio(params: {
     .sort((a, b) => b - a)
     .slice(0, MAX_ANOS_COMPARADOS)
 
+  const custosRealocados = new Set<string>()
+
   const anos: PontoEquilibrioAno[] = anosLista.map((ano) => {
     const mesesAno = gerarListaMeses(ano, 1, 12)
     // Única matriz da DRE — alimenta receita, variáveis e fixas do ano inteiro.
@@ -156,32 +193,67 @@ export function calcularPontoEquilibrio(params: {
     const grupoVariavel = matriz.grupos.find((g) => g.classificacao === 'Despesa Variável')
     const grupoFixa = matriz.grupos.find((g) => g.classificacao === 'Despesa Fixa')
 
-    // Margem de contribuição calculada com o MESMO recorte da tela irmã
-    // (receita e variáveis vindas da matriz oficial), mês a mês.
+    // Composição por mês, conta a conta: custo do produto x despesa variável de
+    // venda. Feita a partir do valoresPorMes de cada conta, então o mês fecha
+    // exatamente com o que a DRE Gerencial mostra naquele mês.
+    const composicaoPorMes = new Map<string, ComposicaoMes>()
+    for (const m of mesesAno) {
+      composicaoPorMes.set(m.chave, {
+        receita: grupoReceita?.valoresPorMes[m.chave] || 0,
+        custosProduto: 0,
+        despesasVariaveisVenda: 0,
+        despesasFixas: 0,
+      })
+    }
+
+    for (const conta of grupoVariavel?.contas || []) {
+      const tipo = tipoDeCustoPeloNome(conta.nome || '')
+      for (const m of mesesAno) {
+        const valor = Math.abs(Number(conta.valoresPorMes[m.chave]) || 0)
+        if (valor === 0) continue
+        const comp = composicaoPorMes.get(m.chave)!
+        if (tipo === 'despesa_variavel') comp.despesasVariaveisVenda += valor
+        else comp.custosProduto += valor
+      }
+    }
+
+    // Despesa fixa do mês, trazendo para o custo o que estava classificado ali.
+    for (const conta of grupoFixa?.contas || []) {
+      const ehCusto = contaEhCustoForaDeLugar(conta.nome || '')
+      if (ehCusto) custosRealocados.add(conta.nome)
+      for (const m of mesesAno) {
+        const valor = Math.abs(Number(conta.valoresPorMes[m.chave]) || 0)
+        if (valor === 0) continue
+        const comp = composicaoPorMes.get(m.chave)!
+        if (ehCusto) comp.custosProduto += valor
+        else comp.despesasFixas += valor
+      }
+    }
+
     const meses = mesesAno.map((m) => {
-      const receita = grupoReceita?.valoresPorMes[m.chave] || 0
-      const despesasVariaveis = grupoVariavel?.valoresPorMes[m.chave] || 0
-      const despesasFixas = grupoFixa?.valoresPorMes[m.chave] || 0
-      const margemValor = receita - despesasVariaveis
-      const margemPercentual = receita > 0 ? (margemValor / receita) * 100 : null
+      const comp = composicaoPorMes.get(m.chave)!
+      const variavelDoMes = comp.custosProduto + comp.despesasVariaveisVenda
+      const margemValor = comp.receita - variavelDoMes
       return montarMes(
         {
           chave: m.chave,
           rotuloCurto: m.rotuloCurto,
           mes: m.mes,
-          receita,
-          despesasVariaveis,
+          receita: comp.receita,
+          despesasVariaveis: variavelDoMes,
           margemValor,
-          margemPercentual,
-          temMovimento: receita !== 0 || despesasVariaveis !== 0,
+          margemPercentual: comp.receita > 0 ? (margemValor / comp.receita) * 100 : null,
+          temMovimento: comp.receita !== 0 || variavelDoMes !== 0 || comp.despesasFixas !== 0,
         },
-        despesasFixas,
+        comp,
       )
     })
 
-    const totalReceita = grupoReceita?.totalPeriodo || 0
-    const totalDespesasVariaveis = grupoVariavel?.totalPeriodo || 0
-    const totalDespesasFixas = grupoFixa?.totalPeriodo || 0
+    const totalReceita = meses.reduce((s, m) => s + m.receita, 0)
+    const totalCustosProduto = meses.reduce((s, m) => s + m.custosProduto, 0)
+    const totalDespesasVariaveisVenda = meses.reduce((s, m) => s + m.despesasVariaveisVenda, 0)
+    const totalDespesasVariaveis = totalCustosProduto + totalDespesasVariaveisVenda
+    const totalDespesasFixas = meses.reduce((s, m) => s + m.despesasFixas, 0)
     const margemTotal = totalReceita - totalDespesasVariaveis
     const margemAnualPercentual = totalReceita > 0 ? (margemTotal / totalReceita) * 100 : null
 
@@ -208,6 +280,8 @@ export function calcularPontoEquilibrio(params: {
       meses,
       totalReceita,
       totalDespesasVariaveis,
+      totalCustosProduto,
+      totalDespesasVariaveisVenda,
       totalDespesasFixas,
       margemTotal,
       margemAnualPercentual,
@@ -229,6 +303,7 @@ export function calcularPontoEquilibrio(params: {
     mesesAnoAtivo: gerarListaMeses(anoAtual, 1, 12),
     temDados: anos.some((a) => a.temDados),
     temDespesasFixas: anos.some((a) => a.temDespesasFixas),
+    custosRealocados: Array.from(custosRealocados),
   }
 }
 
