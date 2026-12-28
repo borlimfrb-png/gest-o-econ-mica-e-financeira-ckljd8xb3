@@ -57,6 +57,7 @@ import {
 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
+import { PainelAuditoriaClassificacao } from '@/components/contas/PainelAuditoriaClassificacao'
 
 const TIPOS_CONTA: TipoConta[] = ['Ativo', 'Passivo', 'Patrimônio Líquido', 'Receita', 'Despesa']
 const TIPOS_PLANO_ORDEM: TipoConta[] = [
@@ -533,6 +534,11 @@ export default function Contas() {
             </CardContent>
           </Card>
         ))}
+      </div>
+
+      {/* Auditoria da classificação da DRE Gerencial (28/12/2026) */}
+      <div className="mb-4">
+        <PainelAuditoriaClassificacao contas={contas} onCorrigido={() => loadData()} />
       </div>
 
       <Tabs

@@ -1,6 +1,7 @@
 import type { ContaRecord, LancamentoRecord, PlanoContaRecord } from '@/types/finance'
 import { calcularDreGerencialMatriz } from '@/lib/dreGerencialCalculo'
 import type { MesItem, ContaMatrizItem } from '@/lib/dreGerencialTypes'
+import { contaEhCustoForaDeLugar } from '@/lib/custosGerenciais'
 
 export interface ContaDespesaVariavelLinha {
   id: string
@@ -129,8 +130,16 @@ export function calcularAnaliseDespesasVariaveis(
   const grupoDespVariavel = matrizDre.grupos.find((g) => g.classificacao === 'Despesa Variável')
   const contasDreVariaveis: ContaMatrizItem[] = grupoDespVariavel ? grupoDespVariavel.contas : []
 
+  // 2b. Custo que ficou classificado como Despesa Fixa (28/12/2026): entra como
+  // despesa variável, senão a análise mostra margem folgada que não existe.
+  const grupoFixa = matrizDre.grupos.find((g) => g.classificacao === 'Despesa Fixa')
+  const custosDaFixa: ContaMatrizItem[] = (grupoFixa?.contas || []).filter((c) =>
+    contaEhCustoForaDeLugar(c.nome || ''),
+  )
+  const todasVariaveis: ContaMatrizItem[] = [...contasDreVariaveis, ...custosDaFixa]
+
   // Constrói linhas de contas com valores e percentuais
-  const contasResultado: ContaDespesaVariavelLinha[] = contasDreVariaveis.map((c) => {
+  const contasResultado: ContaDespesaVariavelLinha[] = todasVariaveis.map((c) => {
     const percentuaisPorMes: Record<string, number | null> = {}
 
     for (const m of meses) {
@@ -163,13 +172,19 @@ export function calcularAnaliseDespesasVariaveis(
   const percentualTotalPorMes: Record<string, number | null> = {}
 
   for (const m of meses) {
-    const totalVarMes = grupoDespVariavel?.valoresPorMes[m.chave] || 0
+    const totalVarMes = todasVariaveis.reduce(
+      (s, c) => s + Math.abs(Number(c.valoresPorMes[m.chave]) || 0),
+      0,
+    )
     totalDespesasVariaveisPorMes[m.chave] = totalVarMes
     const fatMes = faturamentoPorMes[m.chave] || 0
     percentualTotalPorMes[m.chave] = calcularPercentualFaturamento(totalVarMes, fatMes)
   }
 
-  const totalDespesasVariaveisPeriodo = grupoDespVariavel?.totalPeriodo || 0
+  const totalDespesasVariaveisPeriodo = todasVariaveis.reduce(
+    (s, c) => s + Math.abs(Number(c.totalPeriodo) || 0),
+    0,
+  )
   const percentualTotalPeriodo = calcularPercentualFaturamento(
     totalDespesasVariaveisPeriodo,
     faturamentoTotalPeriodo,
