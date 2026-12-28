@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-28T18:59:08.668Z",
+  "generatedAt": "2026-12-28T19:00:21.020Z",
   "collections": [
     {
       "name": "users",
@@ -2042,11 +2042,11 @@
       "name": "contratos",
       "type": "base",
       "apiRules": {
-        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'empresa' || @request.auth.role = 'financeiro' || @request.auth.role = 'comercial') && contratante = @request.auth.empresa))",
-        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'empresa' || @request.auth.role = 'financeiro' || @request.auth.role = 'comercial') && contratante = @request.auth.empresa))",
+        "list": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'empresa' || @request.auth.role = 'financeiro' || @request.auth.role = 'comercial') && (contratante = @request.auth.empresa || contratante_2 = @request.auth.empresa)))",
+        "view": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'empresa' || @request.auth.role = 'financeiro' || @request.auth.role = 'comercial') && (contratante = @request.auth.empresa || contratante_2 = @request.auth.empresa)))",
         "create": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'empresa' || @request.auth.role = 'financeiro' || @request.auth.role = 'comercial') && @request.body.contratante = @request.auth.empresa))",
-        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'empresa' || @request.auth.role = 'financeiro' || @request.auth.role = 'comercial') && contratante = @request.auth.empresa))",
-        "delete": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'empresa' || @request.auth.role = 'financeiro' || @request.auth.role = 'comercial') && contratante = @request.auth.empresa))"
+        "update": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'empresa' || @request.auth.role = 'financeiro' || @request.auth.role = 'comercial') && (contratante = @request.auth.empresa || contratante_2 = @request.auth.empresa)))",
+        "delete": "@request.auth.id != '' && (@request.auth.role = 'admin' || ((@request.auth.role = 'empresa' || @request.auth.role = 'financeiro' || @request.auth.role = 'comercial') && (contratante = @request.auth.empresa || contratante_2 = @request.auth.empresa)))"
       },
       "fields": [
         {
