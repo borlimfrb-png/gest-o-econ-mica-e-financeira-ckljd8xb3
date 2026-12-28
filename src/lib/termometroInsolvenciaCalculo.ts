@@ -9,8 +9,11 @@
  *    Z = 1.2·X1 + 1.4·X2 + 3.3·X3 + 0.6·X4 + 1.0·X5
  *    Zonas: Z > 2.99 → Solvência | 1.81 ≤ Z ≤ 2.99 → Zona Cinzenta | Z < 1.81 → Insolvência
  *
- * Observação de paridade: o EBIT aproximado utiliza o EBITDA oficial do sistema
- * (Lucro Líquido + IR + Despesas Financeiras) — mesma métrica exibida no Dashboard BI.
+ * Observação de paridade: o componente X3 usa o EBIT do sistema
+ * (Lucro Líquido + IR + Despesas Financeiras), que é o resultado antes de juros
+ * e tributos. Antes esse valor era rotulado de EBITDA, o que confundia as duas
+ * métricas em uma tela de decisão de crédito: EBITDA exige somar de volta
+ * depreciação e amortização.
  */
 
 import type { BalancoRecord, DreRecord } from '@/types/finance'
@@ -107,8 +110,8 @@ function comporComponentes(
     },
     {
       codigo: 'X3',
-      nome: 'EBIT ≈ EBITDA / Ativo Total',
-      formula: 'EBITDA (motor oficial DRE/BI) ÷ Ativo Total',
+      nome: 'EBIT / Ativo Total',
+      formula: 'EBIT (LAJIR) ÷ Ativo Total',
       valor: x3,
       peso: modelo === 'privada' ? 6.72 : 3.3,
       modelo,
@@ -150,7 +153,9 @@ export function calcularZScoreAltman(
   const ativoTotal = calcB.ativoTotal
   const capitalGiroLiquido = calcB.ativoCirculante - calcB.passivoCirculante
   const lucrosAcumulados = (balanco?.lucros_acumulados || 0) + (balanco?.reservas_lucros || 0)
-  const ebitAproximado = calcD.ebitda
+  // EBIT (LAJIR) — não EBITDA: o Z-Score de Altman usa o resultado operacional
+  // antes de juros e tributos, sem devolver depreciação/amortização.
+  const ebitAproximado = calcD.ebit
   const patrimonioLiquido = calcB.patrimonioLiquido
   const passivoTotal = calcB.passivoTotal
   const receitaLiquida = calcD.receitaLiquida
