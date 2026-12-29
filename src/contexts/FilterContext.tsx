@@ -100,6 +100,10 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [anosDisponiveis, setAnosDisponiveis] = useState<number[]>([2024, 2023])
   const [isLoadingEmpresas, setIsLoadingEmpresas] = useState<boolean>(true)
   const [erroEmpresas, setErroEmpresas] = useState<boolean>(false)
+  // Sequenciador de cargas: evita que uma carga antiga (iniciada antes de user/
+  // vínculos estarem prontos) termine por último e sobrescreva a lista boa
+  // com um resultado filtrado vazio.
+  const cargaSeqRef = React.useRef(0)
   const [selectedCentroCustoId, setSelectedCentroCustoId] = useState<string>(() => {
     return localStorage.getItem('filter_centro_custo_id') || 'todos'
   })
@@ -112,6 +116,7 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const loadEmpresasEGrupos = async () => {
     if (!isAuthenticated) return
+    const cargaAtual = ++cargaSeqRef.current
     try {
       setIsLoadingEmpresas(true)
       setErroEmpresas(false)
@@ -240,6 +245,24 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         )
       }
 
+      // PROTEÇÃO CONTRA A REINCIDÊNCIA DO "NENHUMA EMPRESA CADASTRADA":
+      // se o filtro por vínculos descartou TODAS as empresas que o backend já
+      // retornou (vínculo com formato inesperado, id desatualizado etc.), o
+      // perfil NÃO-cliente volta a ver a lista autorizada pelo backend — a
+      // consulta à coleção já é o limite de permissão real. Perfil cliente
+      // mantém o bloqueio estrito pelos vínculos dele.
+      if (!isCliente && empresasFiltradas.length === 0 && todasEmpresasCarregadas.length > 0) {
+        console.warn(
+          '[FilterContext] Filtro por vínculos zerou a lista de empresas; exibindo as empresas retornadas pelo backend.',
+          {
+            perfil: user?.role,
+            idsPermitidos,
+            carregadas: todasEmpresasCarregadas.length,
+          },
+        )
+        empresasFiltradas = todasEmpresasCarregadas
+      }
+
       // Ordenar alfabeticamente pelo nome/nome_fantasia para consistência no seletor
       empresasFiltradas.sort((a, b) => {
         const nomeA = a.nome_fantasia || a.nome || ''
@@ -261,6 +284,9 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           },
         )
       }
+
+      // Uma carga mais recente começou: descarta este resultado obsoleto.
+      if (cargaAtual !== cargaSeqRef.current) return
 
       setEmpresas(empresasFiltradas)
       setGrupos(gruposFiltrados)
