@@ -24,11 +24,23 @@ export interface SalvarPermissaoPerfilInput {
   modulos: ModuloSistema[]
 }
 
-function sanitizar(perfil: string, modulos: unknown): ModuloSistema[] {
-  const permitidos = PERFIS_ACESSO[perfil as UserRole]?.modulosPermitidos || []
+/**
+ * Módulos válidos do sistema: união das listas padrão de TODOS os perfis.
+ *
+ * NÃO use a lista do próprio perfil aqui: um override existe justamente para
+ * CONCEDER ao perfil algo que o padrão dele não tem (ex.: E-Commerce para o
+ * perfil Financeiro). Filtrar pela lista padrão descartava essas concessões em
+ * silêncio — a tela mostrava "Permissões salvas" e o módulo não era gravado.
+ * A união funciona porque o perfil Administrador tem a lista completa.
+ */
+const MODULOS_SISTEMA = new Set<string>(
+  Object.values(PERFIS_ACESSO).flatMap((p) => p.modulosPermitidos as string[]),
+)
+
+function sanitizar(modulos: unknown): ModuloSistema[] {
   if (!Array.isArray(modulos)) return []
   return (modulos as string[]).filter(
-    (m): m is ModuloSistema => typeof m === 'string' && permitidos.includes(m as ModuloSistema),
+    (m): m is ModuloSistema => typeof m === 'string' && MODULOS_SISTEMA.has(m),
   )
 }
 
@@ -50,7 +62,7 @@ export const permissoesPerfisService = {
     if (input.perfil === 'admin') {
       throw new Error('O perfil Administrador é imune: não pode ser personalizado.')
     }
-    const modulos = sanitizar(input.perfil, input.modulos)
+    const modulos = sanitizar(input.modulos)
     const existentes = await this.listarTodos()
     const existente = existentes.find((p) => p.perfil === input.perfil)
     if (existente) {
