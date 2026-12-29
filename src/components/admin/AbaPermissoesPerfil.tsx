@@ -74,7 +74,125 @@ const LABELS_MODULO: Partial<Record<ModuloSistema, string>> = {
   indicadores: 'Indicadores',
   indicadores_valuation: 'Valuation',
   configuracoes: 'Configurações',
+  formacao_preco: 'Formação de Preço (Produtos e Simulador)',
+  formacao_preco_servicos: 'Formação de Preço de Serviços',
+  formacao_preco_transportes: 'Formação de Preço de Transportes',
+  gestao_financeira: 'Gestão Financeira (grupo completo)',
+  gestao_pedidos_compra: 'Gestão Financeira · Pedidos de Compras',
+  gestao_estoque: 'Gestão Financeira · Estoque',
+  gestao_fiscal: 'Gestão Financeira · Fiscal',
+  gerencial_contas_pagar: 'Gestão Financeira · Contas a Pagar',
+  gerencial_contas_receber: 'Gestão Financeira · Contas a Receber',
+  financeiro_fluxo_caixa: 'Gestão Financeira · Fluxo de Caixa',
+  gerencial_fin_controle_bancario: 'Gestão Financeira · Controle Bancário',
+  gerencial_caixa_projetado: 'Gestão Financeira · Caixa Projetado e Aging',
+  ecommerce: 'E-Commerce',
+  contratos: 'Contratos & Recorrência',
+  notas_fiscais: 'Notas Fiscais (NFS-e)',
+  baixa_recebiveis: 'Baixa de Recebíveis',
+  gerencial_estudo_grupos: 'Estudo por Grupo de Despesas',
+  gerencial_margem_contribuicao: 'Margem de Contribuição',
+  gerencial_ponto_equilibrio: 'Ponto de Equilíbrio',
+  gerencial_analise_investimentos: 'Análise dos Investimentos',
+  gerencial_analise_balanco: 'Análise do Balanço Patrimonial',
+  gerencial_dashboard_executivo: 'Dashboard Executivo',
+  gerencial_lucratividade_centro: 'Lucratividade por Centro de Custo',
+  gerencial_caixa_projetado: 'Caixa Projetado e Aging',
+  gerencial_planejamento_financeiro_12m: 'Planejamento Financeiro 12 Meses',
+  gerencial_dashboard_kpis_projetados: 'Dashboard de KPIs Projetados',
+  gestao_pedidos_compra: 'Pedidos de Compras',
+  importacao: 'Importação',
+  importacao_despesas_ia: 'Importação de Despesas (IA)',
+  relatorios: 'Relatórios Executivos',
+  relatorio_anual: 'Relatório Consolidado Anual',
+  analise_tributaria: 'Análise Tributária',
+  agente_ia: 'Agente de IA Borlim',
 }
+
+/**
+ * Todos os módulos que o painel oferece para ligar/desligar.
+ *
+ * Antes ele listava só o que o perfil já tinha no padrão, então não havia como
+ * CONCEDER um módulo novo a um perfil (ex.: E-Commerce para o Financeiro) nem
+ * ver o que estava desligado. Agora a lista é a união do que o perfil tem, do
+ * que o override salvo traz e de todos os módulos do sistema — assim o admin
+ * liga qualquer ferramenta em qualquer perfil, e desligar também funciona.
+ */
+const TODOS_MODULOS: ModuloSistema[] = (
+  [
+    'dashboard',
+    'dashboard_bi',
+    'analise_economica_financeira',
+    'lancamentos',
+    'empresas',
+    'grupos_empresariais',
+    'centros',
+    'tipos_despesas',
+    'contas',
+    'plano_contas',
+    'minha_empresa',
+    'gerencial_dre',
+    'gerencial_projecao_dre',
+    'gerencial_comparativo_mensal',
+    'gerencial_despesas_fixas',
+    'gerencial_despesas_variaveis',
+    'gerencial_comparativo_despesas',
+    'gerencial_estudo_grupos',
+    'gerencial_margem_contribuicao',
+    'gerencial_ponto_equilibrio',
+    'gerencial_fluxo_caixa',
+    'gerencial_caixa_projetado',
+    'gerencial_analise_faturamento',
+    'gerencial_indicador_crescimento',
+    'gerencial_rentabilidade',
+    'gerencial_dashboard_bi',
+    'gerencial_dashboard_executivo',
+    'gerencial_indicadores',
+    'gerencial_termometro_insolvencia',
+    'gerencial_indicadores_avancados',
+    'gerencial_conta_detalhe',
+    'gerencial_analise_investimentos',
+    'gerencial_analise_balanco',
+    'gerencial_lucratividade_centro',
+    'gerencial_planejamento_financeiro_12m',
+    'gerencial_dashboard_kpis_projetados',
+    'financeiro',
+    'baixa_recebiveis',
+    'contratos',
+    'notas_fiscais',
+    'gestao_financeira',
+    'gerencial_contas_pagar',
+    'gerencial_contas_receber',
+    'financeiro_fluxo_caixa',
+    'gerencial_fin_controle_bancario',
+    'gestao_pedidos_compra',
+    'gestao_estoque',
+    'gestao_fiscal',
+    'formacao_preco',
+    'formacao_preco_servicos',
+    'formacao_preco_transportes',
+    'indicadores',
+    'indicadores_valuation',
+    'planejamento',
+    'planejamento_setores',
+    'analise_tributaria',
+    'ecommerce',
+    'importacao',
+    'importacao_despesas_ia',
+    'relatorios',
+    'relatorio_anual',
+    'agente_ia',
+    'gerencial_agente_ia',
+    'cliente_balanco',
+    'cliente_rentabilidade',
+    'cliente_crescimento',
+    'cliente_dashboard_bi',
+    'cliente_indicadores',
+    'cliente_agente_ia',
+    'admin_usuarios',
+    'configuracoes',
+  ] as ModuloSistema[]
+).sort((a, b) => rotuloModulo(a).localeCompare(rotuloModulo(b), 'pt-BR'))
 
 function rotuloModulo(modulo: ModuloSistema): string {
   return LABELS_MODULO[modulo] || modulo
@@ -94,14 +212,16 @@ export function AbaPermissoesPerfil({ perfilInicial = 'financeiro' }: Props) {
   const configPerfil: PerfilConfig = PERFIS_ACESSO[perfilSelecionado]
   const overrideAtivo = Boolean(overrides[perfilSelecionado])
 
-  // União do padrão estático com o override salvo: módulos presentes só no
-  // override aparecem no painel (caso do gerencial_fluxo_caixa removido do
-  // padrão, porém habilitado via override).
+  // Lista COMPLETA de módulos do sistema (29/12/2026). Antes só aparecia o que o
+  // perfil já tinha, então era impossível CONCEDER E-Commerce ou Gestão
+  // Financeira a um perfil que não os tinha no padrão. A união com o padrão e
+  // com o override garante que nada antigo deixe de aparecer.
   const modulosListados = useMemo(() => {
-    const uniao = new Set<ModuloSistema>(configPerfil.modulosPermitidos)
+    const uniao = new Set<ModuloSistema>(TODOS_MODULOS)
+    configPerfil.modulosPermitidos.forEach((m) => uniao.add(m))
     const override = overrides[perfilSelecionado]
     if (override) override.forEach((m) => uniao.add(m))
-    return Array.from(uniao)
+    return Array.from(uniao).sort((a, b) => rotuloModulo(a).localeCompare(rotuloModulo(b), 'pt-BR'))
   }, [configPerfil, overrides, perfilSelecionado])
 
   // Sincroniza o switchboard com o estado efetivo (override → padrão).

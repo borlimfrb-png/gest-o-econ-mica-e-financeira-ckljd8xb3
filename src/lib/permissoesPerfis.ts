@@ -54,6 +54,13 @@ export type ModuloSistema =
   | 'contratos'
   | 'notas_fiscais'
   | 'formacao_preco'
+  // Formação de Preço separada por tipo (29/12/2026): o admin liga/desliga
+  // produtos (estrutura + simulador), serviços e transportes de forma independente.
+  | 'formacao_preco_servicos'
+  | 'formacao_preco_transportes'
+  // Guarda-chuva do mega-menu Gestão Financeira: sem ele o grupo inteiro some
+  // do menu, mesmo que os itens individuais estejam liberados.
+  | 'gestao_financeira'
   | 'indicadores'
   | 'indicadores_valuation'
   | 'planejamento'
@@ -137,6 +144,9 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'contratos',
       'notas_fiscais',
       'formacao_preco',
+      'formacao_preco_servicos',
+      'formacao_preco_transportes',
+      'gestao_financeira',
       'indicadores',
       'indicadores_valuation',
       'planejamento',
@@ -204,7 +214,6 @@ export const PERFIS_ACESSO: Record<UserRole, PerfilConfig> = {
       'baixa_recebiveis',
       'contratos',
       'notas_fiscais',
-      'formacao_preco',
       'indicadores',
       'indicadores_valuation',
       'planejamento',

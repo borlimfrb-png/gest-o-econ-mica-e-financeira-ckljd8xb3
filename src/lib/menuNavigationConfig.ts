@@ -875,6 +875,9 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
     label: 'Gestão Financeira',
     icon: Wallet,
     tipo: 'mega',
+    // Módulo guarda-chuva (29/12/2026): permite ligar/desligar o grupo inteiro
+    // de uma vez em Permissões por Perfil. Os itens têm módulos próprios.
+    modulo: 'gestao_financeira',
     subtitulo: 'Contas, Caixa, Bancos, Compras, Estoque e Fiscal',
     colunas: [
       {
@@ -1059,6 +1062,10 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
     label: 'Formação de Preço',
     icon: Calculator,
     tipo: 'mega',
+    // Sem módulo no GRUPO de propósito (29/12/2026): o grupo só aparece se
+    // algum item dele estiver liberado. Amarrar o grupo a 'formacao_preco'
+    // fazia o mega-menu inteiro sumir quando só serviços ou transportes
+    // estavam habilitados.
     subtitulo: 'Custos Industriais, Margens & Precificação',
     colunas: [
       {
@@ -1131,7 +1138,7 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
             path: '/formacao-preco/servicos',
             icon: Wrench,
             descricao: 'Hora técnica, mark-up divisor, simulador e ponto de equilíbrio de serviços',
-            modulo: 'formacao_preco',
+            modulo: 'formacao_preco_servicos',
             palavrasChave: [
               'serviços',
               'consultoria',
@@ -1149,7 +1156,7 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
             icon: Truck,
             descricao:
               'Preço do quilômetro por veículo: custos fixos e variáveis, impostos por regime, prazo de recebimento do frete e margem',
-            modulo: 'formacao_preco',
+            modulo: 'formacao_preco_transportes',
             badge: 'Novo',
             badgeVariant: 'blue',
             destaque: true,

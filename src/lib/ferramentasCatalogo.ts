@@ -157,6 +157,13 @@ export const CATALOGO_FERRAMENTAS: FerramentaCatalogo[] = [
     rota: '/financeiro',
   },
   {
+    id: 'gestao_financeira',
+    nome: 'Gestão Financeira (grupo completo)',
+    descricao:
+      'Guarda-chuva do mega-menu: Contas a Pagar/Receber, Fluxo de Caixa, Bancos, Compras, Estoque e Fiscal',
+    rota: '/gerencial/contas-pagar',
+  },
+  {
     id: 'gestao_pedidos_compra',
     nome: 'Gestão Financeira · Pedidos de Compras',
     descricao: 'Pedidos com fornecedor, itens, aprovação e recebimento no estoque',
@@ -218,9 +225,21 @@ export const CATALOGO_FERRAMENTAS: FerramentaCatalogo[] = [
   },
   {
     id: 'formacao_preco',
+    nome: 'Formação de Preço',
+    descricao: 'Produtos, matéria-prima, ficha técnica, impostos, simulador de preços e markup',
+    rota: '/formacao-preco/produtos',
+  },
+  {
+    id: 'formacao_preco_servicos',
     nome: 'Formação de Preço de Serviços',
-    descricao: 'Markup, cenários e simulação de preços',
-    rota: '/formacao-preco-servicos',
+    descricao: 'Hora técnica, markup divisor, simulador e ponto de equilíbrio de serviços',
+    rota: '/formacao-preco/servicos',
+  },
+  {
+    id: 'formacao_preco_transportes',
+    nome: 'Formação de Preço de Transportes',
+    descricao: 'Preço por quilômetro, custos do veículo, impostos por regime e margem do frete',
+    rota: '/formacao-preco/transportes',
   },
   {
     id: 'indicadores',
