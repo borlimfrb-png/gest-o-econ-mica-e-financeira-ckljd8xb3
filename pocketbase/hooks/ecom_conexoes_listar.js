@@ -12,6 +12,10 @@ routerAdd(
     let empresa = String(e.request.url.query().get('empresa') || '')
     if (!isAdmin) {
       const emp = auth.getString('empresa')
+      // Usuario sem empresa vinculada nao pode listar conexoes de nenhuma empresa.
+      if (!emp) {
+        return e.json(403, { message: 'Usuario sem empresa vinculada.' })
+      }
       if (empresa && empresa !== emp) {
         return e.json(403, { message: 'Sem acesso as conexoes desta empresa.' })
       }
