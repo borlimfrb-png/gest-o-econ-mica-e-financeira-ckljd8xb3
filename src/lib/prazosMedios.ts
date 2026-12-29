@@ -45,6 +45,8 @@ export interface EntradaPrazosMedios {
   cmv: number
   /** Estoques do fim do exercício ANTERIOR. Ausente = compras aproximadas pelo CMV. */
   estoquesAnterior?: number | null
+  /** Compras reais do período (notas de entrada). Informada, sobrepõe a derivação pelo CMV. */
+  comprasPeriodo?: number | null
   /** Número de dias do período (padrão 360, o ano comercial usado no sistema). */
   dias?: number
 }
@@ -71,6 +73,10 @@ export interface PrazosMediosCalculado {
     cmv: number
     estoquesAnterior: number | null
   }
+  /** De onde saiu o denominador do PMP: notas de entrada, variação de estoques ou CMV puro. */
+  origemCompras: 'notas_entrada' | 'variacao_estoques' | 'cmv'
+  /** Motivos de indicador nulo ou de aproximação, para a tela explicar o número. */
+  avisos: string[]
 }
 
 /**
@@ -107,7 +113,31 @@ export function calcularPrazosMedios(entrada: EntradaPrazosMedios): PrazosMedios
   const receitaBruta = Number(entrada.receitaBruta) || 0
   const cmv = Number(entrada.cmv) || 0
 
-  const { compras, aproximado } = calcularComprasPeriodo(cmv, estoques, entrada.estoquesAnterior)
+  // Compras reais informadas (notas de entrada) têm prioridade sobre a derivação
+  // contábil pelo CMV — são o denominador mais fiel do PMP.
+  const comprasInformadas =
+    entrada.comprasPeriodo === null || entrada.comprasPeriodo === undefined
+      ? null
+      : Number(entrada.comprasPeriodo)
+  const comprasValidas =
+    comprasInformadas !== null && Number.isFinite(comprasInformadas) && comprasInformadas > 0
+
+  const derivadas = calcularComprasPeriodo(cmv, estoques, entrada.estoquesAnterior)
+  const compras = comprasValidas ? (comprasInformadas as number) : derivadas.compras
+  const aproximado = comprasValidas ? false : derivadas.aproximado
+  const origemCompras: PrazosMediosCalculado['origemCompras'] = comprasValidas
+    ? 'notas_entrada'
+    : derivadas.aproximado
+      ? 'cmv'
+      : 'variacao_estoques'
+
+  const avisos: string[] = []
+  if (fornecedores <= 0) {
+    avisos.push('Sem fornecedores no balanço: PMP não calculável.')
+  }
+  if (aproximado && !comprasValidas) {
+    avisos.push('Sem estoque do exercício anterior: compras aproximadas pelo CMV.')
+  }
 
   const pmr = receitaBruta > 0 ? (contasReceber / receitaBruta) * dias : null
   const pmp = compras > 0 ? (fornecedores / compras) * dias : null
@@ -133,6 +163,8 @@ export function calcularPrazosMedios(entrada: EntradaPrazosMedios): PrazosMedios
           ? null
           : Number(entrada.estoquesAnterior),
     },
+    origemCompras,
+    avisos,
   }
 }
 

@@ -400,14 +400,14 @@ export const balancosService = {
       const grupoId = empresaId.replace('grupo-', '')
       return await consolidarBalancosPorGrupo(grupoId)
     }
-    return await pb.collection('balancos').getFullList<BalancoRecord>({
+    return await fetchAllRecords<BalancoRecord>('balancos', {
       filter: `empresa = '${empresaId}'`,
       sort: '-ano,-mes',
     })
   },
 
   async getAll(): Promise<BalancoRecord[]> {
-    return await pb.collection('balancos').getFullList<BalancoRecord>({
+    return await fetchAllRecords<BalancoRecord>('balancos', {
       sort: '-ano,-mes',
     })
   },
@@ -461,14 +461,14 @@ export const dreService = {
       const grupoId = empresaId.replace('grupo-', '')
       return await consolidarDrePorGrupo(grupoId)
     }
-    return await pb.collection('dre').getFullList<DreRecord>({
+    return await fetchAllRecords<DreRecord>('dre', {
       filter: `empresa = '${empresaId}'`,
       sort: '-ano,-mes',
     })
   },
 
   async getAll(): Promise<DreRecord[]> {
-    return await pb.collection('dre').getFullList<DreRecord>({
+    return await fetchAllRecords<DreRecord>('dre', {
       sort: '-ano,-mes',
     })
   },
@@ -1378,7 +1378,7 @@ export const lancamentosService = {
       queryParams.expand = 'empresa,plano_conta.conta,plano_conta.centro,plano_conta.tipo_despesa'
     }
 
-    return await pb.collection('lancamentos').getFullList<LancamentoRecord>(queryParams)
+    return await fetchAllRecords<LancamentoRecord>('lancamentos', queryParams)
   },
 
   async getById(id: string): Promise<LancamentoRecord> {
@@ -1973,7 +1973,7 @@ export const metasLancamentosService = {
       queryParams.expand = 'empresa,centro'
     }
 
-    return await pb.collection('metas_lancamentos').getFullList<MetaLancamentoRecord>(queryParams)
+    return await fetchAllRecords<MetaLancamentoRecord>('metas_lancamentos', queryParams)
   },
 
   async create(data: {
