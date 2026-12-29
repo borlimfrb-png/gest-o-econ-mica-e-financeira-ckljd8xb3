@@ -819,7 +819,7 @@ const App = () => (
                         <Route
                           path="/formacao-preco/servicos"
                           element={
-                            <ModuloRoute modulo="formacao_preco">
+                            <ModuloRoute modulo="formacao_preco_servicos">
                               <FormacaoPrecoServicos />
                             </ModuloRoute>
                           }
@@ -827,7 +827,7 @@ const App = () => (
                         <Route
                           path="/formacao-preco/transportes"
                           element={
-                            <ModuloRoute modulo="formacao_preco">
+                            <ModuloRoute modulo="formacao_preco_transportes">
                               <FormacaoPrecoTransportes />
                             </ModuloRoute>
                           }
