@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import { empresasService, gruposEmpresariaisService } from '@/services/financeService'
@@ -30,6 +30,7 @@ import {
   Layers,
 } from 'lucide-react'
 import { ModalAuditoriaCadastros } from '@/components/ModalAuditoriaCadastros'
+import { SeletorEmpresasUsuario } from '@/components/admin/SeletorEmpresasUsuario'
 import AbaHabilitarFerramentas from '@/components/admin/AbaHabilitarFerramentas'
 import { AbaAuditoriaUsuarios } from '@/components/admin/AbaAuditoriaUsuarios'
 import { AbaPermissoesPerfil } from '@/components/admin/AbaPermissoesPerfil'
@@ -134,17 +135,36 @@ export default function AdminUsuarios() {
   // Exclusão
   const [deleting, setDeleting] = useState(false)
 
+  // Carga de empresas independente: uma falha (429, rede, sessão) não pode mais
+  // zerar o seletor de clientes dos diálogos de usuário com o falso
+  // "Nenhuma empresa cadastrada" — em erro, mantemos a lista anterior e
+  // sinalizamos com aviso + "Tentar novamente".
+  const [erroEmpresas, setErroEmpresas] = useState(false)
+  const [carregandoEmpresas, setCarregandoEmpresas] = useState(true)
+
+  const carregarEmpresas = useCallback(async () => {
+    setCarregandoEmpresas(true)
+    try {
+      const eList = await empresasService.getAll()
+      setEmpresas(eList)
+      setErroEmpresas(false)
+    } catch (err) {
+      console.error('Erro ao carregar empresas:', err)
+      setErroEmpresas(true)
+    } finally {
+      setCarregandoEmpresas(false)
+    }
+  }, [])
+
   // Carregar dados
   const loadData = async () => {
     try {
       setIsLoading(true)
-      const [uList, eList, gList] = await Promise.all([
+      const [uList, gList] = await Promise.all([
         usuariosService.getAll(),
-        empresasService.getAll(),
         gruposEmpresariaisService.getAll().catch(() => [] as GrupoEmpresarialRecord[]),
       ])
       setUsuarios(uList)
-      setEmpresas(eList)
       setGrupos(gList)
     } catch (err: any) {
       console.error('Erro ao carregar usuários, empresas e grupos:', err)
@@ -161,8 +181,9 @@ export default function AdminUsuarios() {
   useEffect(() => {
     if (isAdmin) {
       loadData()
+      void carregarEmpresas()
     }
-  }, [isAdmin])
+  }, [isAdmin, carregarEmpresas])
 
   // Retorna a lista normalizada de IDs de empresas de um usuário
   const getUserEmpresasIds = (u: UserRecord): string[] => {
@@ -239,12 +260,11 @@ export default function AdminUsuarios() {
     })
   }
 
-  const selectAllCreateEmpresas = () => {
-    const allIds = empresas.map((e) => e.id)
+  const marcarEmpresasCreate = (ids: string[]) => {
     setCreateForm((prev) => ({
       ...prev,
-      empresas: allIds,
-      empresa: allIds[0] || '',
+      empresas: ids,
+      empresa: ids.includes(prev.empresa) ? prev.empresa : ids[0] || '',
     }))
   }
 
@@ -291,12 +311,11 @@ export default function AdminUsuarios() {
     })
   }
 
-  const selectAllEditEmpresas = () => {
-    const allIds = empresas.map((e) => e.id)
+  const marcarEmpresasEdit = (ids: string[]) => {
     setEditForm((prev) => ({
       ...prev,
-      empresas: allIds,
-      empresa: allIds[0] || '',
+      empresas: ids,
+      empresa: ids.includes(prev.empresa) ? prev.empresa : ids[0] || '',
     }))
   }
 
@@ -1333,64 +1352,16 @@ export default function AdminUsuarios() {
                     Selecione uma ou mais empresas individuais às quais este usuário terá acesso.
                   </p>
 
-                  <div className="flex items-center gap-2 pt-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={selectAllCreateEmpresas}
-                      className="h-6 text-[10px] px-2 bg-white hover:bg-blue-50 text-blue-700 border-blue-200"
-                    >
-                      Marcar todas ({empresas.length})
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={clearAllCreateEmpresas}
-                      disabled={(createForm.empresas || []).length === 0}
-                      className="h-6 text-[10px] px-2 bg-white hover:bg-slate-100 text-slate-600 border-slate-200"
-                    >
-                      Desmarcar todas
-                    </Button>
-                  </div>
-
-                  <div className="max-h-44 overflow-y-auto space-y-1 bg-white p-2 rounded border border-blue-100">
-                    {empresas.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic p-2 text-center">
-                        Nenhuma empresa cadastrada
-                      </p>
-                    ) : (
-                      empresas.map((emp) => {
-                        const isSelected = (createForm.empresas || []).includes(emp.id)
-                        return (
-                          <label
-                            key={emp.id}
-                            className={`flex items-start gap-2.5 p-1.5 rounded cursor-pointer transition-colors text-xs ${
-                              isSelected
-                                ? 'bg-blue-50/80 text-blue-950 font-medium'
-                                : 'hover:bg-slate-50 text-slate-700'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => toggleCreateEmpresa(emp.id)}
-                              className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-3.5 w-3.5"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate font-medium">
-                                {emp.nome_fantasia || emp.nome}
-                              </div>
-                              <div className="text-[10px] text-slate-400 font-mono truncate">
-                                {emp.cnpj}
-                              </div>
-                            </div>
-                          </label>
-                        )
-                      })
-                    )}
-                  </div>
+                  <SeletorEmpresasUsuario
+                    empresas={empresas}
+                    selecionadas={createForm.empresas || []}
+                    onToggle={toggleCreateEmpresa}
+                    onSelectTodas={marcarEmpresasCreate}
+                    onLimpar={clearAllCreateEmpresas}
+                    erro={erroEmpresas}
+                    carregando={carregandoEmpresas}
+                    onRecarregar={carregarEmpresas}
+                  />
                 </div>
               </>
             )}
@@ -1582,64 +1553,16 @@ export default function AdminUsuarios() {
                     Marque ou desmarque as empresas às quais o usuário tem acesso individualmente.
                   </p>
 
-                  <div className="flex items-center gap-2 pt-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={selectAllEditEmpresas}
-                      className="h-6 text-[10px] px-2 bg-white hover:bg-blue-50 text-blue-700 border-blue-200"
-                    >
-                      Marcar todas ({empresas.length})
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={clearAllEditEmpresas}
-                      disabled={(editForm.empresas || []).length === 0}
-                      className="h-6 text-[10px] px-2 bg-white hover:bg-slate-100 text-slate-600 border-slate-200"
-                    >
-                      Desmarcar todas
-                    </Button>
-                  </div>
-
-                  <div className="max-h-44 overflow-y-auto space-y-1 bg-white p-2 rounded border border-blue-100">
-                    {empresas.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic p-2 text-center">
-                        Nenhuma empresa cadastrada
-                      </p>
-                    ) : (
-                      empresas.map((emp) => {
-                        const isSelected = (editForm.empresas || []).includes(emp.id)
-                        return (
-                          <label
-                            key={emp.id}
-                            className={`flex items-start gap-2.5 p-1.5 rounded cursor-pointer transition-colors text-xs ${
-                              isSelected
-                                ? 'bg-blue-50/80 text-blue-950 font-medium'
-                                : 'hover:bg-slate-50 text-slate-700'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => toggleEditEmpresa(emp.id)}
-                              className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-3.5 w-3.5"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate font-medium">
-                                {emp.nome_fantasia || emp.nome}
-                              </div>
-                              <div className="text-[10px] text-slate-400 font-mono truncate">
-                                {emp.cnpj}
-                              </div>
-                            </div>
-                          </label>
-                        )
-                      })
-                    )}
-                  </div>
+                  <SeletorEmpresasUsuario
+                    empresas={empresas}
+                    selecionadas={editForm.empresas || []}
+                    onToggle={toggleEditEmpresa}
+                    onSelectTodas={marcarEmpresasEdit}
+                    onLimpar={clearAllEditEmpresas}
+                    erro={erroEmpresas}
+                    carregando={carregandoEmpresas}
+                    onRecarregar={carregarEmpresas}
+                  />
                 </div>
               </>
             )}

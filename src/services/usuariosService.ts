@@ -1,4 +1,5 @@
 import pb from '@/lib/pocketbase/client'
+import { fetchAllRecords } from '@/lib/pocketbase/fetchAll'
 import type { UserRecord, UserRole } from '@/types/finance'
 import { auditoriaCadastrosService } from './auditoriaCadastrosService'
 
@@ -28,7 +29,10 @@ export interface UpdateUserInput {
 
 export const usuariosService = {
   async getAll(): Promise<UserRecord[]> {
-    return await pb.collection('users').getFullList<UserRecord>({
+    // fetchAllRecords: paginação + retry/backoff de 429 — um getFullList cru
+    // falhava em rajada de consultas e derrubava a carga inteira da tela
+    // (Promise.all em AdminUsuarios), zerando inclusive o seletor de empresas.
+    return await fetchAllRecords<UserRecord>('users', {
       sort: '-created',
       expand: 'empresa,empresas,grupos_empresariais',
     })
