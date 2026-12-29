@@ -3,6 +3,8 @@ import { useToast } from '@/hooks/use-toast'
 import { ferramentasService, normalizarLista } from '@/services/ferramentasUsuariosService'
 import { auditoriaUsuariosService } from '@/services/auditoriaUsuariosService'
 import { CATALOGO_FERRAMENTAS, getFerramentaCatalogo } from '@/lib/ferramentasCatalogo'
+import type { ModuloSistema } from '@/lib/permissoesPerfis'
+import { usePermissoesDinamicas } from '@/contexts/PermissoesDinamicasContext'
 
 /** Todos os ids do catálogo — deriva de CATALOGO_FERRAMENTAS para nunca divergir. */
 const IDS_CATALOGO = CATALOGO_FERRAMENTAS.map((f) => f.id as string)
@@ -25,6 +27,11 @@ import { Search, Wrench, RotateCw, Shield, Eye, Building2, Layers } from 'lucide
  */
 const AbaHabilitarFerramentas: React.FC = () => {
   const { toast } = useToast()
+  // Necessário para distinguir "ligado para este usuário" de "liberado pelo
+  // perfil": o interruptor desta aba só REMOVE bloqueio, nunca concede algo
+  // que o perfil não tem. Sem esse aviso o admin liga aqui, vê verde, e o
+  // menu do usuário continua sem a ferramenta.
+  const { perfilTemAcessoDinamico } = usePermissoesDinamicas()
 
   const [usuarios, setUsuarios] = useState<UserRecord[]>([])
   const [registros, setRegistros] = useState<Record<string, Set<string>>>({})
@@ -305,6 +312,13 @@ const AbaHabilitarFerramentas: React.FC = () => {
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
                             {CATALOGO_FERRAMENTAS.map((f) => {
                               const on = isFerramentaOn(u.id, f.id as string)
+                              // O interruptor só remove bloqueio individual. Se o PERFIL
+                              // não tem o módulo, ele fica verde aqui e mesmo assim o
+                              // usuário não vê a ferramenta — por isso o aviso.
+                              const perfilLibera = perfilTemAcessoDinamico(
+                                u.role as any,
+                                f.id as ModuloSistema,
+                              )
                               return (
                                 <div
                                   key={f.id}
@@ -321,6 +335,12 @@ const AbaHabilitarFerramentas: React.FC = () => {
                                     <div className="text-[10px] text-slate-400 truncate">
                                       {f.descricao}
                                     </div>
+                                    {on && !perfilLibera && (
+                                      <div className="text-[10px] text-amber-700 font-semibold">
+                                        O perfil {nomePerfil(u.role)} não tem esta ferramenta —
+                                        libere em Permissões por Perfil
+                                      </div>
+                                    )}
                                   </div>
                                   <Switch
                                     checked={on}
