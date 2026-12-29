@@ -129,6 +129,8 @@ export default function Dashboard() {
     grupoAtivo,
     isLoadingEmpresas,
     empresasIdsAtivas,
+    reloadEmpresas,
+    erroEmpresas,
   } = useFilter()
   const { user, isAdmin } = useAuth()
   const { minhaEmpresa, logoUrl } = useMinhaEmpresa()
@@ -162,6 +164,19 @@ export default function Dashboard() {
   const [modalMetasOpen, setModalMetasOpen] = useState(false)
   const [modalRelatorioGrupoOpen, setModalRelatorioGrupoOpen] = useState(false)
   const [loadingData, setLoadingData] = useState<boolean>(true)
+  // Distinguir "sem cadastro" de "consulta falhou": com o erro visível (e
+  // botão de repetir) o usuário não fica diante de um falso "Nenhuma empresa
+  // cadastrada" quando a lista veio vazia por falha de rede/rate limit.
+  const [erroCarregarEmpresas, setErroCarregarEmpresas] = useState<boolean>(false)
+
+  useEffect(() => {
+    setErroCarregarEmpresas(erroEmpresas)
+  }, [erroEmpresas])
+
+  const tentarRecarregarEmpresas = async () => {
+    setErroCarregarEmpresas(false)
+    await reloadEmpresas()
+  }
 
   // Cálculo da evolução mensal do Score BSC (para o Dashboard)
   const dadosEvolucaoBsc = useMemo(() => {
@@ -1987,6 +2002,31 @@ export default function Dashboard() {
   }
 
   if (empresas.length === 0) {
+    // Consulta falhou (rede / rate limit): mostrar erro com retry em vez do
+    // falso "Nenhuma empresa cadastrada" — a lista pode existir no banco.
+    if (erroCarregarEmpresas) {
+      return (
+        <div className="bg-white rounded-2xl border border-amber-200 p-12 text-center max-w-lg mx-auto mt-8 shadow-sm">
+          <div className="w-14 h-14 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+            <AlertTriangle className="w-7 h-7" />
+          </div>
+          <h3 className="text-lg font-bold text-[#0B1F3A]">
+            Não foi possível carregar as empresas
+          </h3>
+          <p className="text-xs text-slate-500 mt-2 mb-6">
+            A consulta às empresas falhou (instabilidade de rede ou limite de requisições). As
+            empresas cadastradas continuam no banco — tente novamente.
+          </p>
+          <Button
+            onClick={tentarRecarregarEmpresas}
+            disabled={isLoadingEmpresas}
+            className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs"
+          >
+            {isLoadingEmpresas ? 'Recarregando...' : 'Tentar novamente'}
+          </Button>
+        </div>
+      )
+    }
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-lg mx-auto mt-8 shadow-sm">
         <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4">

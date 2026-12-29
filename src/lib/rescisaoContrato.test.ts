@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { calcularDataEncerramento, separarParcelasRescisao } from './rescisaoContratoService'
+// O módulo vive em src/services/ (não é uma lib de cálculo pura).
+import {
+  calcularDataEncerramento,
+  separarParcelasRescisao,
+} from '@/services/rescisaoContratoService'
 
 /**
  * Rescisão contratual (28/12/2026): cláusula quinta dá a qualquer das partes o

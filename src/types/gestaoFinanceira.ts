@@ -58,6 +58,8 @@ export interface PedidoCompraItemRecord {
   user: string
   pedido: string
   descricao: string
+  /** Relation opcional para o produto do catálogo da Formação de Preço (migração 0130). */
+  produto?: string
   codigo?: string
   unidade?: string
   quantidade: number

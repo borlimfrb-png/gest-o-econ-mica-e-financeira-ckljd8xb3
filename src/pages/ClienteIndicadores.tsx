@@ -281,6 +281,8 @@ export default function ClienteIndicadores() {
           despesasFinanceirasTotal: 0,
           lucroLiquidoTotal: 0,
         },
+        // Sem balanço no período: PMP nunca é calculável — aproximação não se aplica.
+        pmpAproximado: false,
         totaisBalanco: {
           ativoCirculante: 0,
           realizavelLongoPrazo: 0,

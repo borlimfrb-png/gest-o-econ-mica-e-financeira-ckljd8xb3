@@ -27,6 +27,8 @@ interface FilterContextType {
   empresasIdsAtivas: string[]
   balancosEmpresa: BalancoRecord[]
   isLoadingEmpresas: boolean
+  /** true quando a última carga de empresas falhou (rede/429) e a lista ficou vazia. */
+  erroEmpresas: boolean
   reloadEmpresas: () => Promise<void>
   selectedCentroCustoId: string
   setSelectedCentroCustoId: (id: string) => void
@@ -97,6 +99,7 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [balancosEmpresa, setBalancosEmpresa] = useState<BalancoRecord[]>([])
   const [anosDisponiveis, setAnosDisponiveis] = useState<number[]>([2024, 2023])
   const [isLoadingEmpresas, setIsLoadingEmpresas] = useState<boolean>(true)
+  const [erroEmpresas, setErroEmpresas] = useState<boolean>(false)
   const [selectedCentroCustoId, setSelectedCentroCustoId] = useState<string>(() => {
     return localStorage.getItem('filter_centro_custo_id') || 'todos'
   })
@@ -111,14 +114,15 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!isAuthenticated) return
     try {
       setIsLoadingEmpresas(true)
+      setErroEmpresas(false)
       // 1. Grupos pré-hidratados que possam vir no expand do usuário autenticado
       const gruposDoExpand = (user?.expand?.grupos_empresariais || []) as GrupoEmpresarialRecord[]
 
+      let falhaEmpresas = false
       const [listEmpresasRaw, listGruposRaw] = await Promise.all([
         empresasService.getAll().catch((err) => {
-          if (import.meta.env.DEV) {
-            console.warn('[FilterContext] Falha ao listar todas as empresas:', err)
-          }
+          falhaEmpresas = true
+          console.warn('[FilterContext] Falha ao listar todas as empresas:', err)
           return [] as EmpresaRecord[]
         }),
         gruposEmpresariaisService.getAll().catch(() => [] as GrupoEmpresarialRecord[]),
@@ -282,8 +286,15 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       } else {
         setSelectedEmpresaId('')
       }
+
+      // Consulta falhou e nada veio: sinalizar erro em vez de deixar a tela
+      // dizer "Nenhuma empresa cadastrada" (mensagem enganosa).
+      if (falhaEmpresas && empresasFiltradas.length === 0) {
+        setErroEmpresas(true)
+      }
     } catch (err) {
       console.error('Erro ao carregar empresas e grupos:', err)
+      setErroEmpresas(true)
     } finally {
       setIsLoadingEmpresas(false)
     }
@@ -296,6 +307,7 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setEmpresas([])
       setGrupos([])
       setSelectedEmpresaId('')
+      setErroEmpresas(false)
     }
   }, [
     isAuthenticated,
@@ -533,6 +545,7 @@ export const FilterProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         empresasIdsAtivas,
         balancosEmpresa,
         isLoadingEmpresas,
+        erroEmpresas,
         reloadEmpresas: loadEmpresasEGrupos,
         selectedCentroCustoId,
         setSelectedCentroCustoId,

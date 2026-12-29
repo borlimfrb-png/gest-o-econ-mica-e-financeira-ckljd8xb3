@@ -193,7 +193,9 @@ export async function consolidarDrePorGrupo(grupoId: string): Promise<DreRecord[
 
 export const gruposEmpresariaisService = {
   async getAll(): Promise<GrupoEmpresarialRecord[]> {
-    return await pb.collection('grupos_empresariais').getFullList<GrupoEmpresarialRecord>({
+    // fetchAllRecords: paginação + retry/backoff de 429 (raias de rate limit
+    // deixavam o FilterContext — e o seletor de empresas — sem dados).
+    return await fetchAllRecords<GrupoEmpresarialRecord>('grupos_empresariais', {
       sort: 'nome',
       expand: 'empresas',
     })
@@ -271,7 +273,9 @@ export const gruposEmpresariaisService = {
 
 export const empresasService = {
   async getAll(): Promise<EmpresaRecord[]> {
-    return await pb.collection('empresas').getFullList<EmpresaRecord>({
+    // fetchAllRecords: paginação + retry/backoff de 429 — um 429 aqui zerava a
+    // lista de empresas do FilterContext ("Nenhuma empresa cadastrada").
+    return await fetchAllRecords<EmpresaRecord>('empresas', {
       sort: 'nome',
     })
   },

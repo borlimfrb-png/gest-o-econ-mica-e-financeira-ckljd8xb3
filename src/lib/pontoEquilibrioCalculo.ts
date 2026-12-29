@@ -241,6 +241,8 @@ export function calcularPontoEquilibrio(params: {
           mes: m.mes,
           receita: comp.receita,
           despesasVariaveis: variavelDoMes,
+          custosProduto: comp.custosProduto,
+          despesasVariaveisVenda: comp.despesasVariaveisVenda,
           margemValor,
           margemPercentual: comp.receita > 0 ? (margemValor / comp.receita) * 100 : null,
           temMovimento: comp.receita !== 0 || variavelDoMes !== 0 || comp.despesasFixas !== 0,
