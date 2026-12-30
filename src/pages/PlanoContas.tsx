@@ -23,6 +23,7 @@ import { ModalImportarPlanoContas } from '@/components/ModalImportarPlanoContas'
 import { ModalCopiarPlanoEmpresas } from '@/components/ModalCopiarPlanoEmpresas'
 import { ModalCompararPlanos } from '@/components/ModalCompararPlanos'
 import { ModalEdicaoLoteCodigos } from '@/components/ModalEdicaoLoteCodigos'
+import { ModalRenumerarCodigos } from '@/components/ModalRenumerarCodigos'
 import { DoubleHorizontalScroll } from '@/components/DoubleHorizontalScroll'
 import { compararCentroTipoConta, compararContasDre } from '@/lib/dreGerencialTypes'
 import { useFilter } from '@/contexts/FilterContext'
@@ -66,6 +67,7 @@ import {
   AlertCircle,
   RefreshCw,
   Folder,
+  Hash,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -133,6 +135,7 @@ export default function PlanoContas() {
   const [modalCopiarEmpresasOpen, setModalCopiarEmpresasOpen] = useState(false)
   const [modalCompararOpen, setModalCompararOpen] = useState(false)
   const [modalLoteCodigosOpen, setModalLoteCodigosOpen] = useState(false)
+  const [modalRenumerarOpen, setModalRenumerarOpen] = useState(false)
 
   // Edição e Exclusão
   const [editOpen, setEditOpen] = useState(false)
@@ -842,6 +845,17 @@ export default function PlanoContas() {
                 <Pencil className="w-3.5 h-3.5 mr-1.5 text-indigo-600" />
                 Editar Códigos
               </Button>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setModalRenumerarOpen(true)}
+                className="text-xs h-9"
+                title="Renumerar CO-001, CO-002... na ordem de cadastro (conserta código repetido)"
+              >
+                <Hash className="w-3.5 h-3.5 mr-1.5 text-teal-600" />
+                Renumerar
+              </Button>
             </>
           )}
 
@@ -1361,6 +1375,14 @@ export default function PlanoContas() {
         contaMap={contaMap}
         centroMap={centroMap}
         onSuccess={loadData}
+      />
+
+      <ModalRenumerarCodigos
+        open={modalRenumerarOpen}
+        onOpenChange={setModalRenumerarOpen}
+        empresaId={effectiveEmpresaId}
+        empresaNome={selectedEmpresa?.nome}
+        onConcluido={loadData}
       />
     </div>
   )
