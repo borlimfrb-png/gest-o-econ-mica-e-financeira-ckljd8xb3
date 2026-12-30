@@ -1,4 +1,4 @@
-// Carga de ESTABELECIMENTOS (dados de contato/endereço) da base aberta da Receita.
+// Carga de ESTABELECIMENTOS (contato/endereço) da base aberta da Receita.
 //
 // POST /backend/v1/cnpj/carga-estab
 //   { linhas: "cnpj|basico|fantasia|situacao|cnae|logradouro|numero|bairro|cep|uf|municipio" }
@@ -6,11 +6,21 @@
 // Grava em cnpj_estabelecimentos (CNPJ de 14 dígitos). A razão social fica em
 // cnpj_empresas, ligada pelo CNPJ básico — a consulta junta as duas.
 //
-// Idempotência: INSERT OR IGNORE pelo índice único de cnpj_completo; rodar o
-// mesmo arquivo duas vezes não duplica.
+// DESEMPENHO (medido em 30/12/2026): este caminho insere 11 colunas por linha,
+// contra 3 do de empresas, e custa ~3,5 ms por linha mesmo em lotes pequenos.
+// Duas medidas que ajudam e estão aplicadas aqui:
+//   - o `id` é o próprio CNPJ com prefixo ("s" + 14 dígitos), em vez de
+//     $security.randomString por linha: 20.000 chamadas de geração de string
+//     aleatória no goja custam caro e não servem para nada, já que o CNPJ é
+//     único por definição (o índice é UNIQUE sobre cnpj_completo);
+//   - bloco de 200 linhas por INSERT, que foi o melhor tamanho medido.
+// Quem envia deve usar lotes de 500 a 2.000 linhas; acima disso o custo por
+// linha sobe (montar o SQL grande em JavaScript é o gargalo, não o banco).
+//
+// Idempotência: INSERT OR IGNORE pelo índice único de cnpj_completo.
 //
 // NOTAS DE RUNTIME (goja): sem runInTransaction; `bind` só com objeto nomeado;
-// `.one()`/`.all()` estouram 500 — só `.execute()` é confiável.
+// `.one()` e `.all()` estouram 500 — só `.execute()` é confiável.
 routerAdd(
   'POST',
   '/backend/v1/cnpj/carga-estab',
@@ -59,8 +69,8 @@ routerAdd(
         if (cnpj.length !== 14 || basico.length !== 8) continue
 
         partes.push(
-          "('" +
-            esc($security.randomString(15)) +
+          "('s" +
+            cnpj +
             "','" +
             cnpj +
             "','" +
