@@ -5,24 +5,26 @@
 // MODELAGEM (corrigida em 30/12/2026): a coleção cnpj_empresas guarda DOIS tipos
 // de linha, distinguidos pelo preenchimento de cnpj_completo:
 //
-//   EMPRESA         → cnpj_basico (8) preenchido, cnpj_completo = NULL,
-//                     razao_social preenchida. Vem do arquivo EMPRESAS.
-//   ESTABELECIMENTO → cnpj_completo (14) preenchido, cnpj_basico (8) também,
-//                     nome_fantasia/situacao/endereço. Vem de ESTABELECIMENTOS.
+//   EMPRESA         → cnpj_basico (8), cnpj_completo NULL, razao_social.
+//                     Vem do arquivo EMPRESAS.
+//   ESTABELECIMENTO → cnpj_completo (14), cnpj_basico (8), nome_fantasia,
+//                     situacao, CNAE e endereço. Vem de ESTABELECIMENTOS.
 //
-// Na primeira tentativa o CNPJ básico foi gravado também em cnpj_completo, o que
-// fazia a consulta por 14 dígitos nunca encontrar nada. O índice UNIQUE em
+// A primeira versão gravava o CNPJ básico também em cnpj_completo e por isso a
+// consulta por 14 dígitos nunca encontrava nada. O índice UNIQUE em
 // cnpj_completo aceita vários NULLs no SQLite, então as linhas de empresa
 // convivem sem conflito.
 //
-// Idempotência: INSERT OR IGNORE pelo índice único de cnpj_completo não vale
-// para NULL. Por isso a carga de empresas usa INSERT ... WHERE NOT EXISTS no
-// cnpj_basico — rodar o mesmo arquivo duas vezes não duplica.
+// Idempotência: `INSERT OR IGNORE` não protege linha com NULL. Cada bloco leva a
+// cláusula `WHERE NOT EXISTS (...)` com o VALUES conforme a sintaxe do SQLite —
+// `INSERT INTO t (cols) SELECT * FROM (VALUES (...),(...)) WHERE NOT EXISTS`.
+// NÃO existe coluna `criado`/`alterado` no INSERT: são autodate, preenchidas pelo
+// PocketBase; passá-las pelo SQL quebra.
 //
-// NOTAS DE RUNTIME (goja):
-//  - `$app.db()` não tem runInTransaction; `q.bind(escalar)` não funciona (só
-//    `q.bind({nome: valor})`); `.one()` e `.all()` estouram 500.
-//  - Por isso o INSERT é montado com literais escapados + `.execute()`.
+// NOTAS DE RUNTIME (goja), aprendidas na marra:
+//  - `$app.db()` não tem runInTransaction;
+//  - `q.bind(escalar)` não funciona (só `q.bind({nome: valor})`);
+//  - `.one()` e `.all()` estouram 500 — somente `.execute()` é confiável.
 routerAdd(
   'POST',
   '/backend/v1/cnpj/carga',
@@ -49,20 +51,32 @@ routerAdd(
     const BLOCO = 250
 
     try {
-      let partes = []
+      let bases = []
 
       const enviar = () => {
-        if (partes.length === 0) return
-        // INSERT ... SELECT ... WHERE NOT EXISTS: entra só o CNPJ básico que
-        // ainda não existe na base (idempotente sem depender do índice único,
-        // que aqui é NULL).
+        if (bases.length === 0) return
+        // Um VALUES por bloco; o NOT EXISTS usa o próprio VALUES como origem,
+        // evitando repetir o SELECT para cada linha.
+        const valores = []
+        for (let i = 0; i < bases.length; i++) {
+          const b = bases[i]
+          valores.push(
+            "('" +
+              esc($security.randomString(15)) +
+              "','" +
+              b.basico +
+              "',NULL,'" +
+              esc(b.razao) +
+              "')",
+          )
+        }
         const sql =
           'INSERT INTO cnpj_empresas (id, cnpj_basico, cnpj_completo, razao_social) ' +
-          'SELECT ' +
-          partes.join(' UNION ALL SELECT ') +
-          ' WHERE 1'
+          'SELECT column1, column2, column3, column4 FROM (VALUES ' +
+          valores.join(',') +
+          ') WHERE NOT EXISTS (SELECT 1 FROM cnpj_empresas t WHERE t.cnpj_basico = column2)'
         $app.db().newQuery(sql).execute()
-        partes = []
+        bases = []
       }
 
       for (let i = 0; i < linhas.length; i++) {
@@ -76,22 +90,9 @@ routerAdd(
           .replace(/\|/g, ' ')
           .trim()
         if (basico.length !== 8 || !razao) continue
-
-        const id = esc($security.randomString(15))
-        // cnpj_completo NULL: é linha de empresa, não de estabelecimento.
-        partes.push(
-          "SELECT '" +
-            id +
-            "' AS id, '" +
-            basico +
-            "' AS cnpj_basico, NULL AS cnpj_completo, '" +
-            esc(razao.slice(0, 250)) +
-            "' AS razao_social WHERE NOT EXISTS (SELECT 1 FROM cnpj_empresas WHERE cnpj_basico = '" +
-            basico +
-            "')",
-        )
+        bases.push({ basico: basico, razao: razao.slice(0, 250) })
         enviados++
-        if (partes.length >= BLOCO) enviar()
+        if (bases.length >= BLOCO) enviar()
       }
       enviar()
     } catch (err) {
