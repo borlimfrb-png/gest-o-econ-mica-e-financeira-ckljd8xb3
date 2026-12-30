@@ -105,18 +105,15 @@ export default function PlanoContas() {
   const { user } = useAuth()
   const { selectedEmpresaId } = useFilter()
 
-  // Perfis autorizados a editar o plano de contas: admin, empresa, financeiro (cliente e comercial são somente leitura)
   const isCliente = user?.role === 'cliente'
   const isComercial = user?.role === 'comercial'
   const podeEditar = !isCliente && !isComercial
 
-  // Empresa ativa efetiva: garante envio do ID tanto para admin quanto para perfis empresa/financeiro
   const effectiveEmpresaId =
     (selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-') ? selectedEmpresaId : '') ||
     user?.empresa ||
     ''
 
-  // Dados principais
   const [contas, setContas] = useState<ContaRecord[]>([])
   const [centros, setCentros] = useState<CentroRecord[]>([])
   const [empresas, setEmpresas] = useState<EmpresaRecord[]>([])
@@ -124,11 +121,9 @@ export default function PlanoContas() {
   const [tiposDespesa, setTiposDespesa] = useState<TipoDespesaRecord[]>([])
   const [loading, setLoading] = useState(true)
 
-  // Filtros
   const [busca, setBusca] = useState('')
   const [filtroCentro, setFiltroCentro] = useState<string>('todos')
 
-  // Modais de ações
   const [modalNovaContaOpen, setModalNovaContaOpen] = useState(false)
   const [modalModeloPadraoOpen, setModalModeloPadraoOpen] = useState(false)
   const [modalImportarOpen, setModalImportarOpen] = useState(false)
@@ -137,7 +132,6 @@ export default function PlanoContas() {
   const [modalLoteCodigosOpen, setModalLoteCodigosOpen] = useState(false)
   const [modalRenumerarOpen, setModalRenumerarOpen] = useState(false)
 
-  // Edição e Exclusão
   const [editOpen, setEditOpen] = useState(false)
   const [editingConta, setEditingConta] = useState<ContaRecord | null>(null)
   const [editForm, setEditForm] = useState<ContaEdicaoForm>(EMPTY_FORM)
@@ -148,7 +142,6 @@ export default function PlanoContas() {
   const [toDeleteConta, setToDeleteConta] = useState<ContaRecord | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  // Drag & drop otimista
   const [ordemIds, setOrdemIds] = useState<string[] | null>(null)
   const [centroOverride, setCentroOverride] = useState<Record<string, string | null>>({})
   const [dragId, setDragId] = useState<string | null>(null)
@@ -170,9 +163,6 @@ export default function PlanoContas() {
         tiposDespesaService.getAll(opts).catch(() => []),
       ])
 
-      // Consolidação de contas: se há vínculos em plano_contas para a empresa ativa,
-      // garantimos que todas as contas referenciadas pelos vínculos estejam na lista
-      // mesmo que a conta não possua o campo empresa preenchido diretamente.
       const contasMap = new Map<string, ContaRecord>()
       for (const c of contasDiretas) {
         contasMap.set(c.id, c)
@@ -209,7 +199,6 @@ export default function PlanoContas() {
     loadData()
   }, [loadData])
 
-  // Escuta atualizações de outras telas
   useEffect(() => {
     const handleAtualizado = () => {
       loadData()
@@ -250,7 +239,6 @@ export default function PlanoContas() {
     return m
   }, [tiposDespesa])
 
-  // Centros ordenados segundo a regra compararCentroTipoConta (mesma da DRE Gerencial)
   const centrosOrdenados = useMemo(() => {
     return [...centros].sort((a, b) =>
       compararCentroTipoConta(
@@ -270,7 +258,6 @@ export default function PlanoContas() {
     )
   }, [centros])
 
-  // Mapa de vínculo conta -> id do centro a partir de plano_contas
   const vinculoCentroPorConta = useMemo(() => {
     const map = new Map<string, string>()
     for (const p of planoContasRecords) {
@@ -283,7 +270,6 @@ export default function PlanoContas() {
     return map
   }, [planoContasRecords])
 
-  // Mapa de vínculo conta -> TipoDespesaRecord a partir de plano_contas
   const tipoDespesaPorConta = useMemo(() => {
     const map = new Map<string, TipoDespesaRecord>()
     for (const p of planoContasRecords) {
@@ -301,8 +287,6 @@ export default function PlanoContas() {
     return map
   }, [planoContasRecords, tipoDespesaMap])
 
-  // Contas com centro efetivo (vínculo plano_contas prioritário com fallback para conta.centro)
-  // e suporte ao override otimista do drag & drop
   const contasComOverride = useMemo<ContaRecord[]>(() => {
     const temVinculosPlano = planoContasRecords.length > 0
 
@@ -337,7 +321,6 @@ export default function PlanoContas() {
     return lista
   }, [contasComOverride, ordemIds])
 
-  // Agrupamento completo por centro de custo (na ordem da sequência de centros)
   const todosGruposCentros = useMemo(() => {
     const mapa = new Map<string, ContaRecord[]>()
     for (const c of contasOrdenadas) {
@@ -349,7 +332,6 @@ export default function PlanoContas() {
 
     const resultado: GrupoCentroItem[] = []
 
-    // 1. Centros cadastrados ordenados (mantém todos os centros, mesmo vazios)
     for (const c of centrosOrdenados) {
       resultado.push({
         centroId: c.id,
@@ -360,7 +342,6 @@ export default function PlanoContas() {
       })
     }
 
-    // 2. Contas sem centro de custo (ficam no final)
     const contasSemCentro = mapa.get('') || []
     if (contasSemCentro.length > 0) {
       resultado.push({
@@ -375,13 +356,11 @@ export default function PlanoContas() {
     return resultado
   }, [centrosOrdenados, contasOrdenadas])
 
-  // Grupos filtrados pelo Seletor de Centro e Busca
   const gruposFiltrados = useMemo(() => {
     const q = busca.trim().toLowerCase()
 
     let base = todosGruposCentros
 
-    // Filtro por seletor de centro de custo
     if (filtroCentro !== 'todos') {
       if (filtroCentro === 'sem_centro') {
         base = base.filter((g) => g.centroId === null)
@@ -390,7 +369,6 @@ export default function PlanoContas() {
       }
     }
 
-    // Filtro por texto de busca (nome ou código da conta)
     if (q) {
       base = base
         .map((g) => ({
@@ -413,7 +391,6 @@ export default function PlanoContas() {
     return gruposFiltrados.reduce((acc, g) => acc + g.contas.length, 0)
   }, [gruposFiltrados])
 
-  // Drag & drop handlers
   const podeArrastar = podeEditar && !busca.trim() && !salvandoOrdem
 
   const limparArrasto = () => {
@@ -456,7 +433,6 @@ export default function PlanoContas() {
       if (trocouCentro) {
         await contasService.update(movida.id, { centro: centroNovo })
 
-        // Se houver registro de plano_contas para a conta (empresa ativa), atualiza o centro desse vínculo
         const registroPlano = planoContasRecords.find(
           (p) => (p.conta || p.expand?.conta?.id) === movida.id,
         )
@@ -524,7 +500,6 @@ export default function PlanoContas() {
       await contasService.reordenar(ids)
       await contasService.update(movida.id, { centro: centroNovo })
 
-      // Se houver registro de plano_contas para a conta (empresa ativa), atualiza o centro desse vínculo
       const registroPlano = planoContasRecords.find(
         (p) => (p.conta || p.expand?.conta?.id) === movida.id,
       )
@@ -556,7 +531,6 @@ export default function PlanoContas() {
     }
   }
 
-  // Abrir edição da conta
   const openEdit = (c: ContaRecord) => {
     if (isCliente) return
     setEditingConta(c)
@@ -608,7 +582,6 @@ export default function PlanoContas() {
         nao_exibir_em_nada: editForm.nao_exibir_em_nada,
       })
 
-      // Se houver registro de plano_contas para a conta, atualiza o centro e tipo_despesa no vínculo também
       const registroPlano = planoContasRecords.find(
         (p) => (p.conta || p.expand?.conta?.id) === editingConta.id,
       )
@@ -618,7 +591,6 @@ export default function PlanoContas() {
           tipo_despesa: editForm.tipo_despesa || '',
         })
       } else if (editForm.centro) {
-        // Se ainda não existia vínculo em plano_contas para a empresa ativa, cria agora
         await planoContasService.create({
           empresa: effectiveEmpresaId || undefined,
           conta: editingConta.id,
@@ -683,7 +655,6 @@ export default function PlanoContas() {
     }
   }
 
-  // Exportação CSV na mesma ordem da listagem filtrada
   const handleExportCsv = () => {
     const dataStr = new Date().toISOString().slice(0, 10)
     const safeEmpresa = selectedEmpresa?.nome
@@ -761,7 +732,6 @@ export default function PlanoContas() {
 
   return (
     <div className="space-y-6 p-4 md:p-6 max-w-7xl mx-auto">
-      {/* ============ CABEÇALHO DA TELA ============ */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2.5">
@@ -873,11 +843,9 @@ export default function PlanoContas() {
         </div>
       </div>
 
-      {/* ============ BARRA DE FILTROS & SELETOR DE CENTRO ============ */}
       <Card className="shadow-xs border-slate-200 bg-white">
         <CardContent className="p-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
-            {/* Seletor de Centro de Custo */}
             <div className="lg:col-span-5 space-y-1">
               <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
                 <Filter className="w-3.5 h-3.5 text-blue-600" />
@@ -912,7 +880,6 @@ export default function PlanoContas() {
               </Select>
             </div>
 
-            {/* Campo de Busca textual */}
             <div className="lg:col-span-5 space-y-1">
               <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1.5">
                 <Search className="w-3.5 h-3.5 text-slate-500" />
@@ -929,7 +896,6 @@ export default function PlanoContas() {
               </div>
             </div>
 
-            {/* Botão de Limpar / Recarregar */}
             <div className="lg:col-span-2 flex items-end gap-2 pt-1 lg:pt-5">
               {(filtroCentro !== 'todos' || busca) && (
                 <Button
@@ -959,7 +925,6 @@ export default function PlanoContas() {
         </CardContent>
       </Card>
 
-      {/* ============ LISTAGEM AGRUPADA POR CENTRO DE CUSTO ============ */}
       <Card className="shadow-xs border-slate-200 bg-white">
         <CardHeader className="pb-3 border-b border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1029,7 +994,6 @@ export default function PlanoContas() {
                       isTargetCentro && 'bg-blue-50/60 ring-2 ring-blue-400',
                     )}
                   >
-                    {/* Cabeçalho do Grupo (Centro de Custo) */}
                     <div className="bg-slate-50/90 px-4 py-2.5 flex items-center justify-between border-b border-slate-200">
                       <div className="flex items-center gap-2">
                         <Folder className="w-4 h-4 text-blue-700 shrink-0" />
@@ -1048,7 +1012,6 @@ export default function PlanoContas() {
                       </Badge>
                     </div>
 
-                    {/* Tabela de Contas deste Centro */}
                     <DoubleHorizontalScroll>
                       <table className="w-full text-left text-xs border-collapse">
                         <thead>
@@ -1240,7 +1203,6 @@ export default function PlanoContas() {
         </CardContent>
       </Card>
 
-      {/* ============ MODAL RÁPIDO DE NOVA CONTA ============ */}
       {podeEditar && (
         <ModalQuickRegisterConta
           open={modalNovaContaOpen}
@@ -1254,8 +1216,6 @@ export default function PlanoContas() {
               : undefined
           }
           onSuccess={async (novoPlano) => {
-            // Se o novo plano de contas foi criado sem empresa e temos empresa ativa,
-            // garantimos que o vínculo seja associado à empresa ativa
             if (novoPlano && effectiveEmpresaId && !novoPlano.empresa) {
               try {
                 await planoContasService.update(novoPlano.id, { empresa: effectiveEmpresaId })
@@ -1270,7 +1230,6 @@ export default function PlanoContas() {
         />
       )}
 
-      {/* ============ DIÁLOGO GRANDE DE EDIÇÃO DA CONTA ============ */}
       <DialogEditarConta
         open={editOpen}
         onOpenChange={setEditOpen}
@@ -1303,7 +1262,6 @@ export default function PlanoContas() {
         }}
       />
 
-      {/* ============ MODAL DE CONFIRMAÇÃO DE EXCLUSÃO ============ */}
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent className="bg-white">
           <AlertDialogHeader>
@@ -1331,7 +1289,6 @@ export default function PlanoContas() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* ============ MODAL COPIAR MODELO PADRÃO ============ */}
       <ModalCopiarModeloPadrao
         open={modalModeloPadraoOpen}
         onOpenChange={setModalModeloPadraoOpen}
@@ -1340,7 +1297,6 @@ export default function PlanoContas() {
         onSuccess={loadData}
       />
 
-      {/* ============ MODAL IMPORTAR PLANO DE CONTAS ============ */}
       <ModalImportarPlanoContas
         open={modalImportarOpen}
         onOpenChange={setModalImportarOpen}
@@ -1349,7 +1305,6 @@ export default function PlanoContas() {
         onSuccess={loadData}
       />
 
-      {/* ============ MODAL COPIAR PLANO ENTRE EMPRESAS ============ */}
       <ModalCopiarPlanoEmpresas
         open={modalCopiarEmpresasOpen}
         onOpenChange={setModalCopiarEmpresasOpen}
@@ -1358,7 +1313,6 @@ export default function PlanoContas() {
         onSuccess={loadData}
       />
 
-      {/* ============ MODAL COMPARAR PLANOS DE CONTAS ============ */}
       <ModalCompararPlanos
         open={modalCompararOpen}
         onOpenChange={setModalCompararOpen}
@@ -1366,7 +1320,6 @@ export default function PlanoContas() {
         empresaInicialId={selectedEmpresaId}
       />
 
-      {/* ============ MODAL EDIÇÃO EM LOTE DE CÓDIGOS ============ */}
       <ModalEdicaoLoteCodigos
         open={modalLoteCodigosOpen}
         onOpenChange={setModalLoteCodigosOpen}
@@ -1382,6 +1335,7 @@ export default function PlanoContas() {
         onOpenChange={setModalRenumerarOpen}
         empresaId={effectiveEmpresaId}
         empresaNome={selectedEmpresa?.nome}
+        totalContas={contas.length}
         onConcluido={loadData}
       />
     </div>
