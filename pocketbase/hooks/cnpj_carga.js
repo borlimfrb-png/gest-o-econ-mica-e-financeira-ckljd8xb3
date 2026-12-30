@@ -2,20 +2,18 @@
 //
 // POST /backend/v1/cnpj/carga  { linhas: "cnpj_basico|razao_social" }
 //
-// Grava em cnpj_empresas: cnpj_basico (8 dígitos) + razão social. O
-// estabelecimento (14 dígitos, fantasia e endereço) vive em
-// cnpj_estabelecimentos, carregado por cnpj_carga_estab.js.
+// Grava em cnpj_empresas: cnpj_basico (texto de 8 dígitos, preserva zeros à
+// esquerda) + basico_num (o mesmo valor como inteiro) + razão social.
 //
-// POR QUE INSERT OR IGNORE E NÃO NOT EXISTS (corrigido em 30/12/2026):
-// a primeira versão usava `WHERE NOT EXISTS (SELECT 1 FROM cnpj_empresas t
-// WHERE t.cnpj_basico = column2)`, comparando com uma coluna vinda de VALUES.
-// O SQLite não usava o índice nessa comparação e varria a tabela inteira para
-// CADA linha do lote. Medido: um lote de 20.000 duplicados levava 59 s, contra
-// 0,9 s para 2.000 inserções novas — a carga ficava quadrática e inviável.
+// POR QUE EXISTE O CAMPO NUMÉRICO (medido em 30/12/2026):
+// Com o índice único apenas sobre o texto `cnpj_basico`, o `INSERT OR IGNORE`
+// não aproveitava o índice e varria a tabela para cada linha do lote. Um lote de
+// 20.000 linhas com 5,4 milhões de registros levava 45 a 59 s — carga
+// quadrática, ~8 horas para São Paulo inteiro. O índice único foi movido para
+// `basico_num` (migração 0139): comparação de inteiro em B-tree é logarítmica e
+// o conflito passa a ser detectado pelo índice.
 //
-// Com `INSERT OR IGNORE` sobre cnpj_basico, que tem índice UNIQUE, o conflito é
-// detectado pelo próprio índice, em tempo constante por linha. Carga medida:
-// 20.000 linhas em ~0,4 s.
+// Nada aqui usa `WHERE NOT EXISTS`: essa forma também varria a tabela.
 //
 // NOTAS DE RUNTIME (goja), aprendidas na marra:
 //  - `$app.db()` não tem runInTransaction;
@@ -52,7 +50,7 @@ routerAdd(
       const enviar = () => {
         if (partes.length === 0) return
         const sql =
-          'INSERT OR IGNORE INTO cnpj_empresas (id, cnpj_basico, razao_social) VALUES ' +
+          'INSERT OR IGNORE INTO cnpj_empresas (id, cnpj_basico, basico_num, razao_social) VALUES ' +
           partes.join(',')
         $app.db().newQuery(sql).execute()
         partes = []
@@ -70,12 +68,15 @@ routerAdd(
           .trim()
         if (basico.length !== 8 || !razao) continue
 
+        // basico_num sem aspas: vai como número para o SQLite.
         partes.push(
           "('" +
             esc($security.randomString(15)) +
             "','" +
             basico +
-            "','" +
+            "'," +
+            parseInt(basico, 10) +
+            ",'" +
             esc(razao.slice(0, 250)) +
             "')",
         )
