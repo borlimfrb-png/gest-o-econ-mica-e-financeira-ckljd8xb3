@@ -1,19 +1,25 @@
 /**
- * Hook central do módulo Financeiro: carrega as contas usadas nos títulos
- * (despesa/saída para pagar; receita/entrada para receber), centros de custo,
- * títulos e baixas das empresas ativas (FilterContext), com realtime.
+ * Hook central do módulo Financeiro: carrega as contas usadas nos títulos,
+ * centros de custo, títulos e baixas das empresas ativas (FilterContext), com
+ * realtime.
  *
- * REESCRITA DE 30/12/2026 — a tela "saía" ao abrir a busca do plano de contas.
- * Causa medida no log do servidor: `GET /api/collections/plano_contas/records
- * ?expand=conta` levava ~22 SEGUNDOS no plano de uma empresa grande (o expand
- * de cada registro de plano obriga o backend a resolver a conta um a um), e a
- * tela ficava travada nesse intervalo; qualquer re-render nesse meio tempo
- * (realtime, foco de diálogo) descartava o modal aberto.
+ * HISTÓRICO DE 30/12/2026 — dois defeitos no mesmo ponto:
  *
- * Agora a lista de contas vem de UMA consulta em `contas` (que já tem código,
- * nome e tipo — é dela que saem os nomes exibidos), sem expand e sem paginar
- * centenas de vínculos. O vínculo `plano_contas` não é mais necessário para
- * montar o seletor; o centro sugerido é lido sob demanda pela tela do título.
+ * 1. "A tela sai ao abrir a busca do plano de contas". Causa medida no log do
+ *    servidor: `GET /api/collections/plano_contas/records?expand=conta` levava
+ *    ~22 SEGUNDOS (o expand resolve a conta registro a registro) e travava a
+ *    tela; qualquer re-render nesse intervalo descartava o modal aberto.
+ *
+ * 2. A primeira tentativa de acelerar passou a devolver o ID DA CONTA como se
+ *    fosse o id do vínculo do plano — e o POST de titulos_pagar virou 400
+ *    ("Failed to create record"), porque a coleção exige um registro de
+ *    `plano_contas`. O id devolvido aqui É o do plano_contas, sempre.
+ *
+ * A solução final lê as DUAS coleções sem expand (baratas) e junta em memória:
+ *   - `plano_contas`: id, conta, centro, tipo_despesa (é o vínculo que o título
+ *     grava);
+ *   - `contas`: id, codigo, nome, tipo (é de onde saem código e nome exibidos).
+ * Nenhum expand, nenhuma consulta de 22 segundos, e o id continua correto.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
@@ -27,9 +33,12 @@ import {
 } from '@/services/titulosService'
 
 export interface ContaPlanoOpcao {
+  /** ID do registro em `plano_contas` — é o que o título grava em plano_conta. */
   id: string
   codigo: string
   nome: string
+  /** Centro de custo do vínculo, quando houver (sugestão para o título). */
+  centro?: string
 }
 
 export interface CentroOpcao {
@@ -44,38 +53,60 @@ function filtroEmpresas(idsEmpresas: string[]): string {
 /**
  * Contas do Plano de Contas para o seletor do título.
  *
- * Lê a coleção `contas` (1 requisição, sem expand) e separa por tipo:
- * despesa/saída para títulos a pagar, receita/entrada para a receber. A conta
- * do plano é OBRIGATÓRIA ao salvar; se a heurística não classificar nenhum
- * registro, devolve TODAS as contas em vez de uma lista vazia — sem opções o
- * seletor fica em branco e o título nunca é gravado (foi o defeito de
- * 30/12/2026: o boleto era lido e o salvamento bloqueado pela validação).
+ * Devolve o par (vínculo do plano → dado da conta) já resolvido no cliente.
+ * Separa por tipo: despesa/saída para títulos a pagar, receita/entrada para a
+ * receber. A conta é OBRIGATÓRIA ao salvar; se a heurística não classificar
+ * nada, devolve TODOS os vínculos em vez de lista vazia — sem opções o seletor
+ * fica em branco e o título nunca é gravado.
  */
 export async function carregarContasPlano(
   empresasIds: string[],
   tipo: TipoTitulo,
 ): Promise<ContaPlanoOpcao[]> {
-  const registros = await fetchAllRecords<Record<string, any>>('contas', {
-    filter: filtroEmpresas(empresasIds),
-    fields: 'id,codigo,nome,tipo,ordem',
-  }).catch(() => [] as Record<string, any>[])
+  const [vinculos, contas] = await Promise.all([
+    fetchAllRecords<Record<string, any>>('plano_contas', {
+      filter: filtroEmpresas(empresasIds),
+      fields: 'id,conta,centro,tipo_despesa,codigo,descricao',
+    }).catch(() => [] as Record<string, any>[]),
+    fetchAllRecords<Record<string, any>>('contas', {
+      filter: filtroEmpresas(empresasIds),
+      fields: 'id,codigo,nome,tipo',
+    }).catch(() => [] as Record<string, any>[]),
+  ])
 
-  const ehDespesa = (r: Record<string, any>): boolean => {
-    const t = (r.tipo || '').toString().toLowerCase()
-    if (!t) return false
-    return /desp|custo|saida|debito/.test(t)
+  if (!vinculos.length) return []
+
+  const porConta = new Map<string, Record<string, any>>()
+  for (const c of contas) porConta.set(c.id, c)
+
+  const ehDespesa = (contaId: string): boolean => {
+    const conta = porConta.get(contaId)
+    const t = (conta?.tipo || '').toString().toLowerCase()
+    if (t) return /desp|custo|saida|debito/.test(t)
+    // Sem tipo na conta: heurística pelo código do plano (padrão 1.x ativo).
+    const codigo = ((conta?.codigo || '').toString() || '').trim()
+    if (/^1/.test(codigo)) return false
+    if (/^[2345]/.test(codigo)) return true
+    return false
   }
 
-  const elegiveis = registros.filter((r) => (tipo === 'pagar' ? ehDespesa(r) : !ehDespesa(r)))
-  const lista = elegiveis.length ? elegiveis : registros
+  const opcoes: ContaPlanoOpcao[] = vinculos.map((v) => {
+    const conta = porConta.get(v.conta)
+    return {
+      id: v.id,
+      codigo: (conta?.codigo || v.codigo || '').toString(),
+      nome: (conta?.nome || v.descricao || 'Sem nome').toString(),
+      centro: v.centro || undefined,
+    }
+  })
 
-  return lista
-    .map((r) => ({
-      id: r.id,
-      codigo: (r.codigo || '').toString(),
-      nome: (r.nome || r.descricao || 'Sem nome').toString(),
-    }))
-    .sort((a, b) => a.codigo.localeCompare(b.codigo))
+  const elegiveis = opcoes.filter((o) => {
+    const contaId = vinculos.find((v) => v.id === o.id)?.conta
+    return tipo === 'pagar' ? ehDespesa(contaId) : !ehDespesa(contaId)
+  })
+
+  const lista = elegiveis.length ? elegiveis : opcoes
+  return lista.sort((a, b) => a.codigo.localeCompare(b.codigo))
 }
 
 export async function carregarCentros(empresasIds: string[]): Promise<CentroOpcao[]> {
@@ -113,7 +144,7 @@ export function useTitulosFinanceiro(
   useRealtimeDebounced('baixas_titulos', () => recarregar())
 
   // Chave estável: empresasIds é recriado a cada render do FilterContext, e
-  // usá-lo direto no array de dependências recarregava a tela sem parar.
+  // usá-lo direto nas dependências recarregava a tela sem parar.
   const idsKey = empresasIds.join('|')
 
   useEffect(() => {
