@@ -2,24 +2,16 @@
 //
 // POST /backend/v1/cnpj/carga  { linhas: "cnpj_basico|razao_social" }
 //
-// MODELAGEM (corrigida em 30/12/2026): a coleção cnpj_empresas guarda DOIS tipos
-// de linha, distinguidos pelo preenchimento de cnpj_completo:
+// Grava na coleção cnpj_empresas, que guarda só o que é de empresa:
+// cnpj_basico (8 dígitos) + razão social. O estabelecimento (CNPJ de 14 dígitos,
+// fantasia e endereço) vive em cnpj_estabelecimentos, carregado pelo hook
+// cnpj_carga_estab.js.
 //
-//   EMPRESA         → cnpj_basico (8), cnpj_completo NULL, razao_social.
-//                     Vem do arquivo EMPRESAS.
-//   ESTABELECIMENTO → cnpj_completo (14), cnpj_basico (8), nome_fantasia,
-//                     situacao, CNAE e endereço. Vem de ESTABELECIMENTOS.
+// Separar as duas era necessário: a primeira versão guardava tudo numa tabela e
+// o campo de CNPJ completo, obrigatório, impedia gravar as linhas de empresa.
 //
-// A primeira versão gravava o CNPJ básico também em cnpj_completo e por isso a
-// consulta por 14 dígitos nunca encontrava nada. O índice UNIQUE em
-// cnpj_completo aceita vários NULLs no SQLite, então as linhas de empresa
-// convivem sem conflito.
-//
-// Idempotência: `INSERT OR IGNORE` não protege linha com NULL. Cada bloco leva a
-// cláusula `WHERE NOT EXISTS (...)` com o VALUES conforme a sintaxe do SQLite —
-// `INSERT INTO t (cols) SELECT * FROM (VALUES (...),(...)) WHERE NOT EXISTS`.
-// NÃO existe coluna `criado`/`alterado` no INSERT: são autodate, preenchidas pelo
-// PocketBase; passá-las pelo SQL quebra.
+// Idempotência: a cada bloco, o NOT EXISTS sobre cnpj_basico evita duplicar
+// quando o mesmo arquivo é carregado duas vezes.
 //
 // NOTAS DE RUNTIME (goja), aprendidas na marra:
 //  - `$app.db()` não tem runInTransaction;
@@ -55,24 +47,16 @@ routerAdd(
 
       const enviar = () => {
         if (bases.length === 0) return
-        // Um VALUES por bloco; o NOT EXISTS usa o próprio VALUES como origem,
-        // evitando repetir o SELECT para cada linha.
         const valores = []
         for (let i = 0; i < bases.length; i++) {
           const b = bases[i]
           valores.push(
-            "('" +
-              esc($security.randomString(15)) +
-              "','" +
-              b.basico +
-              "',NULL,'" +
-              esc(b.razao) +
-              "')",
+            "('" + esc($security.randomString(15)) + "','" + b.basico + "','" + esc(b.razao) + "')",
           )
         }
         const sql =
-          'INSERT INTO cnpj_empresas (id, cnpj_basico, cnpj_completo, razao_social) ' +
-          'SELECT column1, column2, column3, column4 FROM (VALUES ' +
+          'INSERT INTO cnpj_empresas (id, cnpj_basico, razao_social) ' +
+          'SELECT column1, column2, column3 FROM (VALUES ' +
           valores.join(',') +
           ') WHERE NOT EXISTS (SELECT 1 FROM cnpj_empresas t WHERE t.cnpj_basico = column2)'
         $app.db().newQuery(sql).execute()

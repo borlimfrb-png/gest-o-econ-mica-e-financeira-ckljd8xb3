@@ -1,15 +1,16 @@
 // Consulta de CNPJ pela base local (dados abertos da Receita Federal).
 //
 // Rota: GET /backend/v1/cnpj/local/consultar?cnpj=00000000000191
-// Caminho proprio porque /backend/v1/cnpj/consultar ja e o da integracao Serpro.
+// Caminho próprio porque /backend/v1/cnpj/consultar já é o da integração Serpro.
 //
-// ACHADO DE RUNTIME (30/12/2026), que custou varias tentativas: no JSVM do
-// PocketBase 0.22, `$app.db().newQuery(...).one()` e `.all()` estouram 500
-// ("Invalid variable type: must be a pointer" / erro generico do router). O que
-// funciona e `.execute()` combinado com `$app.findRecordsByFilter`, que ja
-// devolve registros tipados. Entao: a LEITURA usa o ORM ($app.findRecordsByFilter),
-// que e estavel; a ESCRITA em massa usa SQL com .execute(), que tambem funciona
-// (medido: 20.000 linhas em 394 ms).
+// Junta as duas coleções da base local:
+//   cnpj_empresas         → razão social, pelo CNPJ básico (8 dígitos)
+//   cnpj_estabelecimentos → fantasia, situação, CNAE e endereço, pelo CNPJ de 14
+//
+// A leitura usa $app.findRecordsByFilter (ORM), não SQL: no JSVM do PocketBase
+// 0.22 o `.one()` e o `.all()` do driver estouram 500 (medido em 30/12/2026), e
+// só `.execute()` é confiável — por isso a escrita em massa usa SQL e a leitura
+// usa o ORM.
 routerAdd(
   'GET',
   '/backend/v1/cnpj/local/consultar',
@@ -23,34 +24,32 @@ routerAdd(
     if (cnpj.length !== 14) {
       return e.json(400, { sucesso: false, erro: 'Informe os 14 digitos do CNPJ.' })
     }
-
     const base = cnpj.substring(0, 8)
 
-    // 1) CNPJ completo (estabelecimento exato).
-    let registro = null
+    // 1. Estabelecimento exato (complementa com a razão social da empresa).
+    let estab = null
     try {
-      const achados = $app.findRecordsByFilter('cnpj_empresas', 'cnpj_completo = {:c}', '', 1, 0, {
-        c: cnpj,
-      })
-      if (achados.length > 0) registro = achados[0]
+      const achados = $app.findRecordsByFilter(
+        'cnpj_estabelecimentos',
+        'cnpj_completo = {:c}',
+        '',
+        1,
+        0,
+        { c: cnpj },
+      )
+      if (achados.length > 0) estab = achados[0]
     } catch (_) {}
 
-    // 2) Sem o estabelecimento: pelo prefixo da empresa (matriz ja carregada).
-    if (!registro) {
-      try {
-        const porBase = $app.findRecordsByFilter(
-          'cnpj_empresas',
-          'cnpj_basico = {:b}',
-          'cnpj_completo',
-          1,
-          0,
-          { b: base },
-        )
-        if (porBase.length > 0) registro = porBase[0]
-      } catch (_) {}
-    }
+    // 2. Razão social da empresa (pelo básico).
+    let empresa = null
+    try {
+      const achadas = $app.findRecordsByFilter('cnpj_empresas', 'cnpj_basico = {:b}', '', 1, 0, {
+        b: base,
+      })
+      if (achadas.length > 0) empresa = achadas[0]
+    } catch (_) {}
 
-    if (!registro) {
+    if (!estab && !empresa) {
       return e.json(404, {
         sucesso: false,
         base: 'local',
@@ -58,9 +57,10 @@ routerAdd(
       })
     }
 
-    const txt = (campo) => {
+    const txt = (rec, campo) => {
+      if (!rec) return ''
       try {
-        return registro.getString(campo) || ''
+        return rec.getString(campo) || ''
       } catch (_) {
         return ''
       }
@@ -69,21 +69,22 @@ routerAdd(
     return e.json(200, {
       sucesso: true,
       base: 'local',
+      // `parcial` avisa a tela: achamos a empresa, mas não o estabelecimento
+      // exato (a carga de estabelecimentos ainda não cobre este CNPJ).
+      parcial: !estab,
       dados: {
-        cnpj: txt('cnpj_completo') || cnpj,
-        cnpj_basico: txt('cnpj_basico'),
-        razao_social: txt('razao_social'),
-        nome_fantasia: txt('nome_fantasia'),
-        situacao: txt('situacao'),
-        cnae: txt('cnae'),
-        uf: txt('uf'),
-        municipio: txt('municipio'),
-        cep: txt('cep'),
-        logradouro: txt('logradouro'),
-        numero: txt('numero'),
-        bairro: txt('bairro'),
-        telefone: txt('telefone'),
-        email: txt('email'),
+        cnpj: cnpj,
+        cnpj_basico: base,
+        razao_social: txt(empresa, 'razao_social'),
+        nome_fantasia: txt(estab, 'nome_fantasia'),
+        situacao: txt(estab, 'situacao'),
+        cnae: txt(estab, 'cnae'),
+        uf: txt(estab, 'uf'),
+        municipio: txt(estab, 'municipio'),
+        cep: txt(estab, 'cep'),
+        logradouro: txt(estab, 'logradouro'),
+        numero: txt(estab, 'numero'),
+        bairro: txt(estab, 'bairro'),
       },
     })
   },

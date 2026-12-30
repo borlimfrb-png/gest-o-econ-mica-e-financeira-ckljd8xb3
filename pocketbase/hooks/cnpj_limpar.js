@@ -2,10 +2,9 @@
 //
 // POST /backend/v1/cnpj/limpar  { confirmar: true }
 //
-// Só admin. Existe porque o INSERT OR IGNORE não substitui um registro que já
-// está lá: quando um teste gravou a mesma chave com dado falso, a recarga real
-// era ignorada e a consulta continuava devolvendo o valor de teste. Para
-// recarregar, limpa e carrega de novo.
+// Só admin. Limpa as DUAS coleções da base local. Existe porque uma carga já
+// gravada não é substituída por outra (INSERT OR IGNORE / NOT EXISTS): para
+// recarregar depois de uma correção de formato, é preciso limpar antes.
 routerAdd(
   'POST',
   '/backend/v1/cnpj/limpar',
@@ -18,6 +17,9 @@ routerAdd(
     if (body.confirmar !== true) {
       return e.json(400, { sucesso: false, erro: 'Envie { "confirmar": true }.' })
     }
+    try {
+      $app.db().newQuery('DELETE FROM cnpj_estabelecimentos').execute()
+    } catch (_) {}
     try {
       $app.db().newQuery('DELETE FROM cnpj_empresas').execute()
     } catch (err) {

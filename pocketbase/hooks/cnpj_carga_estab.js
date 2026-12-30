@@ -1,14 +1,16 @@
-// Carga de ESTABELECIMENTOS (dados de contato/endereço) na base de CNPJ.
+// Carga de ESTABELECIMENTOS (dados de contato/endereço) da base aberta da Receita.
 //
-// Complementa cnpj_carga.js: aquele grava a razão social (arquivo EMPRESAS), e
-// este grava o que o cadastro de fornecedor usa de verdade — nome fantasia,
-// situação, CNAE, endereço e município (arquivo ESTABELECIMENTOS).
+// POST /backend/v1/cnpj/carga-estab
+//   { linhas: "cnpj|basico|fantasia|situacao|cnae|logradouro|numero|bairro|cep|uf|municipio" }
 //
-// POST /backend/v1/cnpj/carga-estab  { linhas: "cnpj|basico|fantasia|situacao|cnae|logradouro|numero|bairro|cep|uf|municipio" }
+// Grava em cnpj_estabelecimentos (CNPJ de 14 dígitos). A razão social fica em
+// cnpj_empresas, ligada pelo CNPJ básico — a consulta junta as duas.
 //
-// Estratégia: UPDATE do registro existente pelo cnpj_completo; se não existir
-// (estabelecimento de empresa que não está na base), INSERT. O UPDATE usa
-// índice único, então é barato. Escapa aspas como no outro hook.
+// Idempotência: INSERT OR IGNORE pelo índice único de cnpj_completo; rodar o
+// mesmo arquivo duas vezes não duplica.
+//
+// NOTAS DE RUNTIME (goja): sem runInTransaction; `bind` só com objeto nomeado;
+// `.one()`/`.all()` estouram 500 — só `.execute()` é confiável.
 routerAdd(
   'POST',
   '/backend/v1/cnpj/carga-estab',
@@ -39,16 +41,10 @@ routerAdd(
 
       const enviar = () => {
         if (partes.length === 0) return
-        // UPSERT pelo índice único de cnpj_completo: atualiza o que existe e
-        // insere o que falta, numa única instrução por bloco.
         const sql =
-          'INSERT INTO cnpj_empresas ' +
-          '(id, cnpj_completo, cnpj_basico, razao_social, nome_fantasia, situacao, cnae, uf, municipio, cep, logradouro, numero, bairro) VALUES ' +
-          partes.join(',') +
-          ' ON CONFLICT(cnpj_completo) DO UPDATE SET ' +
-          'nome_fantasia=excluded.nome_fantasia, situacao=excluded.situacao, cnae=excluded.cnae, ' +
-          'uf=excluded.uf, municipio=excluded.municipio, cep=excluded.cep, ' +
-          'logradouro=excluded.logradouro, numero=excluded.numero, bairro=excluded.bairro'
+          'INSERT OR IGNORE INTO cnpj_estabelecimentos ' +
+          '(id, cnpj_completo, cnpj_basico, nome_fantasia, situacao, cnae, uf, municipio, cep, logradouro, numero, bairro) VALUES ' +
+          partes.join(',')
         $app.db().newQuery(sql).execute()
         partes = []
       }
@@ -61,10 +57,7 @@ routerAdd(
         const cnpj = String(c[0] || '').replace(/\D/g, '')
         const basico = String(c[1] || '').replace(/\D/g, '')
         if (cnpj.length !== 14 || basico.length !== 8) continue
-        // razao_social e obrigatoria no schema: usa o fantasia quando não houver
-        // (o UPDATE de um registro já existente mantém a razão real da EMPRESA).
-        const fantasia = esc(String(c[2] || '').slice(0, 250))
-        const razaoFallback = fantasia || 'SEM NOME FANTASIA'
+
         partes.push(
           "('" +
             esc($security.randomString(15)) +
@@ -73,9 +66,7 @@ routerAdd(
             "','" +
             basico +
             "','" +
-            razaoFallback +
-            "','" +
-            fantasia +
+            esc(String(c[2] || '').slice(0, 250)) +
             "','" +
             esc(String(c[3] || '').slice(0, 40)) +
             "','" +
