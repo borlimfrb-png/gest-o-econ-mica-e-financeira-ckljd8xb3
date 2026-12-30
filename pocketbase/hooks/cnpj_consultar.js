@@ -79,10 +79,21 @@ routerAdd(
       })
     }
 
+    // Ambiente do contrato: a demonstracao gratuita (30 dias ou 3.000
+    // consultas) responde em outro host. O segredo SERPRO_CNPJ_AMBIENTE aceita
+    // 'trial'/'demonstracao'; qualquer outro valor usa producao.
+    const ambiente = String($secrets.get('SERPRO_CNPJ_AMBIENTE') || '')
+      .toLowerCase()
+      .trim()
+    const trial = ambiente === 'trial' || ambiente === 'demonstracao' || ambiente === 'demo'
+    const base = trial
+      ? 'https://gateway.apiserpro.serpro.gov.br/consulta-cnpj-df-trial/v2/basica/'
+      : 'https://gateway.apiserpro.serpro.gov.br/consulta-cnpj-df/v2/basica/'
+
     let res = null
     try {
       res = $http.send({
-        url: 'https://gateway.apiserpro.serpro.gov.br/consulta-cnpj-df/v2/basica/' + cnpj,
+        url: base + cnpj,
         method: 'GET',
         headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
         timeout: 25,
