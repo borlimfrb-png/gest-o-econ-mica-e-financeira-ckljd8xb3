@@ -56,8 +56,12 @@ routerAdd(
 
       const enviar = () => {
         if (partes.length === 0) return
+        // INSERT OR REPLACE, e não OR IGNORE: quando já existe uma linha com o
+        // mesmo cnpj_basico, o IGNORE mantém a versão antiga (que pode estar
+        // vazia ou com nome provisório) e a razão social correta nunca entra.
+        // Com REPLACE a linha antiga é trocada pela nova, que é o desejado.
         const sql =
-          'INSERT OR IGNORE INTO cnpj_empresas (id, cnpj_basico, razao_social) VALUES ' +
+          'INSERT OR REPLACE INTO cnpj_empresas (id, cnpj_basico, razao_social) VALUES ' +
           partes.join(',')
         $app.db().newQuery(sql).execute()
         partes = []
