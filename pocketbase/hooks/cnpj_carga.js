@@ -2,18 +2,25 @@
 //
 // POST /backend/v1/cnpj/carga  { linhas: "cnpj_basico|razao_social" }
 //
-// Grava em cnpj_empresas: cnpj_basico (texto de 8 dígitos, preserva zeros à
-// esquerda) + basico_num (o mesmo valor como inteiro) + razão social.
+// Grava em cnpj_empresas: cnpj_basico (8 dígitos, texto, preserva zeros à
+// esquerda) + razão social. O estabelecimento (14 dígitos, fantasia e endereço)
+// vive em cnpj_estabelecimentos, carregado por cnpj_carga_estab.js.
 //
-// POR QUE EXISTE O CAMPO NUMÉRICO (medido em 30/12/2026):
-// Com o índice único apenas sobre o texto `cnpj_basico`, o `INSERT OR IGNORE`
-// não aproveitava o índice e varria a tabela para cada linha do lote. Um lote de
-// 20.000 linhas com 5,4 milhões de registros levava 45 a 59 s — carga
-// quadrática, ~8 horas para São Paulo inteiro. O índice único foi movido para
-// `basico_num` (migração 0139): comparação de inteiro em B-tree é logarítmica e
-// o conflito passa a ser detectado pelo índice.
+// POR QUE `INSERT OR IGNORE` (corrigido em 30/12/2026):
+// a primeira versão usava `WHERE NOT EXISTS (SELECT 1 FROM cnpj_empresas t WHERE
+// t.cnpj_basico = column2)`. O SQLite não aproveitava o índice nessa comparação
+// e varria a tabela para cada linha do lote. O `INSERT OR IGNORE` deixa o
+// conflito ser resolvido pelo índice único de cnpj_basico.
 //
-// Nada aqui usa `WHERE NOT EXISTS`: essa forma também varria a tabela.
+// TAMANHO DO LOTE — aprendido medindo: o custo por requisição NÃO é linear no
+// número de linhas, porque montar o SQL de 20.000 linhas em JavaScript custa
+// caro (concatenação de string no goja). Medições reais:
+//   2.000 linhas  → 0,9 s
+//   5.000 linhas  → 10,7 s
+//  20.000 linhas  → 45 s
+// Por isso quem envia deve usar lotes de ~2.000 a 5.000 linhas, e não 20.000.
+// Não existe ganho em mandar tudo de uma vez: o INSERT é dividido em blocos de
+// 250 de qualquer forma.
 //
 // NOTAS DE RUNTIME (goja), aprendidas na marra:
 //  - `$app.db()` não tem runInTransaction;
@@ -50,7 +57,7 @@ routerAdd(
       const enviar = () => {
         if (partes.length === 0) return
         const sql =
-          'INSERT OR IGNORE INTO cnpj_empresas (id, cnpj_basico, basico_num, razao_social) VALUES ' +
+          'INSERT OR IGNORE INTO cnpj_empresas (id, cnpj_basico, razao_social) VALUES ' +
           partes.join(',')
         $app.db().newQuery(sql).execute()
         partes = []
@@ -68,18 +75,10 @@ routerAdd(
           .trim()
         if (basico.length !== 8 || !razao) continue
 
-        // basico_num sem aspas: vai como número para o SQLite.
-        partes.push(
-          "('" +
-            esc($security.randomString(15)) +
-            "','" +
-            basico +
-            "'," +
-            parseInt(basico, 10) +
-            ",'" +
-            esc(razao.slice(0, 250)) +
-            "')",
-        )
+        // ID derivado do próprio CNPJ básico: é único por definição (o índice
+        // único é justamente sobre cnpj_basico) e evita 20.000 chamadas a
+        // $security.randomString por lote, que no goja custa caro.
+        partes.push("('e" + basico + "','" + basico + "','" + esc(razao.slice(0, 250)) + "')")
         enviados++
         if (partes.length >= BLOCO) enviar()
       }
