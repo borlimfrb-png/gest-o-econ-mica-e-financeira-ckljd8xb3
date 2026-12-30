@@ -38,7 +38,7 @@ migrate(
     app.save(col)
 
     // 2. Preenche o numérico a partir do texto existente.
-    $app
+    app
       .db()
       .newQuery(
         'UPDATE cnpj_empresas SET basico_num = CAST(cnpj_basico AS INTEGER) WHERE basico_num IS NULL',
