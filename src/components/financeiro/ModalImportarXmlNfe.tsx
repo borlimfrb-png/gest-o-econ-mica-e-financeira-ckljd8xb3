@@ -110,7 +110,12 @@ export function ModalImportarXmlNfe({
       carregarContasPlano(empresasIds, 'pagar').then((lista) => {
         if (!ativo) return
         setContas(lista)
-        setPlanoConta((atual) => atual || lista[0]?.id || '')
+        // NUNCA pre-selecionar a primeira conta: a lista vem em ordem de codigo
+        // e a primeira e uma despesa qualquer (na MEGA EPS, "Comissao sobre
+        // Vendas"). Comprar materia-prima e cair em comissao sem ninguem ver e
+        // erro que so aparece no fechamento. Fica vazio e o Importar so libera
+        // depois da escolha.
+        setPlanoConta('')
       })
     }
     return () => {
