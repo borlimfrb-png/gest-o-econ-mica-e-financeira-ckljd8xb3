@@ -79,10 +79,11 @@ routerAdd(
           .trim()
         if (basico.length !== 8 || !razao) continue
 
-        // ID derivado do próprio CNPJ básico: é único por definição (o índice
-        // único é justamente sobre cnpj_basico) e evita 20.000 chamadas a
-        // $security.randomString por lote, que no goja custa caro.
-        partes.push("('e" + basico + "','" + basico + "','" + esc(razao.slice(0, 250)) + "')")
+        // ID derivado do próprio CNPJ básico, preenchido até 15 caracteres:
+        // o PocketBase exige id de 15 chars, e um id curto faz o INSERT falhar
+        // em silêncio dentro do `execute()` (o erro não volta para o JS).
+        // "e" + 8 dígitos + "000000" = 15.
+        partes.push("('e" + basico + "000000','" + basico + "','" + esc(razao.slice(0, 250)) + "')")
         enviados++
         if (partes.length >= BLOCO) enviar()
       }

@@ -68,6 +68,9 @@ routerAdd(
         const basico = String(c[1] || '').replace(/\D/g, '')
         if (cnpj.length !== 14 || basico.length !== 8) continue
 
+        // id = "s" + 14 dígitos = 15 caracteres. O PocketBase exige id de 15
+        // chars; um id mais curto faz o INSERT falhar dentro do `execute()` sem
+        // devolver erro ao JS, e a linha simplesmente não entra.
         partes.push(
           "('s" +
             cnpj +
