@@ -339,6 +339,40 @@ export function TitulosFinanceiroTela({
         </div>
       </div>
 
+      {/* Sem plano de contas NAO existe titulo: o seletor de conta e obrigatorio
+          e fica vazio, entao o boleto ate e lido (valor e vencimento aparecem),
+          mas o "Cadastrar titulo" nao consegue gravar. Em 30/12/2026 esse foi o
+          motivo real de "informei o codigo de barras e nada foi gravado" — o
+          usuario foi procurar o defeito no leitor de boleto. Avisar aqui evita
+          a cacada no lugar errado. */}
+      {isPagarTipo && !carregando && contas.length === 0 && (
+        <Card className="border-amber-300 bg-amber-50">
+          <CardContent className="py-4">
+            <p className="text-sm font-semibold text-amber-900">
+              Esta empresa não tem Plano de Contas cadastrado
+            </p>
+            <p className="mt-1 text-sm text-amber-800">
+              A conta do Plano de Contas é obrigatória em todo título. Sem ela o boleto é lido e o
+              valor e o vencimento aparecem na tela, mas o título{' '}
+              <strong>não pode ser gravado</strong>. Cadastre o plano de contas desta empresa — ou
+              copie o de outra empresa — antes de lançar contas a pagar.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => (window.location.href = '/plano-contas')}>
+                Cadastrar Plano de Contas
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => (window.location.href = '/empresas')}
+              >
+                Ver Empresas
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* KPIs */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
