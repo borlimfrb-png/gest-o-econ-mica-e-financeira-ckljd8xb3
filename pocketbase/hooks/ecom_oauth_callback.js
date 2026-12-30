@@ -31,6 +31,21 @@ routerAdd('GET', '/backend/v1/ecommerce/oauth/callback', (e) => {
   const userId = String(claims.u || '')
   if (!marketplace || !empresa) return devolve('', false, 'state incompleto')
 
+  // Credenciais do app: cadastro em E-Commerce > Marketplace tem prioridade;
+  // sem cadastro cai nos segredos de ambiente (compatibilidade).
+  function cred(campo, segredo) {
+    try {
+      const r = $app.findFirstRecordByFilter('ecom_plataformas', 'marketplace = {:m}', {
+        m: marketplace,
+      })
+      if (r && r.getBool('ativo')) {
+        const bruto = r.getString(campo) || ''
+        if (bruto) return String($security.decrypt(bruto, chave))
+      }
+    } catch (err) {}
+    return $secrets.get(segredo) || ''
+  }
+
   const code = String(q.get('code') || '')
   const pais = 'br'
 
@@ -44,8 +59,8 @@ routerAdd('GET', '/backend/v1/ecommerce/oauth/callback', (e) => {
 
   try {
     if (marketplace === 'mercadolivre') {
-      const id = $secrets.get('ML_CLIENT_ID') || ''
-      const sec = $secrets.get('ML_CLIENT_SECRET') || ''
+      const id = cred('client_id', 'ML_CLIENT_ID')
+      const sec = cred('client_secret', 'ML_CLIENT_SECRET')
       const redirect = redirectOAuth
       const res = $http.send({
         url: 'https://api.mercadolibre.com/oauth/token',
@@ -75,8 +90,8 @@ routerAdd('GET', '/backend/v1/ecommerce/oauth/callback', (e) => {
       extraObj = { user_id: String(j.user_id || '') }
       nomeConta = 'Mercado Livre #' + conta
     } else if (marketplace === 'shopee') {
-      const partnerId = $secrets.get('SHOPEE_PARTNER_ID') || ''
-      const partnerKey = $secrets.get('SHOPEE_PARTNER_KEY') || ''
+      const partnerId = cred('partner_id', 'SHOPEE_PARTNER_ID')
+      const partnerKey = cred('partner_key', 'SHOPEE_PARTNER_KEY')
       const shopId = String(q.get('shop_id') || '')
       const path = '/api/v2/auth/token/get'
       const ts = Math.floor(Date.now() / 1000)
@@ -115,8 +130,8 @@ routerAdd('GET', '/backend/v1/ecommerce/oauth/callback', (e) => {
       nomeConta = 'Shopee loja ' + shopId
       extraObj = { shop_id: shopId }
     } else if (marketplace === 'tiktok') {
-      const appKey = $secrets.get('TIKTOK_APP_KEY') || ''
-      const appSecret = $secrets.get('TIKTOK_APP_SECRET') || ''
+      const appKey = cred('app_key', 'TIKTOK_APP_KEY')
+      const appSecret = cred('app_secret', 'TIKTOK_APP_SECRET')
       const res = $http.send({
         url:
           'https://auth.tiktok-shops.com/api/v2/token/get?app_key=' +
@@ -150,8 +165,8 @@ routerAdd('GET', '/backend/v1/ecommerce/oauth/callback', (e) => {
         shop_id: String(d.shop_id || ''),
       }
     } else if (marketplace === 'amazon') {
-      const clientId = $secrets.get('AMAZON_LWA_CLIENT_ID') || ''
-      const clientSecret = $secrets.get('AMAZON_LWA_CLIENT_SECRET') || ''
+      const clientId = cred('client_id', 'AMAZON_LWA_CLIENT_ID')
+      const clientSecret = cred('client_secret', 'AMAZON_LWA_CLIENT_SECRET')
       const sellingPartner = String(q.get('selling_partner_id') || '')
       const res = $http.send({
         url: 'https://api.amazon.com/auth/o2/token',
@@ -185,8 +200,8 @@ routerAdd('GET', '/backend/v1/ecommerce/oauth/callback', (e) => {
       nomeConta = 'Amazon ' + (sellingPartner || '')
       extraObj = { selling_partner_id: sellingPartner, marketplace_id: 'A2Q3Y263D00KWC' }
     } else if (marketplace === 'magalu') {
-      const clientId = $secrets.get('MAGALU_CLIENT_ID') || ''
-      const clientSecret = $secrets.get('MAGALU_CLIENT_SECRET') || ''
+      const clientId = cred('client_id', 'MAGALU_CLIENT_ID')
+      const clientSecret = cred('client_secret', 'MAGALU_CLIENT_SECRET')
       const res = $http.send({
         url: 'https://id.magalu.com/oauth/token',
         method: 'POST',

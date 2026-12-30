@@ -34,6 +34,21 @@ routerAdd(
       })
     }
 
+    // Credenciais: o cadastro em E-Commerce > Marketplace tem prioridade;
+    // sem cadastro, cai nos segredos de ambiente (compatibilidade).
+    function cred(campo, segredo) {
+      try {
+        const rec = $app.findFirstRecordByFilter('ecom_plataformas', 'marketplace = {:m}', {
+          m: marketplace,
+        })
+        if (rec && rec.getBool('ativo')) {
+          const bruto = rec.getString(campo) || ''
+          if (bruto) return String($security.decrypt(bruto, chave))
+        }
+      } catch (err) {}
+      return $secrets.get(segredo) || ''
+    }
+
     // O redirect_uri tem de ser IDENTICO ao usado na troca do codigo (callback).
     // Tem de ser o host do BACKEND: o host do app e estatico e nao repassa /backend.
     const site =
@@ -43,7 +58,7 @@ routerAdd(
 
     let url = ''
     if (marketplace === 'mercadolivre') {
-      const appId = $secrets.get('ML_CLIENT_ID') || ''
+      const appId = cred('client_id', 'ML_CLIENT_ID')
       if (!appId) {
         return e.json(503, {
           configurado: false,
@@ -63,7 +78,7 @@ routerAdd(
         '&state=' +
         encodeURIComponent(state)
     } else if (marketplace === 'shopee') {
-      const partnerId = $secrets.get('SHOPEE_PARTNER_ID') || ''
+      const partnerId = cred('partner_id', 'SHOPEE_PARTNER_ID')
       if (!partnerId) {
         return e.json(503, {
           configurado: false,
@@ -78,7 +93,7 @@ routerAdd(
         '&response_type=code&state=' +
         encodeURIComponent(state)
     } else if (marketplace === 'tiktok') {
-      const serviceId = $secrets.get('TIKTOK_SERVICE_ID') || ''
+      const serviceId = cred('service_id', 'TIKTOK_SERVICE_ID')
       if (!serviceId) {
         return e.json(503, {
           configurado: false,
@@ -91,7 +106,7 @@ routerAdd(
         '&state=' +
         encodeURIComponent(state)
     } else if (marketplace === 'amazon') {
-      const appId = $secrets.get('AMAZON_APP_ID') || ''
+      const appId = cred('app_id', 'AMAZON_APP_ID')
       if (!appId) {
         return e.json(503, {
           configurado: false,
@@ -106,7 +121,7 @@ routerAdd(
         '&redirect_uri=' +
         encodeURIComponent(site)
     } else if (marketplace === 'magalu') {
-      const clientId = $secrets.get('MAGALU_CLIENT_ID') || ''
+      const clientId = cred('client_id', 'MAGALU_CLIENT_ID')
       if (!clientId) {
         return e.json(503, {
           configurado: false,

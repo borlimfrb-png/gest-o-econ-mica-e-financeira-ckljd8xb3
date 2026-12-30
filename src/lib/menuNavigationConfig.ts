@@ -45,6 +45,7 @@ import {
   Landmark,
   RefreshCw,
   Wallet,
+  Plug,
 } from 'lucide-react'
 import type { UserRole } from '@/types/finance'
 import { perfilTemAcesso, type ModuloSistema } from '@/lib/permissoesPerfis'
@@ -1634,6 +1635,32 @@ export const MENU_GRUPOS: NavGroupConfig[] = [
         descricao: 'Marketplaces da empresa e comissão padrão de cada canal',
         modulo: 'ecommerce',
         palavrasChave: ['canais', 'marketplaces', 'mercado livre', 'shopee', 'amazon', 'loja'],
+      },
+      {
+        id: 'ecom-marketplace',
+        name: 'Marketplace',
+        path: '/ecommerce/marketplace',
+        icon: Plug,
+        descricao: 'Cadastro das plataformas de venda com as credenciais do aplicativo (admin)',
+        modulo: 'ecommerce',
+        adminOnly: true,
+        badge: 'Admin',
+        badgeVariant: 'purple',
+        palavrasChave: [
+          'marketplace',
+          'plataformas',
+          'credenciais',
+          'client id',
+          'client secret',
+          'app',
+          'integracao',
+          'api',
+          'mercadolivre',
+          'shopee',
+          'tiktok',
+          'amazon',
+          'magalu',
+        ],
       },
       {
         id: 'ecom-integracoes',

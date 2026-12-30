@@ -14,9 +14,18 @@ describe('Menu E-Commerce', () => {
       'ecom-pedidos',
       'ecom-repasses',
       'ecom-canais',
+      'ecom-marketplace',
       'ecom-integracoes',
     ])
     expect(grupo?.itens?.every((i) => i.modulo === 'ecommerce')).toBe(true)
+  })
+
+  it('o item Marketplace é exclusivo do administrador', () => {
+    const grupo = MENU_GRUPOS.find((g) => g.id === 'ecommerce')
+    const marketplace = (grupo?.itens || []).find((i) => i.id === 'ecom-marketplace')
+    expect(marketplace).toBeDefined()
+    expect(marketplace?.adminOnly).toBe(true)
+    expect(marketplace?.path).toBe('/ecommerce/marketplace')
   })
 
   it('aparece para o admin e some para o cliente', () => {

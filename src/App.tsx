@@ -104,6 +104,7 @@ const AnaliseTributaria = lazy(() => import('./pages/AnaliseTributaria'))
 const ReformaTributaria = lazy(() => import('./pages/ReformaTributaria'))
 const CalculadoraReformaTributaria = lazy(() => import('./pages/CalculadoraReformaTributaria'))
 const Ecommerce = lazy(() => import('./pages/Ecommerce'))
+const EcommerceMarketplace = lazy(() => import('./pages/EcommerceMarketplace'))
 const BalancedScorecard = lazy(() => import('./pages/BalancedScorecard'))
 const SetoresMercado = lazy(() => import('./pages/SetoresMercado'))
 const CadastroSetores = lazy(() => import('./pages/CadastroSetores'))
@@ -1098,6 +1099,14 @@ const App = () => (
                             <ModuloRoute modulo="ecommerce">
                               <Ecommerce abaInicial="integracoes" />
                             </ModuloRoute>
+                          }
+                        />
+                        <Route
+                          path="/ecommerce/marketplace"
+                          element={
+                            <AdminRoute>
+                              <EcommerceMarketplace />
+                            </AdminRoute>
                           }
                         />
                         <Route
