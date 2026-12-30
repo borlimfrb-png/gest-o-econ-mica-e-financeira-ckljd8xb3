@@ -1,48 +1,88 @@
-// Rota minima absoluta de diagnostico: nao toca em tabela nenhuma.
+// Ping de diagnostico minimo: cada passo numa rota propria, retorno em texto.
 //
-// Se esta rota responder, o problema das outras duas esta na consulta a tabela
-// cnpj_empresas (tabela ausente no banco em uso, ou driver rejeitando a query).
-// Se esta tambem falhar com 500, o hook nao esta subindo no backend e o motivo
-// tem de ser buscado fora do codigo.
+// Historico: /backend/v1/cnpj/diag e /backend/v1/cnpj/ping devolviam 500 mesmo
+// com todo o corpo dentro de try/catch, o que indica que a excecao nao vem do
+// SQL mas da propria API de banco do JSVM (metodo inexistente ou assinatura
+// diferente). Aqui cada passo tem sua rota e devolve String(erro) completo.
 //
-// GET /backend/v1/cnpj/ping
+// GET /backend/v1/cnpj/p1  → so responde (sem banco)
+// GET /backend/v1/cnpj/p2  → newQuery + execute
+// GET /backend/v1/cnpj/p3  → newQuery + one
+// GET /backend/v1/cnpj/p4  → newQuery + bind + one
+// GET /backend/v1/cnpj/p5  → all()
 routerAdd(
   'GET',
-  '/backend/v1/cnpj/ping',
+  '/backend/v1/cnpj/p1',
   (e) => {
-    const info = { ok: true, hora: new Date().toISOString(), versao: 'v3' }
+    return e.json(200, { ok: true, msg: 'rota viva' })
+  },
+  $apis.requireAuth(),
+)
 
-    // Teste 1: existe a tabela no banco que este backend usa?
+routerAdd(
+  'GET',
+  '/backend/v1/cnpj/p2',
+  (e) => {
+    let r = 'sem erro'
     try {
-      const r = $app
-        .db()
-        .newQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='cnpj_empresas'")
-        .one()
-      info.tabela_existe = r ? true : false
+      $app.db().newQuery('SELECT 1 AS um').execute()
     } catch (err) {
-      info.tabela_existe = 'erro: ' + String(err)
+      r = String(err)
     }
+    return e.json(200, { passo: 'execute', resultado: r })
+  },
+  $apis.requireAuth(),
+)
 
-    // Teste 2: SELECT trivial, sem bind e sem tabela propria.
+routerAdd(
+  'GET',
+  '/backend/v1/cnpj/p3',
+  (e) => {
+    let r = 'sem erro'
+    let valor = ''
     try {
-      const r2 = $app.db().newQuery('SELECT 1 AS um').one()
-      info.select_simples = r2.getInt('um')
+      const row = $app.db().newQuery('SELECT 1 AS um').one()
+      valor = String(row)
     } catch (err) {
-      info.select_simples = 'erro: ' + String(err)
+      r = String(err)
     }
+    return e.json(200, { passo: 'one', resultado: r, valor: valor })
+  },
+  $apis.requireAuth(),
+)
 
-    // Teste 3: quantas tabelas existem (confirma que o banco responde).
+routerAdd(
+  'GET',
+  '/backend/v1/cnpj/p4',
+  (e) => {
+    let r = 'sem erro'
+    let valor = ''
     try {
-      const r3 = $app
-        .db()
-        .newQuery("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table'")
-        .one()
-      info.total_tabelas = r3.getInt('n')
+      const q = $app.db().newQuery('SELECT {:v} AS x')
+      q.bind({ v: 7 })
+      const row = q.one()
+      valor = String(row)
     } catch (err) {
-      info.total_tabelas = 'erro: ' + String(err)
+      r = String(err)
     }
+    return e.json(200, { passo: 'bind+one', resultado: r, valor: valor })
+  },
+  $apis.requireAuth(),
+)
 
-    return e.json(200, info)
+routerAdd(
+  'GET',
+  '/backend/v1/cnpj/p5',
+  (e) => {
+    let r = 'sem erro'
+    let n = -1
+    try {
+      const rows = $app.db().newQuery('SELECT cnpj_completo FROM cnpj_empresas LIMIT 2').all()
+      n = rows.length
+    } catch (err) {
+      r = String(err)
+    }
+    return e.json(200, { passo: 'all', resultado: r, linhas: n })
   },
   $apis.requireAuth(),
 )
