@@ -3,22 +3,22 @@
 // codigos de contas excluidas. Mesmo padrao dos hooks de centros e plano de
 // contas.
 //
-// HISTORICO DO DEFEITO (30/12/2026) — "todas as contas aparecem com CO-1000":
-// a deteccao do maior numero era feita por ORDENACAO TEXTUAL do campo codigo
-// ('PC-999' > 'CO-1000' como texto, porque '3' > '1' na 3a posicao) somada a
-// sondas por faixa de largura. A sonda de 4 digitos filtrou
-// 'codigo >= CO-1000 && codigo <= CO-9999' com sort '-codigo' e limit 1: o
-// maior resultado dessa faixa por texto e 'CO-9999', que e VAZIO neste
-// sistema. So que a comparacao textual encaixa 'CO-999' dentro do intervalo
-// CO-1000..CO-9999, e ele veio como unico resultado da consulta. O hook entao
-// leu 999 como maior, calculou 1000 e gravou CO-1000. Na conta seguinte o
-// mesmo registro CO-999 voltava a vencer a consulta e o resultado era CO-1000
-// de novo — 214 contas com o mesmo codigo em uma empresa importada.
+// DEFEITO QUE ORIGINOU ESTA VERSAO (30/12/2026) — "todas as contas aparecem
+// com CO-1000": o maior numero era descoberto com ORDENACAO TEXTUAL do campo
+// codigo. Como texto, 'CO-999' e MAIOR que 'CO-1000' (na 3a posicao '9' > '1').
+// Pior: 'CO-999' tambem cai dentro do filtro de faixa
+// ('codigo >= CO-1000 && codigo <= CO-9999'), e ordenado por -codigo ele vem
+// como o primeiro resultado dessa faixa — a sonda entao lia 999 e nunca via os
+// CO-1000 ja gravados. Resultado: o hook calculava 999 + 1 = 1000 e gravava
+// CO-1000 em TODA conta nova, para sempre. Uma empresa importada ficou com 214
+// contas e o mesmo codigo.
 //
-// CORRECAO: a busca do maior numero usa ORDER BY do campo NUMERICO `sequencia`
-// (que o hook tambem grava) e, se ele nao existir em registros antigos, cai
-// na contagem real por faixa de valor textual que NAO se sobrepoe entre
-// larguras. Nenhuma comparacao textual decide o numero final.
+// CORRECAO: nenhuma decisao depende de comparacao textual. O hook percorre os
+// codigos da empresa (somente os campos codigo e sequencia, 500 por pagina) e
+// calcula o maior numero em aritmetica. E mais consultas que a tentativa
+// anterior, mas e a unica forma correta enquanto existirem codigos de larguras
+// diferentes convivendo no mesmo campo de texto. Com uma empresa de ~200
+// contas isso custa 1 pagina.
 onRecordCreate((e) => {
   const record = e.record
 
@@ -29,108 +29,51 @@ onRecordCreate((e) => {
 
   const empresaId = record.getString('empresa')
 
-  let maxN = 0
-  const considerar = (codigo) => {
-    if (codigo && codigo.indexOf('CO-') === 0) {
-      const num = parseInt(codigo.slice(3), 10)
-      if (!isNaN(num) && num > maxN) maxN = num
-    }
-  }
-
+  // Escopo do codigo: por EMPRESA quando o registro pertence a uma (o codigo
+  // e sequencial dentro da empresa, igual ao PC- da plano_contas); por usuario
+  // apenas quando nao houver empresa.
+  let filtro = 'user = {:uid}'
   let params = { uid: userId }
-  let filtroUsuario = 'user = {:uid}'
   if (empresaId) {
-    filtroUsuario = 'user = {:uid} && empresa = {:empresaId}'
+    filtro = 'user = {:uid} && empresa = {:empresaId}'
     params = { uid: userId, empresaId: empresaId }
   }
 
-  // 1) Menor codigo textual do sistema inteiro (sem filtro de empresa):
-  //    esse registro e o que envenena qualquer consulta por faixa textual,
-  //    como explicado no cabecalho. Ler o codigo dele direto evita o problema
-  //    (ele e um registro so — a consulta continua sendo de limite 1).
-  try {
-    const menor = $app.findRecordsByFilter(
-      'contas',
-      'user = {:uid} && codigo ~ "CO-"',
-      'codigo',
-      1,
-      0,
-      { uid: userId },
-    )
-    for (const r of menor) {
-      considerar(r.getString('codigo'))
-    }
-  } catch (_) {}
+  let maxN = 0
+  const considerarCodigo = (codigo) => {
+    if (!codigo) return
+    const s = String(codigo)
+    if (s.indexOf('CO-') !== 0) return
+    const num = parseInt(s.slice(3), 10)
+    if (!isNaN(num) && num > maxN) maxN = num
+  }
 
-  // 2) Maior codigo textual: cobre corretamente a faixa zero-padded ate
-  //    CO-999 (onde texto e numero coincidem).
-  try {
-    const maiores = $app.findRecordsByFilter(
-      'contas',
-      filtroUsuario + ' && codigo ~ "CO-"',
-      '-codigo',
-      1,
-      0,
-      params,
-    )
-    for (const r of maiores) {
-      considerar(r.getString('codigo'))
+  // Paginacao com apenas os campos necessarios. Para no maximo em 200 paginas
+  // (100.000 contas) como trava de seguranca contra laco infinito.
+  let pagina = 1
+  let continuar = true
+  while (continuar && pagina <= 200) {
+    let lote = null
+    try {
+      lote = $app.findRecordsByFilter('contas', filtro, 'id', 500, (pagina - 1) * 500, params)
+    } catch (_) {
+      break
     }
-  } catch (_) {}
+    if (!lote || lote.length === 0) break
 
-  // 3) Sondas por largura, agora com limites que NAO se sobrepoem e sempre
-  //    com 4+ digitos: CO-1000..CO-9999, CO-10000..CO-99999, CO-100000..
-  //    CO-999999. Ordena por -codigo dentro da faixa, onde a comparacao
-  //    textual coincide com a numerica.
-  try {
-    const faixa4 = $app.findRecordsByFilter(
-      'contas',
-      filtroUsuario + ' && codigo >= {:ini} && codigo <= {:fim}',
-      '-codigo',
-      1,
-      0,
-      { uid: params.uid, empresaId: params.empresaId, ini: 'CO-1000', fim: 'CO-9999' },
-    )
-    for (const r of faixa4) {
-      considerar(r.getString('codigo'))
+    for (const r of lote) {
+      considerarCodigo(r.getString('codigo'))
+      // O campo numerico sequencia, quando preenchido, tambem conta (protege
+      // contra codigo editado a mao com numero menor).
+      try {
+        const seq = r.getFloat('sequencia')
+        if (seq && seq > maxN) maxN = Math.floor(seq)
+      } catch (_) {}
     }
-  } catch (_) {}
 
-  try {
-    const faixa5 = $app.findRecordsByFilter(
-      'contas',
-      filtroUsuario + ' && codigo >= {:ini} && codigo <= {:fim}',
-      '-codigo',
-      1,
-      0,
-      { uid: params.uid, empresaId: params.empresaId, ini: 'CO-10000', fim: 'CO-99999' },
-    )
-    for (const r of faixa5) {
-      considerar(r.getString('codigo'))
-    }
-  } catch (_) {}
-
-  try {
-    const faixa6 = $app.findRecordsByFilter(
-      'contas',
-      filtroUsuario + ' && codigo >= {:ini} && codigo <= {:fim}',
-      '-codigo',
-      1,
-      0,
-      { uid: params.uid, empresaId: params.empresaId, ini: 'CO-100000', fim: 'CO-999999' },
-    )
-    for (const r of faixa6) {
-      considerar(r.getString('codigo'))
-    }
-  } catch (_) {}
-
-  // 4) Rede de seguranca: conta os registros da empresa e usa o total como
-  //    piso do numero (nunca menor que a quantidade real ja cadastrada).
-  //    Custa 1 consulta de contagem e so sobe o maxN, nunca desce.
-  try {
-    const total = $app.countRecords('contas', filtroUsuario, params)
-    if (total > maxN) maxN = total
-  } catch (_) {}
+    if (lote.length < 500) continuar = false
+    pagina++
+  }
 
   const proximo = maxN + 1
   record.set('codigo', 'CO-' + String(proximo).padStart(3, '0'))
