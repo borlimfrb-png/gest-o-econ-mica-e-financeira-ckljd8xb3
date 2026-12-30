@@ -37,6 +37,10 @@ export interface TituloRecord {
   observacoes?: string
   /** Relation opcional → contas_bancarias (migração 1733000007). */
   conta_bancaria?: string
+  /** Relation opcional → fornecedores (migração 0136), preenchida ao escolher
+   * ou cadastrar o credor no título e ao importar o XML da NF-e. */
+  fornecedor?: string
+
   created: string
   updated: string
   expand?: {

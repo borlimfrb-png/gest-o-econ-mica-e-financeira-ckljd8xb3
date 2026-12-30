@@ -7,7 +7,7 @@
  * '-document' (padrão BotaoExportarExcel + ControleOrientacaoImpressao).
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, Printer, ScanLine, Trash2 } from 'lucide-react'
+import { FileCode2, Pencil, Plus, Printer, ScanLine, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -45,7 +45,10 @@ import {
 import { ModalTituloFinanceiro } from './ModalTituloFinanceiro'
 import { ModalLeitorBoleto } from './ModalLeitorBoleto'
 import { ModalBaixaTitulo } from './ModalBaixaTitulo'
+import { ModalImportarXmlNfe } from './ModalImportarXmlNfe'
 import { contasBancariasService } from '@/services/controleBancarioService'
+import { fornecedoresService } from '@/services/gestaoFinanceiraService'
+import type { FornecedorRecord } from '@/types/gestaoFinanceira'
 import type { ContaBancariaLike } from '@/lib/matchContaBancaria'
 import type { BoletoInterpretado } from '@/lib/boletoFebraban'
 import {
@@ -77,6 +80,7 @@ export function TitulosFinanceiroTela({
   documentId,
 }: Props) {
   const isPagar = tipo === 'pagar'
+  const isPagarTipo = isPagar
   const rotuloParte = isPagar ? 'Fornecedor/credor' : 'Cliente'
   const { toast } = useToast()
   const {
@@ -118,6 +122,35 @@ export function TitulosFinanceiroTela({
   // empresa/grupo (mesmas empresas ativas dos títulos). Alimentam a pré-
   // seleção do boleto e a baixa/conciliação.
   const [contasBancarias, setContasBancarias] = useState<ContaBancariaLike[]>([])
+  /**
+   * Fornecedores das empresas ativas (so Contas a Pagar).
+   * O boleto nao traz o nome do beneficiario e o titulo exige credor: com a
+   * lista aqui da para escolher pelo nome/CNPJ em vez de digitar do zero.
+   */
+  const [fornecedores, setFornecedores] = useState<FornecedorRecord[]>([])
+  const [versaoFornecedores, setVersaoFornecedores] = useState(0)
+  const [importarXmlAberto, setImportarXmlAberto] = useState(false)
+
+  // Recarrega a lista de fornecedores (cadastro na tela ou vindo do XML).
+  useEffect(() => {
+    if (!isPagarTipo || !idsKey) {
+      setFornecedores([])
+      return
+    }
+    let ativo = true
+    fornecedoresService
+      .listar(idsEmpresas)
+      .then((lista) => {
+        if (ativo) setFornecedores(lista)
+      })
+      .catch(() => {
+        if (ativo) setFornecedores([])
+      })
+    return () => {
+      ativo = false
+    }
+  }, [isPagarTipo, idsKey, idsEmpresas, versaoFornecedores])
+
   useEffect(() => {
     if (!idsKey) return
     let ativo = true
@@ -200,7 +233,6 @@ export function TitulosFinanceiroTela({
   // vencimento preenchidos, mesmo após re-login inline ou remontagem.
   const [leitorBoletoAberto, setLeitorBoletoAberto] = useState(false)
   const [boletoPendente, setBoletoPendente] = useState<BoletoInterpretado | null>(null)
-  const isPagarTipo = tipo === 'pagar'
 
   function abrirLeitorBoleto() {
     setLeitorBoletoAberto(true)
@@ -287,6 +319,12 @@ export function TitulosFinanceiroTela({
             Novo título
           </Button>
           <ControleOrientacaoImpressao />
+          {isPagarTipo && (
+            <Button size="sm" variant="outline" onClick={() => setImportarXmlAberto(true)}>
+              <FileCode2 className="mr-1 h-4 w-4" aria-hidden="true" />
+              Importar XML
+            </Button>
+          )}
           <Button size="sm" variant="outline" onClick={() => window.print()}>
             <Printer className="mr-1 h-4 w-4" aria-hidden="true" />
             Imprimir
@@ -541,10 +579,13 @@ export function TitulosFinanceiroTela({
         contas={contas}
         centros={centros}
         contasBancarias={contasBancarias}
+        fornecedores={fornecedores}
+        onFornecedorSalvo={() => setVersaoFornecedores((v) => v + 1)}
         empresaId={empresaIdParaTitulo}
         userId={user?.id || ''}
         onSalvo={recarregar}
       />
+
       {isPagar && (
         <ModalLeitorBoleto
           open={leitorBoletoAberto}
@@ -552,6 +593,20 @@ export function TitulosFinanceiroTela({
           onCapturado={usarBoletoLido}
         />
       )}
+
+      {isPagar && (
+        <ModalImportarXmlNfe
+          open={importarXmlAberto}
+          onOpenChange={setImportarXmlAberto}
+          empresaId={empresaIdParaTitulo}
+          userId={user?.id || ''}
+          empresasIds={idsEmpresas}
+          fornecedores={fornecedores}
+          onImportado={recarregar}
+          onFornecedorCriado={() => setVersaoFornecedores((v) => v + 1)}
+        />
+      )}
+
       <ModalBaixaTitulo
         aberto={!!itemBaixa}
         onFechar={() => setItemBaixa(null)}
