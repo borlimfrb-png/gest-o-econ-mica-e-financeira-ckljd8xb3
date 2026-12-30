@@ -2,15 +2,21 @@
 //
 // POR QUE EXISTE: a carga em massa (cnpj_carga.js) usa SQL direto com
 // `.execute()`, e o `.execute()` do JSVM NÃO devolve erro de constraint — a rota
-// responde "sucesso" e a linha não entra. Cinco CNPJs do escritório caíam nesse
-// silêncio e não havia como saber o motivo.
+// responde "sucesso" e a linha não entra. Serve para cadastrar poucas linhas e
+// enxergar o erro, não para carga em massa.
 //
-// Aqui a gravação é feita pelo ORM (`$app.save`), que lança exceção com o texto
-// do problema (constraint, campo obrigatório, formato). Serve para cadastrar
-// poucas linhas e enxergar o erro, não para carga em massa.
+// DEFEITO ENCONTRADO E CORRIGIDO AQUI (30/12/2026): a coleção cnpj_empresas tem
+// uma coluna `basico_num` (inteiro, índice UNIQUE) que sobrou da tentativa de
+// migração 0139. Ela NÃO é preenchida pelos INSERTs em SQL, então:
+//   - as linhas gravadas em massa ficam com basico_num = NULL;
+//   - ao regravar pelo ORM uma linha cujo basico_num já existe em OUTRO registro
+//     (mesmo básico, id diferente), o banco recusa com
+//     "basico_num: Value must be unique" — e por isso a razão social "sumia".
+// A correção: procurar o registro existente por id, por cnpj_basico E por
+// basico_num antes de criar, e gravar sempre os três campos juntos. Assim a
+// linha antiga é atualizada em vez de duplicada.
 //
 // POST /backend/v1/cnpj/salvar  { linhas: "cnpj_basico|razao_social" }
-// Resposta: por linha, ok ou o texto do erro.
 routerAdd(
   'POST',
   '/backend/v1/cnpj/salvar',
@@ -42,24 +48,46 @@ routerAdd(
       const basico = linha.substring(0, sep).replace(/\D/g, '')
       const razao = linha.substring(sep + 1).trim()
       if (basico.length !== 8 || !razao) continue
+      const numero = parseInt(basico, 10)
 
-      // Se já existe, atualiza em vez de criar (o básico é único).
+      // Procura o registro existente por três caminhos, do mais específico ao
+      // mais amplo. Sem isso a gravação colide com basico_num.
       let rec = null
+
+      // a) pelo id determinístico
       try {
-        const achados = $app.findRecordsByFilter('cnpj_empresas', 'cnpj_basico = {:b}', '', 1, 0, {
-          b: basico,
-        })
-        if (achados.length > 0) rec = achados[0]
+        rec = $app.findRecordById('cnpj_empresas', 'e' + basico + '000000')
       } catch (_) {}
+
+      // b) pelo básico em texto
+      if (!rec) {
+        try {
+          const a = $app.findRecordsByFilter('cnpj_empresas', 'cnpj_basico = {:b}', '', 1, 0, {
+            b: basico,
+          })
+          if (a.length > 0) rec = a[0]
+        } catch (_) {}
+      }
+
+      // c) pelo número (a coluna que veio da migração 0139)
+      if (!rec) {
+        try {
+          const a = $app.findRecordsByFilter('cnpj_empresas', 'basico_num = {:n}', '', 1, 0, {
+            n: numero,
+          })
+          if (a.length > 0) rec = a[0]
+        } catch (_) {}
+      }
 
       if (!rec) {
         rec = new Record(col)
-        // id = "e" + 8 dígitos + "000000" = 15 caracteres (exigência do PocketBase).
         rec.id = 'e' + basico + '000000'
       }
 
       try {
+        // Os três campos juntos: um sem o outro reabre a colisão.
         rec.set('cnpj_basico', basico)
+        rec.set('basico_num', numero)
         rec.set('razao_social', razao.slice(0, 250))
         $app.save(rec)
         ok++
