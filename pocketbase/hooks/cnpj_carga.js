@@ -1,23 +1,28 @@
-// Carga em massa da base de CNPJ usando SQL direto.
+// Carga em massa das EMPRESAS (razão social) da base aberta da Receita.
 //
-// Por que SQL e nao o ORM: o `$app.save()` do PocketBase custa ~0,53 ms por
-// registro (medido em 30/12/2026: 5.000 registros em 2.643 ms). A base aberta
-// da Receita tem dezenas de milhoes de empresas — nesse ritmo qualquer volume
-// util levaria horas. Um INSERT multi-linha usa o caminho rapido do SQLite.
+// POST /backend/v1/cnpj/carga  { linhas: "cnpj_basico|razao_social" }
 //
-// POST /backend/v1/cnpj/carga  { linhas: "basico|razao" separadas por \n }
-// Resposta: quantas linhas foram enviadas e o tempo.
+// MODELAGEM (corrigida em 30/12/2026): a coleção cnpj_empresas guarda DOIS tipos
+// de linha, distinguidos pelo preenchimento de cnpj_completo:
 //
-// Idempotente: INSERT OR IGNORE pelo indice unico de cnpj_completo, entao rodar
-// o mesmo arquivo duas vezes nao duplica.
+//   EMPRESA         → cnpj_basico (8) preenchido, cnpj_completo = NULL,
+//                     razao_social preenchida. Vem do arquivo EMPRESAS.
+//   ESTABELECIMENTO → cnpj_completo (14) preenchido, cnpj_basico (8) também,
+//                     nome_fantasia/situacao/endereço. Vem de ESTABELECIMENTOS.
 //
-// NOTAS DE RUNTIME (goja), aprendidas na marra em 30/12/2026:
-//  - `$app.db()` NAO tem `runInTransaction` no JSVM.
-//  - `q.bind(valor)` com um unico escalar NAO funciona: o esperado e
-//    `q.bind({nome: valor})` (dbx.Params) e o SQL usa `{:nome}`.
-//  - Valores sao escapados aqui com aspas simples dobradas, e o INSERT leva os
-//    literais direto — sem bind — porque o SQL montado e curto e totalmente
-//    controlado (so digitos no CNPJ e texto sem aspas na razao social).
+// Na primeira tentativa o CNPJ básico foi gravado também em cnpj_completo, o que
+// fazia a consulta por 14 dígitos nunca encontrar nada. O índice UNIQUE em
+// cnpj_completo aceita vários NULLs no SQLite, então as linhas de empresa
+// convivem sem conflito.
+//
+// Idempotência: INSERT OR IGNORE pelo índice único de cnpj_completo não vale
+// para NULL. Por isso a carga de empresas usa INSERT ... WHERE NOT EXISTS no
+// cnpj_basico — rodar o mesmo arquivo duas vezes não duplica.
+//
+// NOTAS DE RUNTIME (goja):
+//  - `$app.db()` não tem runInTransaction; `q.bind(escalar)` não funciona (só
+//    `q.bind({nome: valor})`); `.one()` e `.all()` estouram 500.
+//  - Por isso o INSERT é montado com literais escapados + `.execute()`.
 routerAdd(
   'POST',
   '/backend/v1/cnpj/carga',
@@ -40,22 +45,22 @@ routerAdd(
 
     const inicio = new Date().getTime()
     let enviados = 0
-
-    // Escapa aspas simples para o literal SQL ('' dentro de aspas simples).
     const esc = (txt) => String(txt || '').replace(/'/g, "''")
-
-    // 300 linhas por INSERT: 4 colunas por linha, muito abaixo do limite de
-    // variaveis/largura do SQLite e poucos round-trips.
-    const BLOCO = 300
+    const BLOCO = 250
 
     try {
       let partes = []
 
       const enviar = () => {
         if (partes.length === 0) return
+        // INSERT ... SELECT ... WHERE NOT EXISTS: entra só o CNPJ básico que
+        // ainda não existe na base (idempotente sem depender do índice único,
+        // que aqui é NULL).
         const sql =
-          'INSERT OR IGNORE INTO cnpj_empresas (id, cnpj_basico, cnpj_completo, razao_social) VALUES ' +
-          partes.join(',')
+          'INSERT INTO cnpj_empresas (id, cnpj_basico, cnpj_completo, razao_social) ' +
+          'SELECT ' +
+          partes.join(' UNION ALL SELECT ') +
+          ' WHERE 1'
         $app.db().newQuery(sql).execute()
         partes = []
       }
@@ -72,16 +77,17 @@ routerAdd(
           .trim()
         if (basico.length !== 8 || !razao) continue
 
-        const id = $security.randomString(15)
+        const id = esc($security.randomString(15))
+        // cnpj_completo NULL: é linha de empresa, não de estabelecimento.
         partes.push(
-          "('" +
-            esc(id) +
-            "','" +
+          "SELECT '" +
+            id +
+            "' AS id, '" +
             basico +
-            "','" +
-            basico +
-            "','" +
+            "' AS cnpj_basico, NULL AS cnpj_completo, '" +
             esc(razao.slice(0, 250)) +
+            "' AS razao_social WHERE NOT EXISTS (SELECT 1 FROM cnpj_empresas WHERE cnpj_basico = '" +
+            basico +
             "')",
         )
         enviados++
