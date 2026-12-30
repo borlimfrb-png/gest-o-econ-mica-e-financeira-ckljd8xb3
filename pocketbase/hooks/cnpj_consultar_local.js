@@ -1,19 +1,13 @@
 // Consulta de CNPJ pela base local (dados abertos da Receita Federal).
 //
-// Substitui a dependencia da API da Serpro: os dados vem da MESMA fonte oficial
-// (Cadastro Nacional da Pessoa Juridica), carregados mensalmente nos arquivos
-// publicos. Sem chave, sem contrato e sem terceiro no caminho.
-//
 // Rota: GET /backend/v1/cnpj/local/consultar?cnpj=00000000000191
-// (caminho proprio porque /backend/v1/cnpj/consultar ja e o da integracao
-// Serpro em cnpj_consultar.js — o roteador do PocketBase nao aceita dois
-// padroes iguais e o backend nem sobe.)
+// Caminho proprio porque /backend/v1/cnpj/consultar ja e o da integracao
+// Serpro (cnpj_consultar.js): o roteador nao aceita dois padroes iguais.
 //
-// Regras:
-//  - exige usuario autenticado;
-//  - 503 quando a base esta vazia (carga ainda nao foi feita);
-//  - 404 quando o CNPJ nao esta na base carregada, com o total de CNPJs, para
-//    a tela nao confundir "nao achei" com "nao existe".
+// Diagnostico desta versao (30/12/2026): a consulta SQL estava retornando 500
+// sem mensagem porque os erros eram engolidos por `catch (_) {}`. Agora a
+// primeira falha de banco devolve o texto do erro — sem isso e impossivel saber
+// se o problema e a query, o driver ou a colecao.
 routerAdd(
   'GET',
   '/backend/v1/cnpj/local/consultar',
@@ -28,39 +22,26 @@ routerAdd(
       return e.json(400, { sucesso: false, erro: 'Informe os 14 digitos do CNPJ.' })
     }
 
-    let total = 0
+    const base = cnpj.substring(0, 8)
+
+    // Uma unica consulta resolve: procura o CNPJ completo e, se nao achar,
+    // cai para o prefixo da empresa (matriz/filial nao carregada).
+    let row = null
+    let erroSql = ''
     try {
-      const r = $app.db().newQuery('SELECT COUNT(*) AS n FROM cnpj_empresas').one()
-      total = r.getInt('n')
-    } catch (_) {}
-    if (total === 0) {
-      return e.json(503, {
-        sucesso: false,
-        base: 'local',
-        carregada: false,
-        erro: 'A base de CNPJ ainda nao foi carregada.',
-      })
+      const q = $app
+        .db()
+        .newQuery(
+          'SELECT cnpj_completo, cnpj_basico, razao_social, nome_fantasia, situacao, cnae, uf, municipio, cep, logradouro, numero, bairro FROM cnpj_empresas WHERE cnpj_completo = {:cnpj} OR cnpj_basico = {:b} ORDER BY (cnpj_completo = {:cnpj}) DESC LIMIT 1',
+        )
+      q.bind({ cnpj: cnpj, b: base })
+      row = q.one()
+    } catch (err) {
+      erroSql = String(err)
     }
 
-    let row = null
-    try {
-      row = $app
-        .db()
-        .newQuery('SELECT * FROM cnpj_empresas WHERE cnpj_completo = {:cnpj} LIMIT 1')
-        .bind({ cnpj: cnpj })
-        .one()
-    } catch (_) {}
-
-    if (!row) {
-      try {
-        row = $app
-          .db()
-          .newQuery(
-            'SELECT * FROM cnpj_empresas WHERE cnpj_basico = {:b} ORDER BY cnpj_completo LIMIT 1',
-          )
-          .bind({ b: cnpj.substring(0, 8) })
-          .one()
-      } catch (_) {}
+    if (erroSql) {
+      return e.json(500, { sucesso: false, base: 'local', erro: 'Falha na consulta: ' + erroSql })
     }
 
     if (!row) {
@@ -68,7 +49,6 @@ routerAdd(
         sucesso: false,
         base: 'local',
         carregada: true,
-        cnpjs_na_base: total,
         erro: 'CNPJ nao encontrado na base local.',
       })
     }
@@ -84,7 +64,6 @@ routerAdd(
     return e.json(200, {
       sucesso: true,
       base: 'local',
-      cnpjs_na_base: total,
       dados: {
         cnpj: txt('cnpj_completo') || cnpj,
         cnpj_basico: txt('cnpj_basico'),
@@ -98,8 +77,6 @@ routerAdd(
         logradouro: txt('logradouro'),
         numero: txt('numero'),
         bairro: txt('bairro'),
-        telefone: txt('telefone'),
-        email: txt('email'),
       },
     })
   },
