@@ -2,15 +2,19 @@
 //
 // Por que SQL e nao o ORM: o `$app.save()` do PocketBase custa ~0,53 ms por
 // registro (medido em 30/12/2026: 5.000 registros em 2.643 ms). A base aberta
-// da Receita tem dezenas de milhoes de empresas — nesse ritmo a carga levaria
-// mais de 8 horas. Um INSERT multi-linha dentro de uma transacao usa o caminho
-// rapido do SQLite e sobe ordens de grandeza.
+// da Receita tem dezenas de milhoes de empresas — nesse ritmo qualquer volume
+// util levaria horas. Um INSERT multi-linha usa o caminho rapido do SQLite.
 //
-// POST /backend/v1/cnpj/carga  { linhas: "cnpj|razao" separadas por \n }
-// Resposta: quantas entraram, quantas ja existiam e o tempo.
+// POST /backend/v1/cnpj/carga  { linhas: "basico|razao" separadas por \n }
+// Resposta: quantas linhas foram enviadas e o tempo.
 //
-// Idempotente: usa INSERT OR IGNORE pelo indice unico de cnpj_completo, entao
-// rodar o mesmo arquivo duas vezes nao duplica nada.
+// Idempotente: INSERT OR IGNORE pelo indice unico de cnpj_completo, entao rodar
+// o mesmo arquivo duas vezes nao duplica nada.
+//
+// NOTA DE RUNTIME (goja): o JSVM do PocketBase NAO expoe `runInTransaction` no
+// `$app.db()`. Usamos `$app.db().newQuery(sql).bind(...).execute()` direto,
+// que e o caminho suportado; o INSERT OR IGNORE por si so ja garante a
+// idempotencia, sem precisar de transacao explicita.
 routerAdd(
   'POST',
   '/backend/v1/cnpj/carga',
@@ -35,56 +39,57 @@ routerAdd(
     let enviados = 0
     const erros = []
 
-    // Uma transacao por lote: ou entra tudo ou nada fica pela metade.
-    try {
-      $app.db().runInTransaction((tx) => {
-        // Monta o INSERT em blocos para nao estourar o limite de variaveis do
-        // SQLite (999 por statement no build padrao).
-        const BLOCO = 300
-        let atual = []
-        const enviar = () => {
-          if (atual.length === 0) return
-          const valores = []
-          for (let i = 0; i < atual.length; i++) {
-            valores.push('(?, ?, ?)')
-          }
-          const sql =
-            'INSERT OR IGNORE INTO cnpj_empresas (id, cnpj_basico, cnpj_completo, razao_social) VALUES ' +
-            valores.join(',')
-          const params = []
-          for (let i = 0; i < atual.length; i++) {
-            params.push(atual[i].id)
-            params.push(atual[i].basico)
-            params.push(atual[i].completo)
-            params.push(atual[i].razao)
-          }
-          // dbx.newQuery com bind de parametros por posicao
-          const q = tx.newQuery(sql)
-          for (let i = 0; i < params.length; i++) {
-            q.bind(params[i])
-          }
-          q.execute()
-          atual = []
-        }
+    // Bloco de 300 linhas = 1.200 parametros (4 por linha); abaixo do limite de
+    // variaveis do SQLite, e poucos round-trips por lote.
+    const BLOCO = 300
 
-        for (let i = 0; i < linhas.length; i++) {
-          const linha = linhas[i]
-          if (!linha) continue
-          const partes = linha.split('|')
-          if (partes.length < 2) continue
-          const basico = partes[0].replace(/\D/g, '')
-          const razao = partes[1] || ''
-          if (basico.length !== 8 || !razao) continue
-          // id aleatorio de 15 caracteres (padrao PocketBase)
-          const id = $security.randomString(15)
-          atual.push({ id: id, basico: basico, completo: basico, razao: razao.slice(0, 250) })
-          enviados++
-          if (atual.length >= BLOCO) enviar()
+    try {
+      let partes = []
+      let params = []
+
+      const enviar = () => {
+        if (partes.length === 0) return
+        const sql =
+          'INSERT OR IGNORE INTO cnpj_empresas (id, cnpj_basico, cnpj_completo, razao_social) VALUES ' +
+          partes.join(',')
+        const q = $app.db().newQuery(sql)
+        for (let i = 0; i < params.length; i++) {
+          q.bind(params[i])
         }
-        enviar()
-      })
+        q.execute()
+        partes = []
+        params = []
+      }
+
+      const agora = new Date().toISOString().replace('T', ' ').substring(0, 19) + 'Z'
+
+      for (let i = 0; i < linhas.length; i++) {
+        const linha = linhas[i]
+        if (!linha) continue
+        const sep = linha.indexOf('|')
+        if (sep < 1) continue
+        const basico = linha.substring(0, sep).replace(/\D/g, '')
+        const razao = linha
+          .substring(sep + 1)
+          .replace(/\|/g, ' ')
+          .trim()
+        if (basico.length !== 8 || !razao) continue
+
+        partes.push('(?, ?, ?, ?)')
+        params.push($security.randomString(15))
+        params.push(basico)
+        params.push(basico)
+        params.push(razao.slice(0, 250))
+        enviados++
+        if (partes.length >= BLOCO) enviar()
+      }
+      enviar()
     } catch (err) {
-      return e.json(500, { sucesso: false, erro: String(err), enviados: enviados })
+      return e.json(500, {
+        sucesso: false,
+        erro: String(err),
+        enviados: enviados,
+      })
     }
 
     const ms = new Date().getTime() - inicio
