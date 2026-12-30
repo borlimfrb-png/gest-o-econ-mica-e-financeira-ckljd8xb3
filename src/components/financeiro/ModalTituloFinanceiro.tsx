@@ -1,22 +1,41 @@
 /**
  * Modal de criação/edição de título (Contas a Pagar ou Contas a Receber).
- * Amarra o título a uma conta do Plano de Contas (obrigatório) e a um centro
- * de custo (opcional). Valores em R$ com vírgula (padrão pt-BR dos modais).
  *
- * Conta bancária (opcional, relation contas_bancarias): pré-selecionada
- * automaticamente quando um boleto foi aplicado — encontrarContaDoBanco casa o
- * banco emissor da linha digitável com as contas do Controle Bancário. Boleto
- * de arrecadação não tem banco emissor: nenhuma pré-seleção e nenhum aviso.
+ * HISTÓRICO DAS CORREÇÕES (30/12/2026) — "informo o fornecedor e o código de
+ * barras e a tela sai" / "faço a busca do plano de contas pelo botão e a tela
+ * sai":
  *
- * Fornecedor (Contas a Pagar): o campo "Fornecedor / credor" deixou de ser só
- * texto livre. Agora lista os fornecedores cadastrados, busca por nome/CNPJ e
- * permite cadastrar um novo sem sair do modal. O boleto NÃO traz o nome do
- * beneficiário, então quando o campo está vazio a tela mostra o checklist do
- * que falta para gravar — antes o botão simplesmente não salvava e o usuário
- * não sabia por quê.
+ * 1. DIÁLOGO ANINHADO. A consulta de plano e o cadastro de fornecedor abriam
+ *    como Dialog DENTRO deste Dialog. O Radix dispara `onOpenChange(false)` no
+ *    diálogo de baixo quando outro assume o foco, e este componente repassava
+ *    esse fechamento para a tela — o formulário sumia com o que já estava
+ *    digitado (fornecedor, valor e vencimento do boleto). O mesmo padrão já
+ *    tinha derrubado o leitor de boleto antes. Agora o fechamento solicitado
+ *    enquanto um filho está aberto é IGNORADO (guard no onOpenChange), e a
+ *    busca do plano passa a acontecer INLINE, sem abrir diálogo nenhum.
+ *
+ * 2. PLANO SEM BUSCA. O seletor despejava centenas de contas sem campo de
+ *    busca; procurar "energia" exigia abrir o diálogo de consulta. Agora há um
+ *    filtro por código/nome dentro do próprio modal, com a lista rolável — a
+ *    conta escolhida fica destacada e a busca não perde o que foi digitado.
+ *
+ * 3. LAYOUT. Cabeçalho em faixa, corpo dividido em cartões (Credor, Valores,
+ *    Classificação, Complemento) e rodapé fixo com o checklist do que falta
+ *    para gravar. O resumo do boleto lido aparece logo abaixo do cabeçalho.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Building2, ListTree, Plus, ScanLine } from 'lucide-react'
+import {
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  Landmark,
+  ListTree,
+  Plus,
+  ScanLine,
+  Search,
+  User,
+  Wallet,
+} from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -94,6 +113,15 @@ const vazio: TituloFormValores = {
   fornecedor: '',
 }
 
+/** Normaliza para busca: sem acento, minúsculo. */
+function normalizar(txt: string): string {
+  return (txt || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+}
+
 interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -101,22 +129,15 @@ interface Props {
   boletoPendente: BoletoInterpretado | null
   /** Consome o boleto pendente após aplicá-lo (a tela limpa o estado). */
   onBoletoAplicado: () => void
-  /** Abre o leitor de boleto que vive na TELA (fora deste Dialog) — evita o
-   * bug do Dialog aninhado: ao fechar o leitor interno, o modal do título
-   * fechava junto e o usuário perdia os dados lidos ("clico em usar e nada
-   * acontece"). O clique em "usar" agora sempre reabre este formulário. */
+  /** Abre o leitor de boleto que vive na TELA (fora deste Dialog). */
   onLerBoleto: () => void
   tipo: TipoTitulo
   titulo: TituloRecord | null
   contas: ContaPlanoOpcao[]
   centros: CentroOpcao[]
-  /** Contas bancárias do Controle Bancário (filtro global aplicado pela tela). */
   contasBancarias: ContaBancariaLike[]
-  /** Fornecedores cadastrados das empresas ativas (só Contas a Pagar). */
   fornecedores: FornecedorRecord[]
-  /** Recarrega a lista de fornecedores depois de um cadastro novo. */
   onFornecedorSalvo: (f: FornecedorRecord) => void
-  /** Recarrega centros de custo depois de criar um dentro do título. */
   onCentroCriado: (centro: { id: string; nome: string }) => void
   empresaId: string
   userId: string
@@ -146,16 +167,16 @@ export function ModalTituloFinanceiro({
   const [valores, setValores] = useState<TituloFormValores>(vazio)
   const [salvando, setSalvando] = useState(false)
   const [boletoAplicado, setBoletoAplicado] = useState(false)
-  /** Resultado do casamento banco do boleto × contas cadastradas (aviso). */
   const [matchBanco, setMatchBanco] = useState<MatchContaBancaria | null>(null)
 
-  /** Busca do fornecedor e cadastro rápido sem sair do título. */
   const [buscaFornecedor, setBuscaFornecedor] = useState('')
   const [listaFornecedorAberta, setListaFornecedorAberta] = useState(false)
   const [dialogFornecedor, setDialogFornecedor] = useState(false)
-  /** Consulta de plano de contas e centro de custo sem sair do título. */
+  /** Busca inline do plano de contas — sem diálogo, sem sair do modal. */
+  const [buscaConta, setBuscaConta] = useState('')
+  /** Diálogo auxiliar (centro de custo / visão completa do plano). */
   const [dialogConsulta, setDialogConsulta] = useState(false)
-  /** Por que o título ainda não pode ser gravado (lista vazia = pode). */
+
   const pendencias = pendenciasDoTitulo({
     parte: valores.parte,
     descricao: valores.descricao,
@@ -164,7 +185,6 @@ export function ModalTituloFinanceiro({
     plano_conta: valores.plano_conta,
   })
 
-  /** Fornecedores filtrados pela busca (nome, fantasia ou CNPJ/CPF). */
   const fornecedoresFiltrados = useMemo(() => {
     const termo = buscaFornecedor.trim().toLowerCase()
     const digitos = termo.replace(/\D/g, '')
@@ -177,6 +197,22 @@ export function ModalTituloFinanceiro({
       })
       .slice(0, 20)
   }, [fornecedores, buscaFornecedor])
+
+  /** Contas filtradas pela busca inline (código ou nome). */
+  const contasFiltradas = useMemo(() => {
+    const termo = normalizar(buscaConta)
+    const base = termo
+      ? contas.filter(
+          (c) => normalizar(c.codigo).includes(termo) || normalizar(c.nome).includes(termo),
+        )
+      : contas
+    return base.slice(0, 60)
+  }, [contas, buscaConta])
+
+  const contaSelecionada = useMemo(
+    () => contas.find((c) => c.id === valores.plano_conta) || null,
+    [contas, valores.plano_conta],
+  )
 
   useEffect(() => {
     setBoletoAplicado(false)
@@ -200,12 +236,12 @@ export function ModalTituloFinanceiro({
       setValores(vazio)
     }
     setMatchBanco(null)
+    setBuscaConta('')
   }, [open, titulo])
 
   const set = (campo: keyof TituloFormValores, v: string) =>
     setValores((atual) => ({ ...atual, [campo]: v }))
 
-  /** Aplica os dados lidos do boleto ao formulário — o usuário confere antes de salvar. */
   function aplicarBoleto(dados: BoletoInterpretado) {
     setValores((atual) => ({
       ...atual,
@@ -223,9 +259,6 @@ export function ModalTituloFinanceiro({
         .filter(Boolean)
         .join('\n'),
     }))
-    // Pré-seleciona a conta bancária do banco emissor do boleto (opcional —
-    // nunca bloqueia o salvar). Arrecadação: match volta arrecadacao=true e
-    // conta null, sem aviso.
     const match = encontrarContaDoBanco(dados.linhaDigitavel || dados.codigoBarras, contasBancarias)
     setMatchBanco(match)
     if (match.conta) {
@@ -234,18 +267,13 @@ export function ModalTituloFinanceiro({
     }
   }
 
-  // Aplica o boleto lido no leitor da tela. O estado pendente mora na TELA:
-  // mesmo que este modal tenha sido fechado/desmontado durante a leitura
-  // (re-login inline, realtime, quirk do Dialog aninhado), o clique em "usar"
-  // reabre o formulário com valor e vencimento preenchidos — e os demais
-  // campos continuam editáveis abaixo.
+  // Aplica o boleto lido no leitor da tela (estado mora na TELA, sobrevive a
+  // remontagem deste modal).
   useEffect(() => {
     if (!open || !boletoPendente) return
     aplicarBoleto(boletoPendente)
     setBoletoAplicado(true)
     onBoletoAplicado()
-    // aplicarBoleto é estável o suficiente: roda só quando um novo boleto
-    // pendente chega com o modal aberto.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, boletoPendente])
 
@@ -270,9 +298,6 @@ export function ModalTituloFinanceiro({
       })
       return
     }
-    // A coleção exige relation real de empresas: sem empresa resolvida (ou um
-    // id 'grupo-XXX') o create falharia no backend — bloqueia aqui com mensagem
-    // clara e o modal aberto, em vez de morrer silenciosamente.
     if (!empresaId || empresaId.startsWith('grupo-')) {
       toast({
         title: 'Empresa não definida',
@@ -292,9 +317,6 @@ export function ModalTituloFinanceiro({
     }
     setSalvando(true)
     try {
-      // Renova o token antes de gravar quando perto de expirar. Sem isso o
-      // create saía com token vencido (ou o guard de auth expulsava o usuário
-      // para "/" antes do POST) — o boleto era lido e nada era gravado.
       const sessao = await garantirSessaoValida()
       if (!sessao.ok) {
         toast({
@@ -318,11 +340,7 @@ export function ModalTituloFinanceiro({
         centro: valores.centro || undefined,
         forma_pagamento: valores.forma_pagamento.trim() || undefined,
         observacoes: valores.observacoes.trim() || undefined,
-        // Relation opcional contas_bancarias — o vínculo bancário NUNCA
-        // bloqueia o salvar: falha de match apenas não pré-seleciona.
         conta_bancaria: valores.conta_bancaria || undefined,
-        // Relation opcional fornecedores (migração 0136). Só vai quando o credor
-        // foi escolhido/cadastrado — título com nome livre continua válido.
         fornecedor: valores.fornecedor || undefined,
       }
       if (titulo) {
@@ -335,8 +353,6 @@ export function ModalTituloFinanceiro({
       onOpenChange(false)
       onSalvo()
     } catch (e: any) {
-      // Erros de campo do PocketBase (validação da coleção) chegam como
-      // response.data.{campo}.message — mostrar o campo afetado, não só o genérico.
       const errosCampo: string[] = e?.response?.data
         ? Object.entries(e.response.data)
             .map(([campo, info]: [string, any]) => `${campo}: ${info?.message || 'inválido'}`)
@@ -353,34 +369,52 @@ export function ModalTituloFinanceiro({
     }
   }
 
+  /**
+   * Guard do diálogo aninhado: quando o cadastro de fornecedor ou a consulta de
+   * plano estão abertos, um pedido de fechamento deste modal é ignorado. Era
+   * assim que o formulário "saía" com o fornecedor e o boleto já preenchidos.
+   */
+  function aoMudarAbertura(aberto: boolean) {
+    if (!aberto && (dialogFornecedor || dialogConsulta)) return
+    onOpenChange(aberto)
+  }
+
+  const cartao = 'rounded-xl border border-slate-200 bg-white'
+  const rotulo = 'text-[11px] font-semibold uppercase tracking-wide text-slate-500'
+
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {titulo ? 'Editar' : 'Novo'} título a {isPagar ? 'pagar' : 'receber'}
-            </DialogTitle>
-            <DialogDescription>
-              {isPagar
-                ? 'Cadastre a obrigação financeira amarrada ao Plano de Contas e ao centro de custo.'
-                : 'Cadastre o direito de recebimento amarrado ao Plano de Contas e ao centro de custo.'}
-            </DialogDescription>
-            {isPagar && (
-              <div className="flex justify-end pt-1">
+      <Dialog open={open} onOpenChange={aoMudarAbertura}>
+        <DialogContent className="max-h-[92dvh] gap-0 overflow-hidden p-0 sm:max-w-3xl">
+          {/* Faixa do cabeçalho */}
+          <DialogHeader className="border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white px-5 py-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <DialogTitle className="flex items-center gap-2 text-base font-bold text-[#0B1F3A]">
+                  <Wallet className="h-4.5 w-4.5 text-blue-600" aria-hidden="true" />
+                  {titulo ? 'Editar' : 'Novo'} título a {isPagar ? 'pagar' : 'receber'}
+                </DialogTitle>
+                <DialogDescription className="mt-0.5 text-xs text-slate-500">
+                  {isPagar
+                    ? 'Amarre a obrigação ao Plano de Contas e ao centro de custo.'
+                    : 'Amarre o direito de recebimento ao Plano de Contas e ao centro de custo.'}
+                </DialogDescription>
+              </div>
+              {isPagar && (
                 <Button type="button" size="sm" variant="outline" onClick={onLerBoleto}>
                   <ScanLine className="mr-1 h-4 w-4" aria-hidden="true" />
                   Ler boleto
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
+
             {isPagar && boletoAplicado && (
-              <div
-                className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
-                role="status"
-              >
-                Dados do boleto aplicados: valor e vencimento preenchidos. Complete os demais campos
-                (fornecedor, descrição, Plano de Contas) e clique em “Cadastrar título”.
+              <div className="mt-3 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Dados do boleto aplicados: valor e vencimento preenchidos. Falta o fornecedor, a
+                  descrição e a conta do Plano de Contas.
+                </span>
               </div>
             )}
             {isPagar &&
@@ -389,262 +423,373 @@ export function ModalTituloFinanceiro({
               !matchBanco.arrecadacao &&
               matchBanco.bancoCodigo &&
               !matchBanco.conta && (
-                <div
-                  className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                  role="alert"
-                >
+                <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                   Banco {matchBanco.bancoCodigo}
                   {matchBanco.bancoNome ? ` — ${matchBanco.bancoNome}` : ''} não está cadastrado no
-                  Controle Bancário — selecione a conta manualmente abaixo ou cadastre-a depois.
+                  Controle Bancário — selecione a conta manualmente ou cadastre-a depois.
                 </div>
               )}
           </DialogHeader>
 
-          <div className="grid gap-4 py-2">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="relative grid gap-2">
-                <Label htmlFor="titulo-parte">
-                  {isPagar ? 'Fornecedor / credor *' : 'Cliente *'}
-                </Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="titulo-parte"
-                    value={valores.parte}
-                    onChange={(e) => {
-                      set('parte', e.target.value)
-                      set('fornecedor', '')
-                      if (isPagar) {
-                        setBuscaFornecedor(e.target.value)
-                        setListaFornecedorAberta(true)
+          {/* Corpo rolável */}
+          <div className="max-h-[calc(92dvh-9.5rem)] space-y-3 overflow-y-auto overscroll-contain bg-slate-50/60 px-5 py-4">
+            {/* Credor + descrição */}
+            <section className={`${cartao} p-3.5`}>
+              <p className={`${rotulo} mb-2 flex items-center gap-1.5`}>
+                <User className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                {isPagar ? 'Credor' : 'Cliente'}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="relative grid gap-1.5">
+                  <Label htmlFor="titulo-parte" className="text-xs">
+                    {isPagar ? 'Fornecedor / credor *' : 'Cliente *'}
+                  </Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="titulo-parte"
+                      value={valores.parte}
+                      onChange={(e) => {
+                        set('parte', e.target.value)
+                        set('fornecedor', '')
+                        if (isPagar) {
+                          setBuscaFornecedor(e.target.value)
+                          setListaFornecedorAberta(true)
+                        }
+                      }}
+                      onFocus={() => isPagar && setListaFornecedorAberta(true)}
+                      placeholder={
+                        isPagar ? 'Busque o fornecedor ou digite o nome' : 'Ex.: Cliente XYZ S.A.'
                       }
-                    }}
-                    onFocus={() => isPagar && setListaFornecedorAberta(true)}
-                    placeholder={
-                      isPagar ? 'Busque o fornecedor ou digite o nome' : 'Ex.: Cliente XYZ S.A.'
-                    }
-                    autoComplete="off"
-                  />
-                  {isPagar && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setDialogFornecedor(true)}
-                      title="Cadastrar um fornecedor novo"
-                    >
-                      <Plus className="h-4 w-4" aria-hidden="true" />
-                    </Button>
+                      autoComplete="off"
+                    />
+                    {isPagar && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setDialogFornecedor(true)}
+                        title="Cadastrar um fornecedor novo"
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+                  {isPagar && listaFornecedorAberta && fornecedores.length > 0 && (
+                    <div className="absolute top-full z-20 max-h-56 w-full overflow-y-auto rounded-md border bg-white shadow-md">
+                      {fornecedoresFiltrados.length === 0 && (
+                        <p className="px-3 py-2 text-xs text-slate-500">
+                          Nenhum fornecedor com esse nome ou CNPJ.
+                        </p>
+                      )}
+                      {fornecedoresFiltrados.map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          className="flex w-full flex-col items-start px-3 py-2 text-left text-sm hover:bg-slate-100"
+                          onClick={() => {
+                            setValores((atual) => ({
+                              ...atual,
+                              parte: f.razao_social,
+                              fornecedor: f.id,
+                              documento: atual.documento || f.cnpj_cpf || '',
+                            }))
+                            setBuscaFornecedor('')
+                            setListaFornecedorAberta(false)
+                          }}
+                        >
+                          <span className="font-medium">{f.razao_social}</span>
+                          {f.cnpj_cpf && (
+                            <span className="text-[11px] text-slate-500">{f.cnpj_cpf}</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
-                {isPagar && listaFornecedorAberta && fornecedores.length > 0 && (
-                  <div className="absolute top-full z-20 max-h-56 w-full overflow-y-auto rounded-md border bg-white shadow-md dark:bg-slate-900">
-                    {fornecedoresFiltrados.length === 0 && (
-                      <p className="px-3 py-2 text-xs text-muted-foreground">
-                        Nenhum fornecedor com esse nome ou CNPJ.
-                      </p>
-                    )}
-                    {fornecedoresFiltrados.map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        className="flex w-full flex-col items-start px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
-                        onClick={() => {
-                          setValores((atual) => ({
-                            ...atual,
-                            parte: f.razao_social,
-                            fornecedor: f.id,
-                            documento: atual.documento || f.cnpj_cpf || '',
-                          }))
-                          setBuscaFornecedor('')
-                          setListaFornecedorAberta(false)
-                        }}
-                      >
-                        <span className="font-medium">{f.razao_social}</span>
-                        {f.cnpj_cpf && (
-                          <span className="text-[11px] text-muted-foreground">{f.cnpj_cpf}</span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <div className="grid gap-1.5">
+                  <Label htmlFor="titulo-descricao" className="text-xs">
+                    Descrição *
+                  </Label>
+                  <Input
+                    id="titulo-descricao"
+                    value={valores.descricao}
+                    onChange={(e) => set('descricao', e.target.value)}
+                    placeholder="Ex.: Compra de matéria-prima"
+                    autoComplete="off"
+                  />
+                </div>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="titulo-descricao">Descrição *</Label>
-                <Input
-                  id="titulo-descricao"
-                  value={valores.descricao}
-                  onChange={(e) => set('descricao', e.target.value)}
-                  placeholder="Ex.: Compra de matéria-prima"
-                  autoComplete="off"
-                />
-              </div>
-            </div>
+            </section>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="grid gap-2">
-                <Label htmlFor="titulo-documento">Documento / nº nota</Label>
-                <Input
-                  id="titulo-documento"
-                  value={valores.documento}
-                  onChange={(e) => set('documento', e.target.value)}
-                  placeholder="Opcional"
-                  autoComplete="off"
-                />
+            {/* Valores e datas */}
+            <section className={`${cartao} p-3.5`}>
+              <p className={`${rotulo} mb-2 flex items-center gap-1.5`}>
+                <CalendarDays className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                Valores e datas
+              </p>
+              <div className="grid gap-3 sm:grid-cols-4">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="titulo-valor" className="text-xs">
+                    Valor (R$) *
+                  </Label>
+                  <Input
+                    id="titulo-valor"
+                    inputMode="decimal"
+                    value={valores.valor}
+                    onChange={(e) => set('valor', e.target.value)}
+                    placeholder="0,00"
+                    className="font-semibold"
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="titulo-emissao" className="text-xs">
+                    Emissão
+                  </Label>
+                  <Input
+                    id="titulo-emissao"
+                    type="date"
+                    value={valores.data_emissao}
+                    onChange={(e) => set('data_emissao', e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="titulo-vencimento" className="text-xs">
+                    Vencimento *
+                  </Label>
+                  <Input
+                    id="titulo-vencimento"
+                    type="date"
+                    value={valores.vencimento}
+                    onChange={(e) => set('vencimento', e.target.value)}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="titulo-documento" className="text-xs">
+                    Documento / nº nota
+                  </Label>
+                  <Input
+                    id="titulo-documento"
+                    value={valores.documento}
+                    onChange={(e) => set('documento', e.target.value)}
+                    placeholder="Opcional"
+                    autoComplete="off"
+                  />
+                </div>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="titulo-valor">Valor (R$) *</Label>
-                <Input
-                  id="titulo-valor"
-                  inputMode="decimal"
-                  value={valores.valor}
-                  onChange={(e) => set('valor', e.target.value)}
-                  placeholder="0,00"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="titulo-emissao">Data de emissão</Label>
-                <Input
-                  id="titulo-emissao"
-                  type="date"
-                  value={valores.data_emissao}
-                  onChange={(e) => set('data_emissao', e.target.value)}
-                />
-              </div>
-            </div>
+            </section>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="grid gap-2">
-                <Label htmlFor="titulo-vencimento">Vencimento *</Label>
-                <Input
-                  id="titulo-vencimento"
-                  type="date"
-                  value={valores.vencimento}
-                  onChange={(e) => set('vencimento', e.target.value)}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="titulo-plano">
-                  Conta do Plano de Contas ({isPagar ? 'despesa/saída' : 'receita/entrada'}) *
-                </Label>
+            {/* Classificação: plano de contas com busca inline */}
+            <section className={`${cartao} p-3.5`}>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className={`${rotulo} flex items-center gap-1.5`}>
+                  <ListTree className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                  Classificação
+                </p>
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
-                  className="h-7 justify-start px-2 text-xs"
+                  variant="ghost"
+                  className="h-7 px-2 text-[11px] text-blue-700"
                   onClick={() => setDialogConsulta(true)}
                 >
-                  <ListTree className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                  Consultar plano e centro de custo
+                  <Building2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                  Centro de custo
                 </Button>
-                <Select value={valores.plano_conta} onValueChange={(v) => set('plano_conta', v)}>
-                  <SelectTrigger id="titulo-plano">
-                    <SelectValue placeholder="Selecione a conta" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {contas.length === 0 && (
-                      <div className="px-3 py-2 text-sm text-muted-foreground">
-                        Nenhuma conta {isPagar ? 'de despesa/saída' : 'de receita/entrada'}{' '}
-                        encontrada
-                      </div>
-                    )}
-                    {contas.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.codigo} — {c.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="titulo-centro">Centro de custo</Label>
-                <Select
-                  value={valores.centro}
-                  onValueChange={(v) => set('centro', v === 'none' ? '' : v)}
-                >
-                  <SelectTrigger id="titulo-centro">
-                    <SelectValue placeholder="Opcional" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Sem centro</SelectItem>
-                    {centros.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="grid gap-2">
-                <Label htmlFor="titulo-conta-bancaria">Conta bancária (opcional)</Label>
-                <Select
-                  value={valores.conta_bancaria}
-                  onValueChange={(v) => set('conta_bancaria', v === 'none' ? '' : v)}
-                >
-                  <SelectTrigger id="titulo-conta-bancaria">
-                    <SelectValue placeholder="Opcional — usada na baixa/conciliação" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Sem conta bancária</SelectItem>
-                    {contasBancarias.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.apelido || c.banco}
-                        {c.banco && c.apelido ? ` (${c.banco})` : ''}
-                        {c.agencia || c.conta
-                          ? ` · ${[c.agencia, c.conta].filter(Boolean).join('/')}`
-                          : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <div className="grid gap-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="titulo-busca-conta" className="text-xs">
+                    Conta do Plano de Contas ({isPagar ? 'despesa/saída' : 'receita/entrada'}) *
+                  </Label>
+                  {contaSelecionada ? (
+                    <div className="flex items-center justify-between gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm">
+                      <span className="truncate">
+                        <span className="font-mono text-xs text-slate-500">
+                          {contaSelecionada.codigo}
+                        </span>{' '}
+                        <span className="font-semibold text-slate-800">
+                          {contaSelecionada.nome}
+                        </span>
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 shrink-0 px-2 text-[11px]"
+                        onClick={() => {
+                          set('plano_conta', '')
+                          setBuscaConta('')
+                        }}
+                      >
+                        Trocar
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="relative">
+                        <Search
+                          className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400"
+                          aria-hidden="true"
+                        />
+                        <Input
+                          id="titulo-busca-conta"
+                          value={buscaConta}
+                          onChange={(e) => setBuscaConta(e.target.value)}
+                          placeholder="Busque por código (CO-150) ou nome (energia, frete…)"
+                          className="pl-8"
+                          autoComplete="off"
+                        />
+                      </div>
+                      <div className="max-h-44 overflow-y-auto rounded-md border bg-white">
+                        {contas.length === 0 && (
+                          <p className="p-3 text-xs text-slate-500">
+                            Esta empresa não tem plano de contas. Cadastre o plano antes de lançar
+                            títulos.
+                          </p>
+                        )}
+                        {contas.length > 0 && contasFiltradas.length === 0 && (
+                          <p className="p-3 text-xs text-slate-500">
+                            Nenhuma conta com “{buscaConta}”.
+                          </p>
+                        )}
+                        {contasFiltradas.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              set('plano_conta', c.id)
+                              setBuscaConta('')
+                            }}
+                            className="flex w-full items-center gap-2 border-b px-3 py-1.5 text-left text-sm last:border-b-0 hover:bg-slate-50"
+                          >
+                            <span className="font-mono text-[11px] text-slate-500">{c.codigo}</span>
+                            <span className="truncate text-slate-800">{c.nome}</span>
+                          </button>
+                        ))}
+                      </div>
+                      {contas.length > contasFiltradas.length && (
+                        <p className="text-[11px] text-slate-500">
+                          Mostrando {contasFiltradas.length} de {contas.length} contas — refine a
+                          busca para ver outras.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                <div className="grid gap-1.5">
+                  <Label htmlFor="titulo-centro" className="text-xs">
+                    Centro de custo
+                  </Label>
+                  <Select
+                    value={valores.centro}
+                    onValueChange={(v) => set('centro', v === 'none' ? '' : v)}
+                  >
+                    <SelectTrigger id="titulo-centro">
+                      <SelectValue placeholder="Opcional" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Sem centro</SelectItem>
+                      {centros.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.nome}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="titulo-forma">
-                  Forma de {isPagar ? 'pagamento' : 'recebimento'}
-                </Label>
-                <Input
-                  id="titulo-forma"
-                  value={valores.forma_pagamento}
-                  onChange={(e) => set('forma_pagamento', e.target.value)}
-                  placeholder="Opcional (PIX, boleto, transferência…)"
-                  autoComplete="off"
-                />
+            </section>
+
+            {/* Complemento */}
+            <section className={`${cartao} p-3.5`}>
+              <p className={`${rotulo} mb-2 flex items-center gap-1.5`}>
+                <Landmark className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                Complemento
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="titulo-conta-bancaria" className="text-xs">
+                    Conta bancária
+                  </Label>
+                  <Select
+                    value={valores.conta_bancaria}
+                    onValueChange={(v) => set('conta_bancaria', v === 'none' ? '' : v)}
+                  >
+                    <SelectTrigger id="titulo-conta-bancaria">
+                      <SelectValue placeholder="Opcional — usada na baixa/conciliação" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Sem conta bancária</SelectItem>
+                      {contasBancarias.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.apelido || c.banco}
+                          {c.banco && c.apelido ? ` (${c.banco})` : ''}
+                          {c.agencia || c.conta
+                            ? ` · ${[c.agencia, c.conta].filter(Boolean).join('/')}`
+                            : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="titulo-forma" className="text-xs">
+                    Forma de {isPagar ? 'pagamento' : 'recebimento'}
+                  </Label>
+                  <Input
+                    id="titulo-forma"
+                    value={valores.forma_pagamento}
+                    onChange={(e) => set('forma_pagamento', e.target.value)}
+                    placeholder="Opcional (PIX, boleto, transferência…)"
+                    autoComplete="off"
+                  />
+                </div>
+                <div className="grid gap-1.5 sm:col-span-2">
+                  <Label htmlFor="titulo-obs" className="text-xs">
+                    Observações
+                  </Label>
+                  <Textarea
+                    id="titulo-obs"
+                    value={valores.observacoes}
+                    onChange={(e) => set('observacoes', e.target.value)}
+                    rows={2}
+                    placeholder="Opcional"
+                  />
+                </div>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="titulo-obs">Observações</Label>
-                <Textarea
-                  id="titulo-obs"
-                  value={valores.observacoes}
-                  onChange={(e) => set('observacoes', e.target.value)}
-                  rows={2}
-                  placeholder="Opcional"
-                />
-              </div>
-            </div>
+            </section>
 
             {titulo && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-[11px] text-slate-500">
                 Cadastrado em {formatarDataBr(titulo.created)}.
               </p>
             )}
           </div>
 
-          <DialogFooter>
-            <div className="mr-auto text-xs text-amber-700" role="status">
-              {pendencias.length > 0 && (
+          {/* Rodapé fixo com checklist */}
+          <DialogFooter className="border-t border-slate-200 bg-white px-5 py-3 sm:justify-between">
+            <div className="text-xs text-amber-700" role="status">
+              {pendencias.length > 0 ? (
                 <>
                   <span className="font-semibold">Falta para salvar: </span>
                   {pendencias.join(' · ')}
                 </>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Tudo preenchido — pode gravar
+                </span>
               )}
             </div>
-            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={salvando}>
-              Cancelar
-            </Button>
-            <Button onClick={salvar} disabled={salvando}>
-              {salvando ? 'Salvando…' : titulo ? 'Salvar alterações' : 'Cadastrar título'}
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => onOpenChange(false)} disabled={salvando}>
+                Cancelar
+              </Button>
+              <Button onClick={salvar} disabled={salvando}>
+                {salvando ? 'Salvando…' : titulo ? 'Salvar alterações' : 'Cadastrar título'}
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -672,7 +817,6 @@ export function ModalTituloFinanceiro({
         userId={userId}
         fornecedores={fornecedores}
         onSalvo={(f) => {
-          // Cadastro novo dentro do título: já preenche o credor com ele.
           setValores((atual) => ({
             ...atual,
             parte: f.razao_social,

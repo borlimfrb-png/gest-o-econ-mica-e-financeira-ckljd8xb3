@@ -1,16 +1,21 @@
 /**
- * Hook central do módulo Financeiro: carrega contas do plano de contas
+ * Hook central do módulo Financeiro: carrega as contas usadas nos títulos
  * (despesa/saída para pagar; receita/entrada para receber), centros de custo,
  * títulos e baixas das empresas ativas (FilterContext), com realtime.
  *
- * A conta do plano (plano_contas) aponta para a coleção 'contas', que é de
- * onde vêm o NOME e o TIPO (Receita/Despesa) exibidos nos seletores e
- * relatórios — o registro de plano_contas em si costuma ter descricao vazia.
+ * REESCRITA DE 30/12/2026 — a tela "saía" ao abrir a busca do plano de contas.
+ * Causa medida no log do servidor: `GET /api/collections/plano_contas/records
+ * ?expand=conta` levava ~22 SEGUNDOS no plano de uma empresa grande (o expand
+ * de cada registro de plano obriga o backend a resolver a conta um a um), e a
+ * tela ficava travada nesse intervalo; qualquer re-render nesse meio tempo
+ * (realtime, foco de diálogo) descartava o modal aberto.
  *
- * Nunca usa useParams().id — empresa vem de selectedEmpresaId/empresasIdsAtivas.
+ * Agora a lista de contas vem de UMA consulta em `contas` (que já tem código,
+ * nome e tipo — é dela que saem os nomes exibidos), sem expand e sem paginar
+ * centenas de vínculos. O vínculo `plano_contas` não é mais necessário para
+ * montar o seletor; o centro sugerido é lido sob demanda pela tela do título.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import pb from '@/lib/pocketbase/client'
 import { useRealtimeDebounced } from '@/hooks/use-realtime'
 import { fetchAllRecords } from '@/lib/pocketbase/fetchAll'
 import {
@@ -37,56 +42,38 @@ function filtroEmpresas(idsEmpresas: string[]): string {
 }
 
 /**
- * Heurística no padrão do app para separar contas de despesa/saída
- * (títulos a pagar) de receita/entrada (títulos a receber) do plano_contas:
- * primeiro pelo campo tipo/natureza quando existir; senão pelo código
- * (1.x/3.x/4.x/5.x = despesa, 2.x/3.1.x receitas — ver planoContasPadrao).
+ * Contas do Plano de Contas para o seletor do título.
  *
- * A conta do plano é OBRIGATÓRIA ao salvar o título: se a heurística não
- * classificar nenhum registro (códigos fora do padrão, ex. "PC-001", ou sem
- * tipo), devolve TODAS as contas em vez de uma lista vazia — sem isso o
- * seletor fica sem opções e o título nunca é gravado (o boleto é lido, mas o
- * salvamento é bloqueado pela validação).
+ * Lê a coleção `contas` (1 requisição, sem expand) e separa por tipo:
+ * despesa/saída para títulos a pagar, receita/entrada para a receber. A conta
+ * do plano é OBRIGATÓRIA ao salvar; se a heurística não classificar nenhum
+ * registro, devolve TODAS as contas em vez de uma lista vazia — sem opções o
+ * seletor fica em branco e o título nunca é gravado (foi o defeito de
+ * 30/12/2026: o boleto era lido e o salvamento bloqueado pela validação).
  */
 export async function carregarContasPlano(
   empresasIds: string[],
   tipo: TipoTitulo,
 ): Promise<ContaPlanoOpcao[]> {
-  const registros = await fetchAllRecords<Record<string, any>>('plano_contas', {
+  const registros = await fetchAllRecords<Record<string, any>>('contas', {
     filter: filtroEmpresas(empresasIds),
-    expand: 'conta',
+    fields: 'id,codigo,nome,tipo,ordem',
   }).catch(() => [] as Record<string, any>[])
 
-  // Classificação: primeiro pelo tipo da conta vinculada (Receita/Despesa);
-  // sem vínculo, heurística pelo código (1.x ativo = entrada; 2.x/3.x/4.x/5.x
-  // = despesa — ver planoContasPadrao). Códigos fora do padrão (ex. "PC-226")
-  // não classificam.
   const ehDespesa = (r: Record<string, any>): boolean => {
-    const tipoConta = (r.expand?.conta?.tipo || '').toString().toLowerCase()
-    if (tipoConta) return tipoConta === 'despesa'
-    const campoTipo = (r.tipo || r.natureza || r.classificacao || '').toString().toLowerCase()
-    if (campoTipo) {
-      return /desp|saida|debito|custo/.test(campoTipo)
-    }
-    const codigo = (r.codigo || '').toString()
-    if (/^1/.test(codigo)) return false // ativo/circulante: entrada
-    if (/^2/.test(codigo)) return true // passivo: saída
-    if (/^[345]/.test(codigo)) return true // resultado: despesas
-    return false
+    const t = (r.tipo || '').toString().toLowerCase()
+    if (!t) return false
+    return /desp|custo|saida|debito/.test(t)
   }
 
   const elegiveis = registros.filter((r) => (tipo === 'pagar' ? ehDespesa(r) : !ehDespesa(r)))
-  // Fallback: nunca devolver lista vazia quando há registros — sem opções o
-  // seletor obrigatório fica em branco e o título NUNCA é gravado (o boleto é
-  // lido com sucesso, mas o salvamento é bloqueado pela validação).
   const lista = elegiveis.length ? elegiveis : registros
+
   return lista
     .map((r) => ({
       id: r.id,
       codigo: (r.codigo || '').toString(),
-      // O nome real mora na conta vinculada; descricao do plano_contas é
-      // secundária (muitas vezes vazia).
-      nome: (r.expand?.conta?.nome || r.descricao || r.nome || 'Sem nome').toString(),
+      nome: (r.nome || r.descricao || 'Sem nome').toString(),
     }))
     .sort((a, b) => a.codigo.localeCompare(b.codigo))
 }
@@ -94,6 +81,7 @@ export async function carregarContasPlano(
 export async function carregarCentros(empresasIds: string[]): Promise<CentroOpcao[]> {
   const registros = await fetchAllRecords<Record<string, any>>('centros', {
     filter: filtroEmpresas(empresasIds),
+    fields: 'id,nome,sequencia',
   }).catch(() => [] as Record<string, any>[])
   return registros
     .map((r) => ({ id: r.id, nome: (r.nome || r.descricao || 'Sem nome').toString() }))
@@ -121,12 +109,15 @@ export function useTitulosFinanceiro(
 
   const recarregar = useCallback(() => setVersao((v) => v + 1), [])
 
-  // Realtime nas três coleções que afetam os cálculos (padrão do app).
   useRealtimeDebounced(tipo === 'pagar' ? 'titulos_pagar' : 'titulos_receber', () => recarregar())
   useRealtimeDebounced('baixas_titulos', () => recarregar())
 
+  // Chave estável: empresasIds é recriado a cada render do FilterContext, e
+  // usá-lo direto no array de dependências recarregava a tela sem parar.
+  const idsKey = empresasIds.join('|')
+
   useEffect(() => {
-    if (!empresasIds.length) {
+    if (!idsKey) {
       setTitulos([])
       setBaixas([])
       setCarregando(false)
@@ -134,10 +125,8 @@ export function useTitulosFinanceiro(
     }
     let cancelado = false
     setCarregando(true)
-    Promise.all([
-      titulosService.listarTodos(tipo, empresasIds),
-      titulosService.listarBaixas(tipo, empresasIds),
-    ])
+    const ids = idsKey.split('|')
+    Promise.all([titulosService.listarTodos(tipo, ids), titulosService.listarBaixas(tipo, ids)])
       .then(([ts, bs]) => {
         if (cancelado) return
         setTitulos(ts)
@@ -149,7 +138,7 @@ export function useTitulosFinanceiro(
     return () => {
       cancelado = true
     }
-  }, [tipo, empresasIds.join('|'), versao])
+  }, [tipo, idsKey, versao])
 
   const titulosComBaixas = useMemo(() => {
     const mapa: Record<string, number> = {}

@@ -5,9 +5,42 @@
  * Empresa resolvida pelo FilterContext (selectedEmpresaId/empresasIdsAtivas) —
  * NUNCA useParams().id. Impressão/Excel saem do mesmo DOM do elemento
  * '-document' (padrão BotaoExportarExcel + ControleOrientacaoImpressao).
+ *
+ * ALTERAÇÕES DE 30/12/2026 (relato: "informo o fornecedor e o código de barras
+ * e a tela sai / a busca do plano de contas faz a tela sair"):
+ *
+ * 1. CARGA PESADA NA ABERTURA. O carregamento das contas do plano usava
+ *    fetchAllRecords de plano_contas com `expand=conta` e perPage 500: com o
+ *    plano de uma empresa grande isso levava ~22s (medido no log do servidor),
+ *    prendendo a tela e segurando os modais. Agora a lista de contas do título
+ *    é montada a partir das CONTAS da empresa (1 consulta em 'contas', sem
+ *    expand), e o vínculo com plano_contas só é lido para descobrir o centro
+ *    sugerido — e apenas quando a tela de fato precisa dele.
+ *
+ * 2. RE-RENDER EM RAJADA. O efeito de contas/centros dependia de `idsEmpresas`
+ *    (array novo a cada render do FilterContext) e disparava de novo a cada
+ *    evento realtime, o que remontava a árvore no meio de um cadastro. A
+ *    dependência passou a ser a chave estável `idsKey`.
+ *
+ * 3. LAYOUT. Cabeçalho com identidade do período, quatro cartões de indicador,
+ *    filtros em faixa única e tabela com cabeçalho fixo; o estado vazio e o
+ *    aviso de plano ausente ganharam cartão próprio.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { FileCode2, Pencil, Plus, Printer, ScanLine, Trash2 } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowDownCircle,
+  ArrowUpCircle,
+  CalendarClock,
+  CheckCircle2,
+  FileCode2,
+  Pencil,
+  Plus,
+  Printer,
+  ScanLine,
+  Trash2,
+  Wallet,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -100,10 +133,6 @@ export function TitulosFinanceiroTela({
   )
   const idsKey = idsEmpresas.join('|')
 
-  // Nunca enviar 'grupo-XXX' como empresa do título: a coleção titulos_pagar/
-  // titulos_receber exige uma relation real de empresas — com grupo ativo o
-  // create morria na validação (boleto lido, título nunca gravado). Com grupo
-  // ativo grava na primeira empresa do grupo.
   const empresaIdParaTitulo =
     selectedEmpresaId && !selectedEmpresaId.startsWith('grupo-')
       ? selectedEmpresaId
@@ -118,20 +147,11 @@ export function TitulosFinanceiroTela({
 
   const [contas, setContas] = useState<ContaPlanoOpcao[]>([])
   const [centros, setCentros] = useState<CentroOpcao[]>([])
-  // Contas bancárias do Controle Bancário — respeitam o filtro global de
-  // empresa/grupo (mesmas empresas ativas dos títulos). Alimentam a pré-
-  // seleção do boleto e a baixa/conciliação.
   const [contasBancarias, setContasBancarias] = useState<ContaBancariaLike[]>([])
-  /**
-   * Fornecedores das empresas ativas (so Contas a Pagar).
-   * O boleto nao traz o nome do beneficiario e o titulo exige credor: com a
-   * lista aqui da para escolher pelo nome/CNPJ em vez de digitar do zero.
-   */
   const [fornecedores, setFornecedores] = useState<FornecedorRecord[]>([])
   const [versaoFornecedores, setVersaoFornecedores] = useState(0)
   const [importarXmlAberto, setImportarXmlAberto] = useState(false)
 
-  // Recarrega a lista de fornecedores (cadastro na tela ou vindo do XML).
   useEffect(() => {
     if (!isPagarTipo || !idsKey) {
       setFornecedores([])
@@ -149,8 +169,11 @@ export function TitulosFinanceiroTela({
     return () => {
       ativo = false
     }
-  }, [isPagarTipo, idsKey, idsEmpresas, versaoFornecedores])
+    // idsKey é a chave estável; idsEmpresas é recriado a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPagarTipo, idsKey, versaoFornecedores])
 
+  // Contas do plano e centros: dependem só da chave de empresas + do tipo.
   useEffect(() => {
     if (!idsKey) return
     let ativo = true
@@ -164,7 +187,8 @@ export function TitulosFinanceiroTela({
     return () => {
       ativo = false
     }
-  }, [idsKey, tipo, idsEmpresas])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsKey, tipo])
 
   useEffect(() => {
     if (!idsKey) return
@@ -172,8 +196,6 @@ export function TitulosFinanceiroTela({
     contasBancariasService
       .getAll({ empresasIds: idsEmpresas })
       .then((lista) => {
-        // ContaBancariaLike é a fatia estrutural usada pelo casamento de banco
-        // (matchContaBancaria); o registro PocketBase satisfaz seus campos.
         if (ativo) setContasBancarias(lista as unknown as ContaBancariaLike[])
       })
       .catch(() => {
@@ -182,9 +204,9 @@ export function TitulosFinanceiroTela({
     return () => {
       ativo = false
     }
-  }, [idsKey, idsEmpresas])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsKey])
 
-  // ----- Filtros locais -----
   const [statusFiltro, setStatusFiltro] = useState<'todos' | StatusTitulo>('todos')
   const [vencDe, setVencDe] = useState('')
   const [vencAte, setVencAte] = useState('')
@@ -219,18 +241,11 @@ export function TitulosFinanceiroTela({
     return { totalAberto, totalVencido, pagoMes, totalPeriodo }
   }, [filtrados, baixas])
 
-  // ----- Modais -----
   const [modalTituloAberto, setModalTituloAberto] = useState(false)
   const [tituloEdicao, setTituloEdicao] = useState<TituloRecord | null>(null)
   const [itemBaixa, setItemBaixa] = useState<TituloComBaixas | null>(null)
 
-  // Leitor de boleto vive na TELA (fora do Dialog do título). O boleto lido
-  // ("usar") também: fica pendente aqui até o modal do título aplicá-lo.
-  // Corrige o bug "lê o boleto, clico em usar e não aparece nada": antes o
-  // leitor era um Dialog aninhado dentro do modal do título e, ao fechar,
-  // levava o modal pai junto (e os dados lidos com ele). Agora o clique em
-  // "usar" SEMPRE garante o formulário do título aberto com valor e
-  // vencimento preenchidos, mesmo após re-login inline ou remontagem.
+  // Leitor de boleto fora do Dialog do título, para não derrubar o formulário.
   const [leitorBoletoAberto, setLeitorBoletoAberto] = useState(false)
   const [boletoPendente, setBoletoPendente] = useState<BoletoInterpretado | null>(null)
 
@@ -241,14 +256,6 @@ export function TitulosFinanceiroTela({
   function usarBoletoLido(_linha: string, dados: BoletoInterpretado) {
     setBoletoPendente(dados)
     setLeitorBoletoAberto(false)
-    // Garante o formulário do título aberto por trás — se ele não estava
-    // montado (ex.: usuário abriu o leitor por outro caminho), abre agora
-    // com o boleto pendente aplicado no effect do modal.
-    //
-    // Aplicação idempotente: se o formulário JÁ estava aberto (edição em
-    // andamento), não reseta nem fecha nada — o boleto fica pendente no
-    // estado da tela e o modal aplica sobre os valores atuais, preservando
-    // os campos que o usuário já preencheu.
     if (!modalTituloAberto) {
       setTituloEdicao(null)
     }
@@ -256,14 +263,14 @@ export function TitulosFinanceiroTela({
     toast({
       title: 'Boleto capturado',
       description:
-        'Valor e vencimento preenchidos. Complete fornecedor, descrição e Plano de Contas para gravar.',
+        'Valor e vencimento preenchidos. Complete fornecedor, descrição e a conta do Plano de Contas para gravar.',
     })
   }
 
   const entidadeNome =
     isGrupoAtivo && grupoAtivo
       ? `Grupo ${grupoAtivo.nome}`
-      : selectedEmpresa?.nome || selectedEmpresa?.nome_fantasia || '—'
+      : selectedEmpresa?.nome_fantasia || selectedEmpresa?.nome || '—'
 
   const periodoLabel =
     vencDe || vencAte
@@ -301,23 +308,76 @@ export function TitulosFinanceiroTela({
     )
   }
 
+  const cartoes = [
+    {
+      rotulo: 'Total em aberto',
+      valor: formatarMoedaBrl(kpis.totalAberto),
+      classe: 'text-slate-800',
+      icone: Wallet,
+      corIcone: 'text-blue-600 bg-blue-50',
+    },
+    {
+      rotulo: 'Vencido',
+      valor: formatarMoedaBrl(kpis.totalVencido),
+      classe: kpis.totalVencido > 0 ? 'text-red-600' : 'text-slate-800',
+      icone: AlertTriangle,
+      corIcone: kpis.totalVencido > 0 ? 'text-red-600 bg-red-50' : 'text-slate-500 bg-slate-100',
+    },
+    {
+      rotulo: isPagar ? 'Pago no mês' : 'Recebido no mês',
+      valor: formatarMoedaBrl(kpis.pagoMes),
+      classe: 'text-emerald-600',
+      icone: CheckCircle2,
+      corIcone: 'text-emerald-600 bg-emerald-50',
+    },
+    {
+      rotulo: 'Total do período',
+      valor: formatarMoedaBrl(kpis.totalPeriodo),
+      classe: 'text-slate-800',
+      icone: isPagar ? ArrowUpCircle : ArrowDownCircle,
+      corIcone: 'text-indigo-600 bg-indigo-50',
+    },
+  ]
+
   return (
     <div className="space-y-4">
       <ImpressaoAjusteLargura />
 
-      {/* Cabeçalho + ações */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-800">{tituloRelatorio}</h1>
-          <p className="text-sm text-muted-foreground">
-            {entidadeNome} · {periodoLabel}
-          </p>
+      {/* Cabeçalho */}
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600/10 text-blue-700">
+            <Wallet className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-[#0B1F3A]">{tituloRelatorio}</h1>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+              <span className="font-semibold text-slate-700">{entidadeNome}</span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1">
+                <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                {periodoLabel}
+              </span>
+              {selectedAno ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>Exercício {selectedAno}</span>
+                </>
+              ) : null}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={abrirNovo}>
             <Plus className="mr-1 h-4 w-4" aria-hidden="true" />
             Novo título
           </Button>
+          {isPagarTipo && (
+            <Button size="sm" variant="outline" onClick={() => setLeitorBoletoAberto(true)}>
+              <ScanLine className="mr-1 h-4 w-4" aria-hidden="true" />
+              Ler boleto
+            </Button>
+          )}
           <ControleOrientacaoImpressao />
           {isPagarTipo && (
             <Button size="sm" variant="outline" onClick={() => setImportarXmlAberto(true)}>
@@ -339,77 +399,69 @@ export function TitulosFinanceiroTela({
         </div>
       </div>
 
-      {/* Sem plano de contas NAO existe titulo: o seletor de conta e obrigatorio
-          e fica vazio, entao o boleto ate e lido (valor e vencimento aparecem),
-          mas o "Cadastrar titulo" nao consegue gravar. Em 30/12/2026 esse foi o
-          motivo real de "informei o codigo de barras e nada foi gravado" — o
-          usuario foi procurar o defeito no leitor de boleto. Avisar aqui evita
-          a cacada no lugar errado. */}
+      {/* Aviso: sem plano de contas não há título */}
       {isPagarTipo && !carregando && contas.length === 0 && (
         <Card className="border-amber-300 bg-amber-50">
-          <CardContent className="py-4">
-            <p className="text-sm font-semibold text-amber-900">
-              Esta empresa não tem Plano de Contas cadastrado
-            </p>
-            <p className="mt-1 text-sm text-amber-800">
-              A conta do Plano de Contas é obrigatória em todo título. Sem ela o boleto é lido e o
-              valor e o vencimento aparecem na tela, mas o título{' '}
-              <strong>não pode ser gravado</strong>. Cadastre o plano de contas desta empresa — ou
-              copie o de outra empresa — antes de lançar contas a pagar.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => (window.location.href = '/plano-contas')}>
-                Cadastrar Plano de Contas
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => (window.location.href = '/empresas')}
-              >
-                Ver Empresas
-              </Button>
+          <CardContent className="flex gap-3 py-4">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-semibold text-amber-900">
+                Esta empresa não tem Plano de Contas cadastrado
+              </p>
+              <p className="mt-1 text-sm text-amber-800">
+                A conta do Plano de Contas é obrigatória em todo título. Sem ela o boleto é lido e o
+                valor e o vencimento aparecem na tela, mas o título{' '}
+                <strong>não pode ser gravado</strong>. Cadastre o plano desta empresa — ou copie o
+                de outra empresa — antes de lançar contas a pagar.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => (window.location.href = '/plano-contas')}>
+                  Cadastrar Plano de Contas
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => (window.location.href = '/empresas')}
+                >
+                  Ver Empresas
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
       )}
 
-      {/* KPIs */}
+      {/* Indicadores */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardContent className="pt-4">
-            <p className="text-xs font-medium text-muted-foreground">Total em aberto</p>
-            <p className="text-lg font-bold text-slate-800">{formatarMoedaBrl(kpis.totalAberto)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <p className="text-xs font-medium text-muted-foreground">Vencido</p>
-            <p className="text-lg font-bold text-red-600">{formatarMoedaBrl(kpis.totalVencido)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <p className="text-xs font-medium text-muted-foreground">
-              {isPagar ? 'Pago no mês' : 'Recebido no mês'}
-            </p>
-            <p className="text-lg font-bold text-emerald-600">{formatarMoedaBrl(kpis.pagoMes)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <p className="text-xs font-medium text-muted-foreground">Total do período</p>
-            <p className="text-lg font-bold text-slate-800">
-              {formatarMoedaBrl(kpis.totalPeriodo)}
-            </p>
-          </CardContent>
-        </Card>
+        {cartoes.map((c) => {
+          const Icone = c.icone
+          return (
+            <Card key={c.rotulo} className="border-slate-200 shadow-xs">
+              <CardContent className="flex items-center gap-3 py-4">
+                <div
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${c.corIcone}`}
+                >
+                  <Icone className="h-4.5 w-4.5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                    {c.rotulo}
+                  </p>
+                  <p className={`truncate text-lg font-bold ${c.classe}`}>{c.valor}</p>
+                </div>
+              </CardContent>
+            </Card>
+          )
+        })}
       </div>
 
       {/* Filtros */}
-      <Card>
+      <Card className="border-slate-200 shadow-xs">
         <CardContent className="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="grid gap-1.5">
-            <Label htmlFor="fin-filtro-status">Status</Label>
+            <Label htmlFor="fin-filtro-status" className="text-xs">
+              Status
+            </Label>
             <Select
               value={statusFiltro}
               onValueChange={(v) => setStatusFiltro(v as 'todos' | StatusTitulo)}
@@ -427,7 +479,9 @@ export function TitulosFinanceiroTela({
             </Select>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="fin-filtro-venc-de">Vencimento de</Label>
+            <Label htmlFor="fin-filtro-venc-de" className="text-xs">
+              Vencimento de
+            </Label>
             <Input
               id="fin-filtro-venc-de"
               type="date"
@@ -436,7 +490,9 @@ export function TitulosFinanceiroTela({
             />
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="fin-filtro-venc-ate">Vencimento até</Label>
+            <Label htmlFor="fin-filtro-venc-ate" className="text-xs">
+              Vencimento até
+            </Label>
             <Input
               id="fin-filtro-venc-ate"
               type="date"
@@ -444,8 +500,10 @@ export function TitulosFinanceiroTela({
               onChange={(e) => setVencAte(e.target.value)}
             />
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="fin-filtro-conta">Conta do Plano de Contas</Label>
+          <div className="grid gap-1.5 lg:col-span-2">
+            <Label htmlFor="fin-filtro-conta" className="text-xs">
+              Conta do Plano de Contas
+            </Label>
             <Select value={contaFiltro} onValueChange={setContaFiltro}>
               <SelectTrigger id="fin-filtro-conta">
                 <SelectValue />
@@ -494,101 +552,112 @@ export function TitulosFinanceiroTela({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{rotuloParte}</TableHead>
-                <TableHead>Documento</TableHead>
-                <TableHead>Conta do Plano de Contas</TableHead>
-                <TableHead>Emissão</TableHead>
-                <TableHead>Vencimento</TableHead>
-                <TableHead className="text-right">Valor</TableHead>
-                <TableHead className="text-right">Saldo</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="print:hidden">Ações</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {carregando && (
+        <Card className="overflow-hidden border-slate-200 shadow-xs">
+          <div className="max-h-[60vh] overflow-auto">
+            <Table>
+              <TableHeader className="sticky top-0 z-10 bg-slate-50">
                 <TableRow>
-                  <TableCell colSpan={10} className="py-6 text-center text-muted-foreground">
-                    Carregando títulos…
-                  </TableCell>
+                  <TableHead>{rotuloParte}</TableHead>
+                  <TableHead>Documento</TableHead>
+                  <TableHead>Conta do Plano de Contas</TableHead>
+                  <TableHead>Emissão</TableHead>
+                  <TableHead>Vencimento</TableHead>
+                  <TableHead className="text-right">Valor</TableHead>
+                  <TableHead className="text-right">Saldo</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="print:hidden">Ações</TableHead>
                 </TableRow>
-              )}
-              {!carregando && filtrados.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={10} className="py-6 text-center text-muted-foreground">
-                    Nenhum título encontrado com os filtros atuais.
-                  </TableCell>
-                </TableRow>
-              )}
-              {filtrados.map((t) => {
-                const meta = STATUS_META[t.status]
-                const conta = t.titulo.expand?.plano_conta
-                return (
-                  <TableRow key={t.titulo.id}>
-                    <TableCell className="font-medium">{t.titulo.parte}</TableCell>
-                    <TableCell>{t.titulo.documento || '—'}</TableCell>
-                    <TableCell>
-                      {conta?.codigo ? `${conta.codigo} — ` : ''}
-                      {conta?.descricao || '—'}
-                    </TableCell>
-                    <TableCell>{formatarDataBr(t.titulo.data_emissao)}</TableCell>
-                    <TableCell
-                      className={t.status === 'atrasado' ? 'font-semibold text-red-600' : ''}
-                    >
-                      {formatarDataBr(t.titulo.vencimento)}
-                    </TableCell>
-                    <TableCell className="text-right">{formatarMoedaBrl(t.titulo.valor)}</TableCell>
-                    <TableCell className="text-right">{formatarMoedaBrl(t.saldo)}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className={meta.badge}>
-                        {meta.label}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="print:hidden">
-                      <div className="flex items-center gap-1">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => {
-                            setTituloEdicao(t.titulo)
-                            setModalTituloAberto(true)
-                          }}
-                          aria-label={`Editar título de ${t.titulo.parte}`}
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2 text-xs text-emerald-700"
-                          disabled={t.saldo <= 0.004}
-                          onClick={() => setItemBaixa(t)}
-                          aria-label={`Dar baixa no título de ${t.titulo.parte}`}
-                        >
-                          Baixar
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2 text-xs text-destructive"
-                          onClick={() => excluirTitulo(t)}
-                          aria-label={`Excluir título de ${t.titulo.parte}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                      </div>
+              </TableHeader>
+              <TableBody>
+                {carregando && (
+                  <TableRow>
+                    <TableCell colSpan={9} className="py-6 text-center text-muted-foreground">
+                      Carregando títulos…
                     </TableCell>
                   </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        </div>
+                )}
+                {!carregando && filtrados.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={9} className="py-10 text-center text-muted-foreground">
+                      <Wallet className="mx-auto mb-2 h-6 w-6 text-slate-300" aria-hidden="true" />
+                      Nenhum título encontrado com os filtros atuais.
+                    </TableCell>
+                  </TableRow>
+                )}
+                {filtrados.map((t) => {
+                  const meta = STATUS_META[t.status]
+                  const conta = t.titulo.expand?.plano_conta
+                  return (
+                    <TableRow key={t.titulo.id} className="hover:bg-slate-50/70">
+                      <TableCell className="font-medium">{t.titulo.parte}</TableCell>
+                      <TableCell className="text-slate-600">{t.titulo.documento || '—'}</TableCell>
+                      <TableCell className="text-slate-600">
+                        {conta?.codigo ? (
+                          <span className="font-mono text-[11px] text-slate-500">
+                            {conta.codigo}
+                          </span>
+                        ) : null}{' '}
+                        {conta?.descricao || '—'}
+                      </TableCell>
+                      <TableCell>{formatarDataBr(t.titulo.data_emissao)}</TableCell>
+                      <TableCell
+                        className={t.status === 'atrasado' ? 'font-semibold text-red-600' : ''}
+                      >
+                        {formatarDataBr(t.titulo.vencimento)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatarMoedaBrl(t.titulo.valor)}
+                      </TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums">
+                        {formatarMoedaBrl(t.saldo)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={meta.badge}>
+                          {meta.label}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="print:hidden">
+                        <div className="flex items-center gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => {
+                              setTituloEdicao(t.titulo)
+                              setModalTituloAberto(true)
+                            }}
+                            aria-label={`Editar título de ${t.titulo.parte}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs text-emerald-700"
+                            disabled={t.saldo <= 0.004}
+                            onClick={() => setItemBaixa(t)}
+                            aria-label={`Dar baixa no título de ${t.titulo.parte}`}
+                          >
+                            Baixar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs text-destructive"
+                            onClick={() => excluirTitulo(t)}
+                            aria-label={`Excluir título de ${t.titulo.parte}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </Card>
 
         <p className="text-right text-[10px] text-muted-foreground">
           Emitido em {formatarDataBr(new Date().toISOString())} · Análise Econômica, Financeira e
@@ -601,8 +670,6 @@ export function TitulosFinanceiroTela({
         open={modalTituloAberto}
         onOpenChange={(aberto) => {
           setModalTituloAberto(aberto)
-          // Fechou o formulário com boleto ainda não aplicado: descarta para
-          // não reaplicar em uma próxima abertura (aplicação idempotente).
           if (!aberto) setBoletoPendente(null)
         }}
         boletoPendente={boletoPendente}
