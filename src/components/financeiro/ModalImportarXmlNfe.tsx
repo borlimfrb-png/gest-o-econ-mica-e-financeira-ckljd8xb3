@@ -555,7 +555,7 @@ export function ModalImportarXmlNfe({
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={salvando}>
               Cancelar
             </Button>
-            <Button onClick={importar} disabled={!leitura || salvando || lendo}>
+            <Button onClick={importar} disabled={!leitura || salvando || lendo || !planoConta}>
               {salvando && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden="true" />}
               Importar {titulos.length > 0 ? `${titulos.length} título(s)` : ''}
             </Button>
