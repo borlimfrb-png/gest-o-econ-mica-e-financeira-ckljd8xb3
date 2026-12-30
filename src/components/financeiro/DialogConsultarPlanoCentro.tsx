@@ -13,6 +13,10 @@
  * hierarquia, classificação da DRE e código sequencial gerado no servidor —
  * criar pela metade seria pior que não criar. Para a conta, o diálogo leva ao
  * cadastro completo e mostra o caminho.
+ *
+ * A coleção `centros` exige `tipo` (Receita/Despesa) além de nome, user e
+ * empresa: sem ele o create volta 400 "Cannot be blank". Por isso o formulário
+ * pede o tipo e já sugere Despesa, que é o caso de um título a pagar.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { Search, Building2, ListTree } from 'lucide-react'
@@ -27,6 +31,13 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
 import pb from '@/lib/pocketbase/client'
 import { normalizarNome } from '@/lib/importacaoNfeTitulo'
@@ -52,6 +63,8 @@ interface Props {
   centros: CentroConsulta[]
   /** Conta marcada no título (destacada na lista). */
   contaSelecionada: string
+  /** Tipo sugerido para o centro novo (título a pagar = Despesa). */
+  tipoCentroSugerido?: 'Receita' | 'Despesa'
   /** Escolhe a conta e fecha. */
   onEscolherConta: (id: string) => void
   /** Recarrega a lista de centros depois de criar um. */
@@ -68,6 +81,7 @@ export function DialogConsultarPlanoCentro({
   contas,
   centros,
   contaSelecionada,
+  tipoCentroSugerido = 'Despesa',
   onEscolherConta,
   onCentroCriado,
   rotaPlanoContas = '/plano-contas',
@@ -75,13 +89,15 @@ export function DialogConsultarPlanoCentro({
   const { toast } = useToast()
   const [busca, setBusca] = useState('')
   const [novoCentro, setNovoCentro] = useState('')
+  const [tipoCentro, setTipoCentro] = useState<'Receita' | 'Despesa'>(tipoCentroSugerido)
   const [salvando, setSalvando] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setBusca('')
     setNovoCentro('')
-  }, [open])
+    setTipoCentro(tipoCentroSugerido)
+  }, [open, tipoCentroSugerido])
 
   /** Lista filtrada por código ou nome — aceita acento e caixa diferentes. */
   const contasFiltradas = useMemo(() => {
@@ -119,18 +135,26 @@ export function DialogConsultarPlanoCentro({
     }
     setSalvando(true)
     try {
+      // `tipo` é obrigatório na coleção: sem ele o backend responde
+      // 400 "Cannot be blank" e o cadastro nunca fecha.
       const criado = await pb.collection('centros').create({
         empresa: empresaId,
         user: userId,
         nome,
+        tipo: tipoCentro,
       })
       onCentroCriado({ id: criado.id, nome: criado.nome || nome })
       setNovoCentro('')
       toast({ title: 'Centro de custo criado', description: nome })
     } catch (e: any) {
+      const detalhe = e?.response?.data
+        ? Object.entries(e.response.data)
+            .map(([campo, info]: [string, any]) => `${campo}: ${info?.message || 'inválido'}`)
+            .join(' · ')
+        : ''
       toast({
         title: 'Não foi possível criar o centro de custo',
-        description: e?.message || 'Tente novamente.',
+        description: detalhe || e?.message || 'Tente novamente.',
         variant: 'destructive',
       })
     } finally {
@@ -239,8 +263,8 @@ export function DialogConsultarPlanoCentro({
               ))}
             </div>
 
-            <div className="mt-2 flex flex-wrap items-end gap-2">
-              <div className="grid flex-1 gap-1">
+            <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+              <div className="grid gap-1">
                 <Label htmlFor="novo-centro" className="text-xs">
                   Criar centro de custo nesta empresa
                 </Label>
@@ -251,6 +275,23 @@ export function DialogConsultarPlanoCentro({
                   placeholder="Ex.: Produção, Administrativo, Loja 2"
                   autoComplete="off"
                 />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="novo-centro-tipo" className="text-xs">
+                  Tipo
+                </Label>
+                <Select
+                  value={tipoCentro}
+                  onValueChange={(v) => setTipoCentro(v as 'Receita' | 'Despesa')}
+                >
+                  <SelectTrigger id="novo-centro-tipo" className="w-28">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Despesa">Despesa</SelectItem>
+                    <SelectItem value="Receita">Receita</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <Button type="button" onClick={criarCentro} disabled={salvando || !novoCentro.trim()}>
                 {salvando ? 'Criando…' : 'Criar centro'}

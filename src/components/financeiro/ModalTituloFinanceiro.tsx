@@ -657,6 +657,7 @@ export function ModalTituloFinanceiro({
         contas={contas}
         centros={centros}
         contaSelecionada={valores.plano_conta}
+        tipoCentroSugerido={isPagar ? 'Despesa' : 'Receita'}
         onEscolherConta={(id) => set('plano_conta', id)}
         onCentroCriado={(centro) => {
           onCentroCriado(centro)
