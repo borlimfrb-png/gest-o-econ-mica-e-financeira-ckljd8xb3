@@ -238,6 +238,24 @@ export function DialogFornecedor({
       })
       return
     }
+    // Duplicidade NUNCA passa em silencio: um segundo cadastro com o mesmo
+    // documento divide o historico de titulos do credor. O aviso azul oferece
+    // o cadastro existente; gravar assim mesmo exige confirmacao explicita
+    // (caso real: mesmo CNPJ para duas filiais/empresas diferentes).
+    if (!fornecedor && duplicado) {
+      const mesmoCNPJ =
+        documentoDigitos.length >= 11 &&
+        somenteDigitos(duplicado.cnpj_cpf || '') === documentoDigitos
+      const rotulo = duplicado.cnpj_cpf
+        ? `${duplicado.razao_social} (${duplicado.cnpj_cpf})`
+        : duplicado.razao_social
+      const seguir = window.confirm(
+        `Ja existe um fornecedor cadastrado com ${mesmoCNPJ ? 'este mesmo documento' : 'este mesmo nome'}:\n\n${rotulo}\n\n` +
+          'Se for o mesmo fornecedor, cancele e clique em "Usar este fornecedor" — dois cadastros dividem o historico de titulos.\n\n' +
+          'Cadastrar mesmo assim?',
+      )
+      if (!seguir) return
+    }
     if (valores.cnpj_cpf.trim()) {
       const doc = somenteDigitos(valores.cnpj_cpf)
       const esperado = valores.tipo_pessoa === 'PJ' ? 14 : 11
