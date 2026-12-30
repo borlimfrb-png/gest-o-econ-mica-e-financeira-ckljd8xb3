@@ -615,6 +615,9 @@ export function TitulosFinanceiroTela({
         contasBancarias={contasBancarias}
         fornecedores={fornecedores}
         onFornecedorSalvo={() => setVersaoFornecedores((v) => v + 1)}
+        onCentroCriado={(centro) =>
+          setCentros((atual) => [...atual, centro].sort((a, b) => a.nome.localeCompare(b.nome)))
+        }
         empresaId={empresaIdParaTitulo}
         userId={user?.id || ''}
         onSalvo={recarregar}

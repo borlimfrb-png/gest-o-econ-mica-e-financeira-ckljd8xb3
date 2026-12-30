@@ -16,7 +16,7 @@
  * não sabia por quê.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { Building2, Plus, ScanLine } from 'lucide-react'
+import { Building2, ListTree, Plus, ScanLine } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -44,6 +44,7 @@ import { titulosService, type TipoTitulo, type TituloRecord } from '@/services/t
 import type { BoletoInterpretado } from '@/lib/boletoFebraban'
 import type { FornecedorRecord } from '@/types/gestaoFinanceira'
 import { DialogFornecedor } from './DialogFornecedor'
+import { DialogConsultarPlanoCentro } from './DialogConsultarPlanoCentro'
 import {
   encontrarContaDoBanco,
   type ContaBancariaLike,
@@ -115,6 +116,8 @@ interface Props {
   fornecedores: FornecedorRecord[]
   /** Recarrega a lista de fornecedores depois de um cadastro novo. */
   onFornecedorSalvo: (f: FornecedorRecord) => void
+  /** Recarrega centros de custo depois de criar um dentro do título. */
+  onCentroCriado: (centro: { id: string; nome: string }) => void
   empresaId: string
   userId: string
   onSalvo: () => void
@@ -133,6 +136,7 @@ export function ModalTituloFinanceiro({
   contasBancarias,
   fornecedores,
   onFornecedorSalvo,
+  onCentroCriado,
   empresaId,
   userId,
   onSalvo,
@@ -149,6 +153,8 @@ export function ModalTituloFinanceiro({
   const [buscaFornecedor, setBuscaFornecedor] = useState('')
   const [listaFornecedorAberta, setListaFornecedorAberta] = useState(false)
   const [dialogFornecedor, setDialogFornecedor] = useState(false)
+  /** Consulta de plano de contas e centro de custo sem sair do título. */
+  const [dialogConsulta, setDialogConsulta] = useState(false)
   /** Por que o título ainda não pode ser gravado (lista vazia = pode). */
   const pendencias = pendenciasDoTitulo({
     parte: valores.parte,
@@ -519,6 +525,16 @@ export function ModalTituloFinanceiro({
                 <Label htmlFor="titulo-plano">
                   Conta do Plano de Contas ({isPagar ? 'despesa/saída' : 'receita/entrada'}) *
                 </Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 justify-start px-2 text-xs"
+                  onClick={() => setDialogConsulta(true)}
+                >
+                  <ListTree className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                  Consultar plano e centro de custo
+                </Button>
                 <Select value={valores.plano_conta} onValueChange={(v) => set('plano_conta', v)}>
                   <SelectTrigger id="titulo-plano">
                     <SelectValue placeholder="Selecione a conta" />
@@ -632,6 +648,21 @@ export function ModalTituloFinanceiro({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DialogConsultarPlanoCentro
+        open={dialogConsulta}
+        onOpenChange={setDialogConsulta}
+        empresaId={empresaId}
+        userId={userId}
+        contas={contas}
+        centros={centros}
+        contaSelecionada={valores.plano_conta}
+        onEscolherConta={(id) => set('plano_conta', id)}
+        onCentroCriado={(centro) => {
+          onCentroCriado(centro)
+          set('centro', centro.id)
+        }}
+      />
 
       <DialogFornecedor
         open={dialogFornecedor}
