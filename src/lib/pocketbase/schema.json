@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-31T20:59:08.807Z",
+  "generatedAt": "2026-12-31T21:26:15.237Z",
   "collections": [
     {
       "name": "users",
@@ -10258,6 +10258,91 @@
       "indexes": [
         "CREATE UNIQUE INDEX idx_cnpj_estab_cnpj ON cnpj_estabelecimentos (cnpj_completo)",
         "CREATE INDEX idx_cnpj_estab_basico ON cnpj_estabelecimentos (cnpj_basico)"
+      ]
+    },
+    {
+      "name": "nfse_fila_assinatura",
+      "type": "base",
+      "apiRules": {
+        "list": null,
+        "view": null,
+        "create": null,
+        "update": null,
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "empresa",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "empresas"
+        },
+        {
+          "name": "nota_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "status",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": [
+            "pendente",
+            "processando",
+            "assinada",
+            "transmitida",
+            "erro"
+          ]
+        },
+        {
+          "name": "xml_dps",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "xml_assinado",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "resposta_sefin",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "http_status",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "mensagem_erro",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "tentativas",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "processado_em",
+          "type": "date",
+          "required": false,
+          "system": false
+        }
+      ],
+      "indexes": [
+        "CREATE INDEX idx_nfse_fila_status ON nfse_fila_assinatura (status)",
+        "CREATE INDEX idx_nfse_fila_nota ON nfse_fila_assinatura (nota_id)"
       ]
     }
   ]
