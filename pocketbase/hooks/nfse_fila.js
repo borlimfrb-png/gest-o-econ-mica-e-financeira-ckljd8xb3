@@ -25,13 +25,14 @@ routerAdd(
       }
 
       const query = e.requestInfo().query || {}
-      const status = query.status || 'pendente'
+      const status = String(query.status || 'pendente')
       const limite = Math.min(Number(query.limite) || 5, 20)
 
+      // ordena por -created (o campo de sistema existe em toda colecao)
       const registros = $app.findRecordsByFilter(
         'nfse_fila_assinatura',
-        `status = '${status.replace(/'/g, '')}'`,
-        'created',
+        "status = '" + status + "'",
+        '-created',
         limite,
         0,
       )
