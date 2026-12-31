@@ -1,15 +1,29 @@
 /**
- * Fluxo de Caixa (tesouraria) — módulo Financeiro. Rota /gerencial/tesouraria,
- * módulo financeiro_fluxo_caixa.
+ * Fluxo de Caixa (tesouraria) — módulo Financeiro. Rota /gerencial/tesouraria.
  *
  * Empresa resolvida pelo FilterContext (selectedEmpresaId/empresasIdsAtivas) —
  * NUNCA useParams().id. Impressão/Excel saem do mesmo DOM do elemento
  * '-document' (padrão BotaoExportarExcel + ControleOrientacaoImpressao).
  *
- * Estrutura: KPIs (saldo do mês, entradas, saídas, acumulado do ano),
- * gráfico mensal (barras entradas × saídas + linha do acumulado), saldo
- * inicial do ano (config_saldo_inicial), lançamentos manuais de caixa
- * (lancamentos_caixa) e baixas de títulos do mês (baixas_titulos).
+ * ALTERAÇÃO DE 31/12/2026 — pedido do escritório: "o Fluxo de Caixa tem que
+ * receber os lançamentos do Contas a Pagar e do Contas a Receber e mais o saldo
+ * dos bancos".
+ *
+ * O que passou a entrar na conta (e antes não entrava):
+ *   1. SALDO DAS CONTAS BANCÁRIAS (Controle Bancário): soma de saldo_inicial de
+ *      cada conta + depósitos − retiradas (e as duas pernas da transferência).
+ *      Virou o ponto de partida do acumulado quando existe conta cadastrada;
+ *      o saldo inicial digitado à mão continua valendo quando não há banco.
+ *   2. MOVIMENTOS BANCÁRIOS no mês do movimento.
+ *   3. TÍTULOS EM ABERTO como PREVISÃO (a receber / a pagar), no mês do
+ *      vencimento — separados do realizado, porque esse dinheiro ainda não
+ *      existe.
+ *
+ * Os títulos do Contas a Pagar/Receber já entravam pelas BAIXAS (o pagamento ou
+ * recebimento); o que faltava era o banco e a previsão dos títulos em aberto.
+ *
+ * Ver `useFluxoCaixa` para a regra do saldo e o tratamento da dupla contagem
+ * (movimento bancário gerado por baixa não é somado duas vezes).
  */
 import { useEffect, useMemo, useState } from 'react'
 import { Pencil, Plus, Printer, Trash2 } from 'lucide-react'
@@ -50,6 +64,7 @@ import {
 } from '@/components/financeiro/ModaisFluxoCaixa'
 import { type LancamentoCaixaRecord } from '@/services/titulosService'
 import { useFluxoCaixa } from '@/components/financeiro/useFluxoCaixa'
+import { PainelComposicaoFluxoCaixa } from '@/components/financeiro/PainelComposicaoFluxoCaixa'
 
 const DOCUMENT_ID = 'gerencial-fluxo-caixa-document'
 const TITULO_RELATORIO = 'Fluxo de Caixa (Tesouraria)'
@@ -78,6 +93,10 @@ export default function GerencialFluxoCaixa() {
     lancamentos,
     baixas,
     saldoInicial,
+    saldoBancos,
+    contasSaldos,
+    aPagar,
+    aReceber,
     carregando,
     recarregar,
     salvarSaldoInicial,
@@ -164,6 +183,7 @@ export default function GerencialFluxoCaixa() {
         entradas: m.entradas,
         saidas: m.saidas,
         saldoAcumulado: m.saldoAcumulado,
+        saldoProjetado: m.saldoProjetado,
       })),
     [meses],
   )
@@ -173,6 +193,10 @@ export default function GerencialFluxoCaixa() {
     entradasMes: mesAtual?.entradas ?? 0,
     saidasMes: mesAtual?.saidas ?? 0,
     saldoAcumuladoAno: totaisAno.saldoAcumuladoFinal,
+    saldoBancos,
+    aPagar,
+    aReceber,
+    saldoProjetado: totaisAno.saldoProjetadoFinal,
   }
 
   if (!idsEmpresas.length) {
@@ -272,14 +296,29 @@ export default function GerencialFluxoCaixa() {
         <div className="border-b pb-2">
           <h2 className="text-base font-bold text-slate-800">{TITULO_RELATORIO}</h2>
           <p className="text-xs text-muted-foreground">
-            {entidadeNome} · {rotuloAno} · Saldo inicial: {formatarMoedaBrl(saldoInicial)}
+            {entidadeNome} · {rotuloAno} · Ponto de partida: {formatarMoedaBrl(saldoInicial)}
+            {contasSaldos.length > 0 ? ' (saldo dos bancos)' : ' (saldo inicial informado)'}
           </p>
         </div>
 
-        {/* Gráfico mensal: barras entradas × saídas + linha do acumulado */}
+        {/* Composição: de onde o saldo vem */}
+        <PainelComposicaoFluxoCaixa
+          saldoBancos={saldoBancos}
+          contasSaldos={contasSaldos}
+          entradasRealizadas={totaisAno.entradas}
+          saidasRealizadas={totaisAno.saidas}
+          saldoRealizado={totaisAno.saldoAcumuladoFinal}
+          aReceber={aReceber}
+          aPagar={aPagar}
+          saldoProjetado={totaisAno.saldoProjetadoFinal}
+          saldoInicialManual={saldoBancos > 0 ? saldoBancos : saldoInicial}
+          formatar={formatarMoedaBrl}
+        />
+
+        {/* Gráfico mensal */}
         <div className="rounded-lg border p-3">
           <div className="mb-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            Entradas × Saídas por mês e saldo acumulado
+            Entradas × Saídas por mês, saldo acumulado e projeção
           </div>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -303,17 +342,26 @@ export default function GerencialFluxoCaixa() {
                 <Line
                   type="monotone"
                   dataKey="saldoAcumulado"
-                  name="Saldo acumulado"
+                  name="Saldo realizado"
                   stroke="#3b82f6"
                   strokeWidth={2}
                   dot={{ r: 2 }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="saldoProjetado"
+                  name="Saldo projetado"
+                  stroke="#94a3b8"
+                  strokeWidth={1.5}
+                  strokeDasharray="4 3"
+                  dot={false}
                 />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Movimentações do ano (baixas de títulos + lançamentos manuais) */}
+        {/* Movimentações do ano */}
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -438,9 +486,19 @@ export default function GerencialFluxoCaixa() {
       <ModalSaldoInicial
         aberto={modalSaldoAberto}
         onFechar={() => setModalSaldoAberto(false)}
-        saldoAtual={saldoInicial}
+        saldoAtual={saldoInicialManualParaModal(saldoBancos, saldoInicial)}
         onSalvar={salvarSaldoInicial}
       />
     </div>
   )
+}
+
+/**
+ * O modal de "saldo inicial" edita o valor digitado à mão
+ * (config_saldo_inicial), que só é usado quando não há conta bancária. Quando
+ * há banco cadastrado, mostra o saldo dos bancos para o usuário entender de
+ * onde vem o número — sem sobrescrever o que o Controle Bancário calcula.
+ */
+function saldoInicialManualParaModal(saldoBancos: number, saldoInicial: number): number {
+  return saldoBancos > 0 ? saldoBancos : saldoInicial
 }
