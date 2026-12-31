@@ -28,7 +28,7 @@ routerAdd(
       }
 
       const queryInfo = e.requestInfo().query || {}
-      const empresaId = queryInfo.empresa_id || ''
+      let empresaId = queryInfo.empresa_id || ''
 
       if (!empresaId) {
         return e.json(400, {
@@ -36,6 +36,37 @@ routerAdd(
           message: 'Identificador da empresa (empresa_id) é obrigatório.',
         })
       }
+
+      // RESOLVE PARA A EMPRESA QUE EMITE (prestadora).
+      // O certificado A1 pertence a quem assina a DPS, nao a empresa do filtro.
+      // Compara pelo CNPJ da Minha Empresa para achar o mesmo cadastro em empresas,
+      // assim a tela (que manda minha_empresa.id) e a emissao (que usa o cadastro da
+      // empresa) enxergam sempre o mesmo registro de certificado.
+      try {
+        let cnpjPrest = ''
+        if (empresaId) {
+          try {
+            cnpjPrest = $app.findRecordById('minha_empresa', empresaId).getString('cnpj')
+          } catch (_) {}
+        }
+        if (!cnpjPrest) {
+          try {
+            const me = $app.findRecordsByFilter('minha_empresa', '', '-created', 1, 0)
+            if (me.length > 0) cnpjPrest = me[0].getString('cnpj')
+          } catch (_) {}
+        }
+        const alvoCnpj = String(cnpjPrest || '').replace(/[^0-9]/g, '')
+        if (alvoCnpj) {
+          const lista = $app.findRecordsByFilter('empresas', '', '', 300, 0)
+          for (let i = 0; i < lista.length; i++) {
+            const c = String(lista[i].getString('cnpj') || '').replace(/[^0-9]/g, '')
+            if (c === alvoCnpj) {
+              empresaId = lista[i].id
+              break
+            }
+          }
+        }
+      } catch (_) {}
 
       // Busca na coleção certificados_digitais via $app
       let certRecord = null
@@ -118,7 +149,7 @@ routerAdd(
       }
 
       const body = e.requestInfo().body || {}
-      const empresaId = body.empresa_id
+      let empresaId = body.empresa_id
       const nomeArquivo = body.nome_arquivo || ''
       const arquivoBase64 = body.arquivo_base64 || ''
       const senha = body.senha || ''
@@ -161,6 +192,34 @@ routerAdd(
           message: 'A senha do certificado digital é obrigatória.',
         })
       }
+
+      // RESOLVE PARA A EMPRESA QUE EMITE (prestadora).
+      // Mesmo criterio do GET: o A1 pertence a quem assina a DPS, entao grava no
+      // cadastro de empresas cujo CNPJ e o da Minha Empresa. Sem isso o certificado
+      // entra num id e a emissao procura em outro.
+      try {
+        let cnpjPrest = ''
+        try {
+          cnpjPrest = $app.findRecordById('minha_empresa', empresaId).getString('cnpj')
+        } catch (_) {}
+        if (!cnpjPrest) {
+          try {
+            const me = $app.findRecordsByFilter('minha_empresa', '', '-created', 1, 0)
+            if (me.length > 0) cnpjPrest = me[0].getString('cnpj')
+          } catch (_) {}
+        }
+        const alvoCnpj = String(cnpjPrest || '').replace(/[^0-9]/g, '')
+        if (alvoCnpj) {
+          const lista = $app.findRecordsByFilter('empresas', '', '', 300, 0)
+          for (let i = 0; i < lista.length; i++) {
+            const c = String(lista[i].getString('cnpj') || '').replace(/[^0-9]/g, '')
+            if (c === alvoCnpj) {
+              empresaId = lista[i].id
+              break
+            }
+          }
+        }
+      } catch (_) {}
 
       // Verificar se a empresa existe
       let empresaRecord = null
@@ -300,7 +359,7 @@ routerAdd(
 
       const queryInfo = e.requestInfo().query || {}
       const body = e.requestInfo().body || {}
-      const empresaId = queryInfo.empresa_id || body.empresa_id
+      let empresaId = queryInfo.empresa_id || body.empresa_id
 
       if (!empresaId) {
         return e.json(400, {
@@ -308,6 +367,31 @@ routerAdd(
           message: 'Identificador da empresa (empresa_id) é obrigatório.',
         })
       }
+
+      // Resolve para a empresa do prestador, igual ao GET e ao POST.
+      try {
+        let cnpjPrest = ''
+        try {
+          cnpjPrest = $app.findRecordById('minha_empresa', empresaId).getString('cnpj')
+        } catch (_) {}
+        if (!cnpjPrest) {
+          try {
+            const me = $app.findRecordsByFilter('minha_empresa', '', '-created', 1, 0)
+            if (me.length > 0) cnpjPrest = me[0].getString('cnpj')
+          } catch (_) {}
+        }
+        const alvoCnpj = String(cnpjPrest || '').replace(/[^0-9]/g, '')
+        if (alvoCnpj) {
+          const lista = $app.findRecordsByFilter('empresas', '', '', 300, 0)
+          for (let i = 0; i < lista.length; i++) {
+            const c = String(lista[i].getString('cnpj') || '').replace(/[^0-9]/g, '')
+            if (c === alvoCnpj) {
+              empresaId = lista[i].id
+              break
+            }
+          }
+        }
+      } catch (_) {}
 
       let certRecord = null
       try {
