@@ -207,6 +207,20 @@ export function validarChaveAcessoNfseNacional(chave: string): {
   }
 
   const chave49 = limpa.slice(0, 49)
+
+  // O numero da NFS-e nao pode ser todo de zeros.
+  if (!/[1-9]/.test(nNFSe)) {
+    return { valida: false, motivo: 'Numero da NFS-e zerado (posicoes 24-36).' }
+  }
+  // O mes precisa estar entre 01 e 12.
+  const mes = Number(aamm.slice(2, 4))
+  if (!(mes >= 1 && mes <= 12)) {
+    return {
+      valida: false,
+      motivo: `Mes de emissao invalido na chave (${aamm}). Esperado 01 a 12.`,
+    }
+  }
+
   const dvCalculado = calcularDvChaveNfseNacional(chave49)
 
   if (cDV !== dvCalculado) {
