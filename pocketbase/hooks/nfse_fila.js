@@ -28,11 +28,11 @@ routerAdd(
       const status = String(query.status || 'pendente')
       const limite = Math.min(Number(query.limite) || 5, 20)
 
-      // ordena por -created (o campo de sistema existe em toda colecao)
+      // sem ordenacao no SQL: a colecao e pequena e a ordem nao e critica
       const registros = $app.findRecordsByFilter(
         'nfse_fila_assinatura',
         "status = '" + status + "'",
-        '-created',
+        '',
         limite,
         0,
       )
