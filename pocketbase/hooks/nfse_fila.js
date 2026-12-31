@@ -6,9 +6,10 @@
  * roteador, o fluxo e o inverso: o Skip deixa a DPS na fila e o agente busca.
  *
  * Rotas (todas exigem admin):
- *   GET   /backend/v1/nfse/fila?status=pendente   -> lista o que ha para fazer
- *   POST  /backend/v1/nfse/fila                    -> enfileira uma DPS
- *   PATCH /backend/v1/nfse/fila/{id}               -> agente devolve o resultado
+ *   GET    /backend/v1/nfse/fila?status=pendente -> lista o que ha para fazer
+ *   POST   /backend/v1/nfse/fila                  -> enfileira uma DPS
+ *   PATCH  /backend/v1/nfse/fila/{id}             -> agente devolve o resultado
+ *   DELETE /backend/v1/nfse/fila/{id}             -> remove item da fila
  *
  * Nada aqui assina nada: so guarda o XML e a resposta. Quem tem o certificado
  * e a senha e a maquina do escritorio, nunca este servidor.
@@ -130,6 +131,36 @@ routerAdd(
       $app.save(rec)
 
       return e.json(200, { ok: true, id: rec.id, status: rec.getString('status') })
+    } catch (err) {
+      return e.json(500, { ok: false, erro: String(err) })
+    }
+  },
+  $apis.requireAuth(),
+)
+
+routerAdd(
+  'DELETE',
+  '/backend/v1/nfse/fila/{id}',
+  (e) => {
+    try {
+      const auth = e.auth
+      if (!auth) return e.json(401, { ok: false, erro: 'nao autenticado' })
+      if (auth.getString('role') !== 'admin') {
+        return e.json(403, { ok: false, erro: 'apenas administradores' })
+      }
+
+      const id = e.request.pathValue('id')
+      if (!id) return e.json(400, { ok: false, erro: 'id obrigatorio' })
+
+      let rec
+      try {
+        rec = $app.findRecordById('nfse_fila_assinatura', id)
+      } catch (_) {
+        return e.json(404, { ok: false, erro: 'item nao encontrado' })
+      }
+
+      $app.delete(rec)
+      return e.json(200, { ok: true, removido: id })
     } catch (err) {
       return e.json(500, { ok: false, erro: String(err) })
     }
