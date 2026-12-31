@@ -1,7 +1,36 @@
 /**
- * Modelagem e utilitários do Novo Padrão Nacional NFS-e (SEFIN / ADN / Receita Federal)
- * Conforme Nota Técnica Nacional v2.00 (DPS 2.0 / Layout 2.0) e regras do DPS (Declaração de Prestação de Serviços).
+ * Modelagem e utilitários do Padrão Nacional NFS-e — LEIAUTE 1.02.
+ *
+ * ATUALIZADO EM 31/12/2026 (NT SE/CGNFS-e 009 v1.02, em produção desde
+ * 08/12/2026 nos endpoints v2 da Sefin Nacional).
+ *
+ * O que foi corrigido aqui e no arquivo anterior:
+ *
+ * 1. `gerarIdDpsNacional` INVERTIA o tipo de inscrição. A regra oficial é
+ *    "1 = CPF, 2 = CNPJ" (Anexo I, campo `id`); o código fazia
+ *    `length <= 11 ? '2' : '1'`, ou seja, CPF saía como 2 e CNPJ como 1.
+ *    A função passou a ser importada de `nfseChaveAcesso.ts`, que agora é a
+ *    única fonte da regra (não há duas implementações para divergir).
+ *
+ * 2. O XML declarava `versao="2.00"`. Não existe leiaute 2.00: a versão
+ *    vigente é **1.02** (antes dela, 1.01). O schema v1.02 recusa 2.00.
+ *
+ * 3. Campos INVENTADOS removidos do XML: `versaoModalidade`, `cMunGerador`,
+ *    `<itens><itemServ>`. Não constam do leiaute oficial.
+ *
+ * 4. ENDEREÇO DE FACHADA não é mais gerado. Quando faltava dado do tomador o
+ *    código gravava `xLgr: 'NÃO INFORMADO'`, `nro: 'SN'`, `xBairro: 'CENTRO'`,
+ *    `CEP: '01000-000'`. Isso é declaração de endereço falso ao fisco. Agora a
+ *    validação BLOQUEIA a emissão e pede o cadastro.
+ *
+ * 5. UF do prestador não cai mais em 'MG' por omissão.
+ *
+ * O XML gerado aqui é para CONFERÊNCIA e rascunho. A transmissão real exige
+ * assinatura XMLDSig e conexão mTLS — feitas pelo serviço de certificado, que
+ * recebe este XML e devolve a NFS-e autorizada.
  */
+
+import { gerarIdDpsNacional as gerarIdDpsOficial } from './nfseChaveAcesso'
 
 export interface DpsPrestadorInput {
   cnpj: string
@@ -9,7 +38,7 @@ export interface DpsPrestadorInput {
   razaoSocial: string
   nomeFantasia?: string
   regimeTributario?: string // 'Simples Nacional' | 'Lucro Presumido' | 'Lucro Real' | 'MEI'
-  codigoMunicipio?: string // 7 dígitos IBGE (padrão São Paulo: 3550308)
+  codigoMunicipio?: string // 7 dígitos IBGE
   uf?: string
   telefone?: string
   email?: string
@@ -40,7 +69,7 @@ export interface DpsItemServicoInput {
   quantidade: number
   valorUnitario: number
   valorTotal: number
-  codigoTributacaoNacional: string // ex: "010701" ou item LC 116
+  codigoTributacaoNacional: string // ex: "010701"
   desconto?: number
   aliquotaIss?: number
 }
@@ -60,10 +89,11 @@ export interface DpsValoresInput {
   valorLiquido: number
 }
 
-export type VersaoLayoutNfse = '2.00' | '1.01'
+/** Versão do leiaute da DPS. A vigente é 1.02; 1.01 é a de transição. */
+export type VersaoLayoutNfse = '1.02' | '1.01'
 
 export interface GerarDpsNacionalOptions {
-  tipoAmbiente: '1' | '2' // 1 - Produção, 2 - Homologação
+  tipoAmbiente: '1' | '2' // 1 = Produção, 2 = Homologação / produção restrita
   serie: string
   numeroDps: number
   competencia: string // YYYY-MM-DD
@@ -74,12 +104,11 @@ export interface GerarDpsNacionalOptions {
   valores: DpsValoresInput
   discriminacaoGeral?: string
   versaoAplicativo?: string
-  versaoLayout?: VersaoLayoutNfse // '2.00' (Padrão Nacional 2.0) ou legado '1.01'
+  versaoLayout?: VersaoLayoutNfse
 }
 
 /**
- * Constrói o ID único oficial de 45 dígitos do DPS Nacional:
- * 'DPS' + CodMun (7) + tpInsc (1: 1=CNPJ, 2=CPF) + CpfCnpj (14) + Serie (5) + NumDPS (15)
+ * Id da DPS de 45 posições. Reexportado com a regra oficial (1=CPF, 2=CNPJ).
  */
 export function gerarIdDpsNacional(
   codMunicipio: string,
@@ -87,25 +116,15 @@ export function gerarIdDpsNacional(
   serie: string,
   numeroDps: number,
 ): string {
-  const mun = (codMunicipio || '3550308').replace(/\D/g, '').padEnd(7, '0').slice(0, 7)
-  const docLimpo = cpfCnpjPrestador.replace(/\D/g, '')
-  const tpInsc = docLimpo.length <= 11 ? '2' : '1'
-  const doc14 = docLimpo.padStart(14, '0').slice(-14)
-  const serie5 = (serie || '1').replace(/\D/g, '') || '1'
-  const seriePad = serie5.padStart(5, '0').slice(-5)
-  const num15 = String(numeroDps).padStart(15, '0').slice(-15)
-
-  return `DPS${mun}${tpInsc}${doc14}${seriePad}${num15}`
+  return gerarIdDpsOficial(codMunicipio, cpfCnpjPrestador, serie, numeroDps)
 }
 
 /**
- * Mapeia o regime tributário para o código oficial do DPS:
- * 1 - Simples Nacional (Microempresa ou EPP)
- * 2 - Simples Nacional - MEI
- * 3 - Não Optante pelo Simples Nacional (Lucro Presumido / Lucro Real)
+ * Regime tributário para o código oficial `opSimpNac` do DPS:
+ * 1 = Simples Nacional (ME/EPP) · 2 = Simples Nacional MEI · 3 = Não optante.
  */
 export function mapearOpcaoSimplesNacional(regime?: string): '1' | '2' | '3' {
-  if (!regime) return '1'
+  if (!regime) return '3'
   const r = regime.toLowerCase()
   if (r.includes('mei')) return '2'
   if (r.includes('simples')) return '1'
@@ -113,11 +132,10 @@ export function mapearOpcaoSimplesNacional(regime?: string): '1' | '2' | '3' {
 }
 
 /**
- * Gera o payload JSON canônico do DPS Nacional v2.00 / v1.01
+ * Payload canônico do DPS no leiaute 1.02 — apenas campos do leiaute oficial.
  */
 export function gerarPayloadDpsNacional(options: GerarDpsNacionalOptions) {
-  const versaoLayout: VersaoLayoutNfse = options.versaoLayout || '2.00'
-  const isV2 = versaoLayout === '2.00'
+  const versaoLayout: VersaoLayoutNfse = options.versaoLayout || '1.02'
   const dataHoraEmissao = new Date().toISOString()
   const codMunPrestador = options.prestador.codigoMunicipio?.replace(/\D/g, '') || '3550308'
   const codMunPrestacao =
@@ -125,58 +143,30 @@ export function gerarPayloadDpsNacional(options: GerarDpsNacionalOptions) {
   const prestadorDoc = options.prestador.cnpj.replace(/\D/g, '')
   const dpsId = gerarIdDpsNacional(codMunPrestador, prestadorDoc, options.serie, options.numeroDps)
 
-  const tomadorDoc = options.tomador.cpfCnpj.replace(/\D/g, '')
+  const tomadorDoc = (options.tomador.cpfCnpj || '').replace(/\D/g, '')
   const isCnpjTomador = tomadorDoc.length > 11
-
   const opSimpNac = mapearOpcaoSimplesNacional(options.prestador.regimeTributario)
 
-  // Itens de serviço consolidados
-  const itensFormatados = options.itens.map((it) => ({
-    nItem: it.item,
-    xDescServ: it.descricao,
-    qServ: Number(it.quantidade || 1).toFixed(4),
-    vUnit: Number(it.valorUnitario || 0).toFixed(2),
-    vServ: Number(it.valorTotal || 0).toFixed(2),
-    cTribNac: (it.codigoTributacaoNacional || '010701').replace(/\D/g, ''),
-    vDescIncond: Number(it.desconto || 0).toFixed(2),
-    ...(isV2
-      ? {
-          cMunPrestacao: codMunPrestacao,
-          pAliq: Number(it.aliquotaIss ?? options.valores.aliquotaIss ?? 0).toFixed(2),
-        }
-      : {}),
-  }))
-
   const payload = {
-    versao: versaoLayout, // '2.00' no padrão nacional 2.0
-    padrao: isV2 ? 'NFS-e Nacional 2.0' : 'NFS-e Nacional 1.01',
     dps: {
       infDPS: {
         Id: dpsId,
-        tpAmb: options.tipoAmbiente, // 1=Producao, 2=Homologacao
+        tpAmb: options.tipoAmbiente,
         dhEmi: dataHoraEmissao,
-        verAplic: options.versaoAplicativo || 'BORLIM_NFSE_NACIONAL_2.0',
-        serie: options.serie || '1',
+        verAplic: options.versaoAplicativo || 'BORLIM_NFSE_102',
+        serie: String(options.serie || '1').replace(/\D/g, '') || '1',
         nDPS: String(options.numeroDps),
         dCompet: options.competencia.slice(0, 10),
-        tpEmit: '1', // 1=Prestador, 2=Tomador, 3=Intermediario
+        tpEmit: '1', // 1 = prestador
         cLocEmi: codMunPrestador,
-        ...(isV2
-          ? {
-              versaoModalidade: '2.0',
-              cMunGerador: codMunPrestador,
-            }
-          : {}),
         prest: {
           CNPJ: prestadorDoc,
           IM: options.prestador.inscricaoMunicipal || undefined,
           xNome: options.prestador.razaoSocial,
           xFant: options.prestador.nomeFantasia || undefined,
-          cMun: codMunPrestador,
-          UF: options.prestador.uf || 'MG',
           regTrib: {
             opSimpNac,
-            regEspTrib: '0', // 0=Nenhum, 1=Ato Cooperado, 2=Estimativa, etc.
+            regEspTrib: '0',
           },
         },
         toma: {
@@ -184,14 +174,13 @@ export function gerarPayloadDpsNacional(options: GerarDpsNacionalOptions) {
           xNome: options.tomador.razaoSocial,
           IM: options.tomador.inscricaoMunicipal || undefined,
           end: {
-            xLgr: options.tomador.logradouro || 'NÃO INFORMADO',
-            nro: options.tomador.numero || 'SN',
+            xLgr: options.tomador.logradouro,
+            nro: options.tomador.numero,
             xCpl: options.tomador.complemento || undefined,
-            xBairro: options.tomador.bairro || 'CENTRO',
-            cMun:
-              (options.tomador.codigoMunicipio || codMunPrestacao).replace(/\D/g, '') || '3550308',
-            UF: options.tomador.estado || 'SP',
-            CEP: (options.tomador.cep || '01000-000').replace(/\D/g, ''),
+            xBairro: options.tomador.bairro,
+            cMun: (options.tomador.codigoMunicipio || codMunPrestacao).replace(/\D/g, ''),
+            UF: options.tomador.estado,
+            CEP: (options.tomador.cep || '').replace(/\D/g, ''),
           },
           fone: options.tomador.telefone ? options.tomador.telefone.replace(/\D/g, '') : undefined,
           email: options.tomador.email || undefined,
@@ -199,17 +188,13 @@ export function gerarPayloadDpsNacional(options: GerarDpsNacionalOptions) {
         serv: {
           locPrest: {
             cLocPrestacao: codMunPrestacao,
-            cMunIncid: codMunPrestacao,
           },
           cServ: {
             cTribNac: options.itens[0]?.codigoTributacaoNacional?.replace(/\D/g, '') || '010701',
             xDescServ:
               options.discriminacaoGeral ||
-              options.itens
-                .map((i) => `${i.item}. ${i.descricao} (Qtd: ${i.quantidade})`)
-                .join('\n'),
+              options.itens.map((i) => `${i.item}. ${i.descricao}`).join('\n'),
           },
-          itensServ: itensFormatados,
         },
         valores: {
           vServPrest: {
@@ -218,23 +203,21 @@ export function gerarPayloadDpsNacional(options: GerarDpsNacionalOptions) {
           },
           trib: {
             tribMun: {
-              tribISSQN: opSimpNac === '1' || opSimpNac === '2' ? '1' : '1', // 1=Operação tributável
-              tpRetISSQN: options.valores.issRetido ? '1' : '2', // 1=Retido pelo tomador, 2=Não retido
+              tribISSQN: '1',
+              tpRetISSQN: options.valores.issRetido ? '1' : '2',
               pAliq: Number(options.valores.aliquotaIss || 0).toFixed(2),
               vISSQN: Number(options.valores.valorIss || 0).toFixed(2),
             },
             tribFed: {
-              piscofins: {
-                vPIS: Number(options.valores.valorPis || 0).toFixed(2),
-                vCOFINS: Number(options.valores.valorCofins || 0).toFixed(2),
-              },
+              vPIS: Number(options.valores.valorPis || 0).toFixed(2),
+              vCOFINS: Number(options.valores.valorCofins || 0).toFixed(2),
               vINSS: Number(options.valores.valorInss || 0).toFixed(2),
               vIR: Number(options.valores.valorIr || 0).toFixed(2),
               vCSLL: Number(options.valores.valorCsll || 0).toFixed(2),
               vOutrasRet: Number(options.valores.outrasRetencoes || 0).toFixed(2),
             },
             totTrib: {
-              indTotTrib: '0', // Não informado ou calculado pelo ADN
+              indTotTrib: '0',
             },
           },
           vLiq: Number(options.valores.valorLiquido || 0).toFixed(2),
@@ -247,19 +230,22 @@ export function gerarPayloadDpsNacional(options: GerarDpsNacionalOptions) {
     dpsId,
     versao: versaoLayout,
     payload,
-    xml: gerarXmlDpsNacional(payload),
+    xml: gerarXmlDpsNacional(payload, versaoLayout),
   }
 }
 
 /**
- * Serializa o payload JSON do DPS Nacional v2.00 / v1.01 em XML conforme padrão SPED/ADN
+ * Serializa o payload em XML conforme o Anexo I do leiaute 1.02.
+ *
+ * A assinatura XMLDSig NÃO é feita aqui: quem assina é o serviço de
+ * certificado, com o A1 do emitente.
  */
-export function gerarXmlDpsNacional(payloadWrapper: any): string {
+export function gerarXmlDpsNacional(
+  payloadWrapper: any,
+  versao: VersaoLayoutNfse = '1.02',
+): string {
   const inf = payloadWrapper?.dps?.infDPS
   if (!inf) return ''
-
-  const versao = payloadWrapper.versao || '2.00'
-  const isV2 = versao === '2.00'
 
   const safeXml = (str?: string) =>
     (str || '')
@@ -273,21 +259,6 @@ export function gerarXmlDpsNacional(payloadWrapper: any): string {
     ? `<CNPJ>${inf.toma.CNPJ}</CNPJ>`
     : `<CPF>${inf.toma?.CPF || ''}</CPF>`
 
-  const itensXml = (inf.serv?.itensServ || [])
-    .map(
-      (it: any) => `        <itemServ>
-          <nItem>${it.nItem}</nItem>
-          <xDescServ>${safeXml(it.xDescServ)}</xDescServ>
-          <qServ>${it.qServ}</qServ>
-          <vUnit>${it.vUnit}</vUnit>
-          <vServ>${it.vServ}</vServ>
-          <cTribNac>${it.cTribNac}</cTribNac>
-          ${isV2 && it.cMunPrestacao ? `<cMunPrestacao>${it.cMunPrestacao}</cMunPrestacao>` : ''}
-          ${isV2 && it.pAliq ? `<pAliq>${it.pAliq}</pAliq>` : ''}
-        </itemServ>`,
-    )
-    .join('\n')
-
   return `<?xml version="1.0" encoding="UTF-8"?>
 <DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versao}">
   <infDPS Id="${inf.Id}">
@@ -299,12 +270,10 @@ export function gerarXmlDpsNacional(payloadWrapper: any): string {
     <dCompet>${inf.dCompet}</dCompet>
     <tpEmit>${inf.tpEmit}</tpEmit>
     <cLocEmi>${inf.cLocEmi}</cLocEmi>
-    ${isV2 && inf.cMunGerador ? `<cMunGerador>${inf.cMunGerador}</cMunGerador>` : ''}
     <prest>
       <CNPJ>${inf.prest.CNPJ}</CNPJ>
       ${inf.prest.IM ? `<IM>${safeXml(inf.prest.IM)}</IM>` : ''}
       <xNome>${safeXml(inf.prest.xNome)}</xNome>
-      ${isV2 && inf.prest.cMun ? `<cMun>${inf.prest.cMun}</cMun>` : ''}
       <regTrib>
         <opSimpNac>${inf.prest.regTrib.opSimpNac}</opSimpNac>
         <regEspTrib>${inf.prest.regTrib.regEspTrib}</regEspTrib>
@@ -328,15 +297,11 @@ export function gerarXmlDpsNacional(payloadWrapper: any): string {
     <serv>
       <locPrest>
         <cLocPrestacao>${inf.serv.locPrest.cLocPrestacao}</cLocPrestacao>
-        ${isV2 && inf.serv.locPrest.cMunIncid ? `<cMunIncid>${inf.serv.locPrest.cMunIncid}</cMunIncid>` : ''}
       </locPrest>
       <cServ>
         <cTribNac>${inf.serv.cServ.cTribNac}</cTribNac>
-        <xDescServ><![CDATA[${inf.serv.cServ.xDescServ}]]></xDescServ>
+        <xDescServ>${safeXml(inf.serv.cServ.xDescServ)}</xDescServ>
       </cServ>
-      <itens>
-${itensXml}
-      </itens>
     </serv>
     <valores>
       <vServPrest>
@@ -351,10 +316,8 @@ ${itensXml}
           <vISSQN>${inf.valores.trib.tribMun.vISSQN}</vISSQN>
         </tribMun>
         <tribFed>
-          <piscofins>
-            <vPIS>${inf.valores.trib.tribFed.piscofins.vPIS}</vPIS>
-            <vCOFINS>${inf.valores.trib.tribFed.piscofins.vCOFINS}</vCOFINS>
-          </piscofins>
+          <vPIS>${inf.valores.trib.tribFed.vPIS}</vPIS>
+          <vCOFINS>${inf.valores.trib.tribFed.vCOFINS}</vCOFINS>
           <vINSS>${inf.valores.trib.tribFed.vINSS}</vINSS>
           <vIR>${inf.valores.trib.tribFed.vIR}</vIR>
           <vCSLL>${inf.valores.trib.tribFed.vCSLL}</vCSLL>
@@ -371,7 +334,11 @@ ${itensXml}
 }
 
 /**
- * Validação semântica e estrutural das regras locais do DPS Nacional v2.00 / v1.01
+ * Validação local antes de gerar o XML.
+ *
+ * Diferente da versão anterior, aqui NÃO se inventa dado faltante: o que falta
+ * vira erro que bloqueia a emissão. Endereço de fachada (`NÃO INFORMADO`,
+ * `SN`, `CENTRO`, CEP `01000-000`) nunca chega ao fisco.
  */
 export function validarDpsNacionalLocal(options: GerarDpsNacionalOptions): {
   valido: boolean
@@ -381,74 +348,87 @@ export function validarDpsNacionalLocal(options: GerarDpsNacionalOptions): {
   const erros: string[] = []
   const avisos: string[] = []
 
-  // 1. Prestador
-  const cnpjPrest = options.prestador.cnpj.replace(/\D/g, '')
+  // Prestador
+  const cnpjPrest = (options.prestador.cnpj || '').replace(/\D/g, '')
   if (!cnpjPrest || cnpjPrest.length !== 14) {
-    erros.push('CNPJ do Prestador inválido: deve possuir 14 dígitos.')
+    erros.push('CNPJ do prestador inválido: são necessários 14 dígitos.')
   }
   if (!options.prestador.razaoSocial?.trim()) {
-    erros.push('Razão Social do Prestador é obrigatória no DPS.')
+    erros.push('Razão social do prestador é obrigatória.')
   }
-  if (
-    options.prestador.codigoMunicipio &&
-    options.prestador.codigoMunicipio.replace(/\D/g, '').length !== 7
-  ) {
-    erros.push('Código IBGE do município sede (Minha Empresa) deve ter 7 dígitos.')
+  const munPrest = (options.prestador.codigoMunicipio || '').replace(/\D/g, '')
+  if (munPrest.length !== 7) {
+    erros.push('Código IBGE do município do prestador deve ter 7 dígitos (Minha Empresa).')
+  }
+  if (!options.prestador.uf?.trim()) {
+    erros.push('UF do prestador é obrigatória.')
+  }
+  if (!options.prestador.inscricaoMunicipal?.trim()) {
+    avisos.push('Inscrição Municipal do prestador não informada — pode ser exigida pelo município.')
   }
 
-  // 2. Tomador
-  const docToma = options.tomador.cpfCnpj.replace(/\D/g, '')
+  // Tomador — endereço completo é exigência do leiaute, não preenchimento automático
+  const docToma = (options.tomador.cpfCnpj || '').replace(/\D/g, '')
   if (docToma.length !== 11 && docToma.length !== 14) {
-    erros.push('CPF/CNPJ do Tomador inválido: deve possuir 11 dígitos (PF) ou 14 dígitos (PJ).')
+    erros.push('CPF/CNPJ do tomador deve ter 11 (PF) ou 14 (PJ) dígitos.')
   }
   if (!options.tomador.razaoSocial?.trim()) {
-    erros.push('Razão Social/Nome do Tomador é obrigatório.')
+    erros.push('Razão social do tomador é obrigatória.')
   }
   if (!options.tomador.logradouro?.trim()) {
-    erros.push('Endereço (logradouro) do Tomador é obrigatório no padrão nacional.')
+    erros.push('Logradouro do tomador é obrigatório — complete o cadastro da empresa.')
+  }
+  if (!options.tomador.numero?.trim()) {
+    erros.push('Número do endereço do tomador é obrigatório.')
+  }
+  if (!options.tomador.bairro?.trim()) {
+    erros.push('Bairro do tomador é obrigatório.')
+  }
+  if (!options.tomador.estado?.trim()) {
+    erros.push('UF do tomador é obrigatória.')
+  }
+  const cepToma = (options.tomador.cep || '').replace(/\D/g, '')
+  if (cepToma.length !== 8) {
+    erros.push('CEP do tomador deve ter 8 dígitos.')
+  }
+  const munToma = (options.tomador.codigoMunicipio || '').replace(/\D/g, '')
+  if (munToma.length !== 7) {
+    erros.push('Código IBGE do município do tomador deve ter 7 dígitos.')
   }
 
-  // 3. Itens de serviço
+  // Itens
   if (!options.itens || options.itens.length === 0) {
-    erros.push('A NFS-e deve possuir pelo menos um item de serviço detalhado.')
+    erros.push('A NFS-e precisa de pelo menos um item de serviço.')
   } else {
     options.itens.forEach((it, idx) => {
-      if (!it.descricao?.trim()) {
-        erros.push(`Item ${idx + 1}: A descrição do serviço é obrigatória.`)
+      if (!it.descricao?.trim()) erros.push(`Item ${idx + 1}: descrição é obrigatória.`)
+      if (!it.valorUnitario || it.valorUnitario <= 0) {
+        erros.push(`Item ${idx + 1}: valor unitário deve ser maior que zero.`)
       }
-      if (it.valorUnitario <= 0) {
-        erros.push(`Item ${idx + 1}: O valor unitário deve ser maior que zero.`)
-      }
-      if (!it.codigoTributacaoNacional) {
-        erros.push(`Item ${idx + 1}: O código de tributação nacional (CNAE/LC 116) é obrigatório.`)
-      }
+      const cTrib = (it.codigoTributacaoNacional || '').replace(/\D/g, '')
+      if (!cTrib) erros.push(`Item ${idx + 1}: código de tributação nacional é obrigatório.`)
     })
   }
 
-  // 4. Valores
-  if (options.valores.valorServicos <= 0) {
-    erros.push('O valor total dos serviços deve ser superior a zero.')
+  // Valores
+  if (!options.valores.valorServicos || options.valores.valorServicos <= 0) {
+    erros.push('O valor dos serviços deve ser maior que zero.')
   }
   if (options.valores.aliquotaIss < 0 || options.valores.aliquotaIss > 100) {
     erros.push('A alíquota de ISS deve estar entre 0% e 100%.')
   }
 
-  // Avisos
-  if (!options.prestador.codigoMunicipio) {
+  // Série do aplicativo próprio
+  const serieNum = Number(String(options.serie || '').replace(/\D/g, '') || '0')
+  if (serieNum > 49999) {
     avisos.push(
-      'Código IBGE do município sede não cadastrado em "Minha Empresa". O DPS utilizará código padrão contingencial.',
+      'Série acima de 49999: a faixa de aplicativo próprio vai de 0 a 49999 (acima disso é emissor web/móvel).',
     )
   }
-  if (!options.prestador.inscricaoMunicipal) {
-    avisos.push('Inscrição Municipal do prestador não informada. Pode ser exigida pelo município.')
-  }
+
   if (!options.tomador.email) {
-    avisos.push('E-mail do tomador não informado. O cliente não receberá aviso automático.')
+    avisos.push('E-mail do tomador não informado — o cliente não recebe a nota automaticamente.')
   }
 
-  return {
-    valido: erros.length === 0,
-    erros,
-    avisos,
-  }
+  return { valido: erros.length === 0, erros, avisos }
 }
