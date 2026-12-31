@@ -1798,4 +1798,323 @@ export default function NotasFiscais() {
         </DialogContent>
       </Dialog>
 
+      {/* Modal de Envio por E-mail */}
+      <Dialog open={modalEmailOpen} onOpenChange={setModalEmailOpen}>
+        <DialogContent className="sm:max-w-[540px] bg-white">
+          <form onSubmit={handleEnviarEmailSubmit}>
+            <DialogHeader>
+              <DialogTitle className="text-base font-bold text-[#0B1F3A] flex items-center gap-2">
+                <Mail className="w-4 h-4 text-emerald-600" />
+                Enviar Nota Fiscal por E-mail
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Dispara o e-mail transacional com os dados da NFS-e nº {notaParaEmail?.numero} e o
+                espelho da nota diretamente para o cliente.
+              </DialogDescription>
+            </DialogHeader>
 
+            <div className="space-y-4 py-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">
+                  E-mail do Destinatário *
+                </Label>
+                <Input
+                  type="email"
+                  value={emailDestinatarioInput}
+                  onChange={(e) => setEmailDestinatarioInput(e.target.value)}
+                  placeholder="cliente@empresa.com.br"
+                  className="h-9 text-xs"
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">
+                  Mensagem no Corpo do E-mail
+                </Label>
+                <Textarea
+                  value={emailMensagemInput}
+                  onChange={(e) => setEmailMensagemInput(e.target.value)}
+                  rows={5}
+                  className="text-xs font-mono leading-relaxed"
+                />
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setModalEmailOpen(false)}
+                disabled={enviandoEmail}
+                className="text-xs h-9"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={enviandoEmail}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 shadow-xs"
+              >
+                {enviandoEmail ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                    Enviando e-mail...
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5 mr-1.5" />
+                    Enviar NFS-e Agora
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal de Cancelamento de NFSe */}
+      <Dialog open={cancelarModalOpen} onOpenChange={setCancelarModalOpen}>
+        <DialogContent className="sm:max-w-[560px] bg-white">
+          <form onSubmit={handleCancelarSubmit}>
+            <DialogHeader>
+              <DialogTitle className="text-base font-bold text-rose-700 flex items-center gap-2">
+                <Ban className="w-5 h-5 text-rose-600" />
+                Cancelamento de NFS-e via Gateway / SEFAZ
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-600">
+                Você está prestes a cancelar a NFS-e nº{' '}
+                <strong className="text-slate-900 font-bold">
+                  #{notaParaCancelar?.numero}
+                </strong>{' '}
+                emitida para{' '}
+                <strong className="text-slate-900 font-semibold">
+                  {notaParaCancelar?.tomador_razao_social || 'Cliente'}
+                </strong>{' '}
+                no valor de{' '}
+                <strong className="text-slate-900 font-mono">
+                  {formatBrlMoeda(notaParaCancelar?.valor_liquido)}
+                </strong>
+                .
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-3">
+              <Alert className="bg-amber-50 border-amber-200 text-amber-900">
+                <AlertCircle className="h-4 w-4 text-amber-600" />
+                <AlertTitle className="text-xs font-bold">Atenção ao Cancelamento</AlertTitle>
+                <AlertDescription className="text-[11px] text-amber-800 leading-relaxed">
+                  O cancelamento transmitirá um evento oficial no padrão{' '}
+                  <strong>ABRASF v2.03</strong> junto à SEFAZ/Gateway Municipal. Após cancelada, a
+                  nota não poderá ser revertida nem reenviada por e-mail como documento válido.
+                </AlertDescription>
+              </Alert>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">
+                  Código de Cancelamento ABRASF *
+                </Label>
+                <Select value={codigoCancelamento} onValueChange={setCodigoCancelamento}>
+                  <SelectTrigger className="h-9 text-xs bg-white border-slate-300">
+                    <SelectValue placeholder="Selecione o motivo" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1" className="text-xs">
+                      1 — Erro na Emissão de Dados / Valores
+                    </SelectItem>
+                    <SelectItem value="2" className="text-xs">
+                      2 — Serviço Não Prestado ou Cancelamento de Contrato
+                    </SelectItem>
+                    <SelectItem value="3" className="text-xs">
+                      3 — Duplicidade de Nota Fiscal
+                    </SelectItem>
+                    <SelectItem value="9" className="text-xs">
+                      9 — Outros Motivos
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">
+                  Justificativa / Motivo Obrigatório do Cancelamento *
+                </Label>
+                <Textarea
+                  value={motivoCancelamento}
+                  onChange={(e) => setMotivoCancelamento(e.target.value)}
+                  placeholder="Descreva o motivo detalhado do cancelamento (ex: Erro no valor dos honorários conforme acordo com cliente, alteração contratual...)"
+                  rows={4}
+                  className="text-xs font-sans"
+                  required
+                />
+                <p className="text-[10px] text-slate-400">
+                  Este texto constará no pedido de cancelamento e ficará gravado no histórico da
+                  nota fiscal.
+                </p>
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCancelarModalOpen(false)}
+                disabled={cancelando}
+                className="text-xs h-9"
+              >
+                Voltar
+              </Button>
+              <Button
+                type="submit"
+                disabled={cancelando || !motivoCancelamento.trim()}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs h-9 shadow-xs"
+              >
+                {cancelando ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                    Transmitindo Cancelamento...
+                  </>
+                ) : (
+                  <>
+                    <Ban className="w-3.5 h-3.5 mr-1.5" />
+                    Confirmar Cancelamento de NFS-e
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Visualizar DANFSE (PDF / A4 Nacional) */}
+      {notaVisualizando && (
+        <ModalVisualizarDanfse
+          nota={notaVisualizando}
+          open={modalDanfseOpen}
+          onOpenChange={setModalDanfseOpen}
+          empresaCliente={
+            empresas.find((e) => e.id === notaVisualizando.empresa) ||
+            notaVisualizando.expand?.empresa
+          }
+          tomadorRef={
+            tomadoresCadastrados.find((t) => t.id === notaVisualizando.tomador_ref) ||
+            notaVisualizando.expand?.tomador_ref
+          }
+        />
+      )}
+
+      {/* Modal Relatório de Notas por Período */}
+      <ModalRelatorioNotasPeriodo
+        open={modalRelatorioOpen}
+        onOpenChange={setModalRelatorioOpen}
+        notas={notas}
+        empresas={empresas}
+        minhaEmpresa={minhaEmpresa}
+      />
+
+      {/* Modal Relatório de Notas por Tomador (Faturamento por Cliente no Período) */}
+      <ModalRelatorioNotasPorTomador
+        open={modalRelatorioTomadorOpen}
+        onOpenChange={setModalRelatorioTomadorOpen}
+        notas={notas}
+        empresas={empresas}
+        minhaEmpresa={minhaEmpresa}
+        tomadoresCadastrados={tomadoresCadastrados}
+        empresaAtivaId={selectedEmpresaId}
+        anoAtivo={selectedAno}
+        isUserAdminOuFinanceiro={isAdmin || user?.role === 'financeiro' || user?.role === 'empresa'}
+      />
+
+      {/* NOVO PADRÃO NACIONAL: Modal de Emissão Completa com Itens e DPS */}
+      <ModalEmitirNfseNacional
+        open={modalNacionalOpen}
+        onOpenChange={(isOpen) => {
+          setModalNacionalOpen(isOpen)
+          if (!isOpen) {
+            setNotaParaSubstituir(null)
+          }
+        }}
+        empresaAtiva={
+          notaParaSubstituir
+            ? empresas.find((e) => e.id === notaParaSubstituir.empresa) || empresas[0] || null
+            : empresas.find((e) => e.id === formData.empresa_id) || empresas[0] || null
+        }
+        empresasLista={empresas}
+        seriePadrao={serieConfig}
+        proximoNumeroPadrao={proximoNumeroSugerido}
+        notaParaSubstituir={notaParaSubstituir}
+        onEmitida={async (notaCriada) => {
+          setNotaParaSubstituir(null)
+          await loadData()
+          if (notaCriada?.id) {
+            try {
+              const completa = await notasFiscaisService.getById(notaCriada.id)
+              abrirVisualizacaoDanfse(completa || notaCriada)
+            } catch {
+              abrirVisualizacaoDanfse(notaCriada)
+            }
+          }
+        }}
+        onAbrirConfiguracao={() => {
+          setModalConfigNacionalOpen(true)
+        }}
+      />
+
+      {/* NOVO PADRÃO NACIONAL: Gestão de Tomadores de Serviço */}
+      <ModalGerenciarTomadores
+        open={modalTomadoresOpen}
+        onOpenChange={setModalTomadoresOpen}
+        empresaId={formData.empresa_id || empresas[0]?.id || ''}
+      />
+
+      {/* NOVO PADRÃO NACIONAL: Configurações de Série, Numeração e Conexão */}
+      <ModalConfiguracaoNfseNacional
+        open={modalConfigNacionalOpen}
+        onOpenChange={setModalConfigNacionalOpen}
+        // O CERTIFICADO PERTENCE A QUEM EMITE, NAO A QUEM RECEBE.
+        // Ate 31/12/2026 este campo recebia `selectedEmpresaId` (a empresa do
+        // filtro global, normalmente a TOMADORA) e o certificado da Borlim foi
+        // gravado 3x em empresas clientes (GIGA MOVEIS, C.R.M., IMCAL).
+        // Quem assina a DPS e o prestador: Minha Empresa.
+        empresaId={minhaEmpresa?.id || formData.empresa_id || empresas[0]?.id || ''}
+        serieAtual={serieConfig}
+        proximoNumeroAtual={proximoNumeroSugerido}
+        onSalvarSerieNumero={(serie, proxNum) => {
+          setSerieConfig(serie)
+          setProximoNumeroSugerido(proxNum)
+          setFormData((prev) => ({ ...prev, serie, numero: proxNum }))
+        }}
+      />
+
+      {/* Diálogo de Confirmação de Exclusão */}
+      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent className="bg-white">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-base font-bold text-red-600 flex items-center gap-2">
+              <AlertCircle className="w-5 h-5" /> Excluir Registro de Nota Fiscal?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-slate-600">
+              Tem certeza que deseja excluir o registro da NFS-e nº{' '}
+              <strong className="text-slate-900 font-semibold">{notaParaExcluir?.numero}</strong> do
+              cliente{' '}
+              <strong className="text-slate-900">{notaParaExcluir?.tomador_razao_social}</strong>?
+              Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={excluindo} className="text-xs h-8">
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteNota}
+              disabled={excluindo}
+              className="bg-red-600 hover:bg-red-700 text-white text-xs h-8 font-semibold"
+            >
+              {excluindo ? 'Excluindo...' : 'Sim, Excluir Nota'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}
