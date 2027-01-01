@@ -76,6 +76,14 @@ import {
   Line,
 } from 'recharts'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -131,6 +139,7 @@ export default function Dashboard() {
     empresasIdsAtivas,
     reloadEmpresas,
     erroEmpresas,
+    setSelectedEmpresaId,
   } = useFilter()
   const { user, isAdmin } = useAuth()
   const { minhaEmpresa, logoUrl } = useMinhaEmpresa()
@@ -177,6 +186,40 @@ export default function Dashboard() {
     setErroCarregarEmpresas(false)
     await reloadEmpresas()
   }
+
+  // Seletor de empresa do cabeçalho: usa o mesmo estado global (selectedEmpresaId)
+  // que já alimenta KPIs, gráficos e últimos balanços. Com grupo ativo, lista só
+  // os membros do grupo; sem grupo, todas as empresas carregadas.
+  const empresasSeletor = useMemo(() => {
+    if (isGrupoAtivo && grupoAtivo) {
+      const idsGrupo = grupoAtivo.empresas || []
+      return empresas.filter((e) => idsGrupo.includes(e.id))
+    }
+    return empresas
+  }, [empresas, isGrupoAtivo, grupoAtivo])
+
+  const valorSeletorEmpresa =
+    selectedEmpresaId && empresasSeletor.some((e) => e.id === selectedEmpresaId)
+      ? selectedEmpresaId
+      : 'todas'
+
+  const handleSelecionarEmpresaDashboard = (valor: string) => {
+    if (valor === 'todas') {
+      // Com grupo ativo, "todas" mantém a visão consolidada do grupo.
+      setSelectedEmpresaId(isGrupoAtivo && grupoAtivo ? `grupo-${grupoAtivo.id}` : '')
+      return
+    }
+    setSelectedEmpresaId(valor)
+  }
+
+  // Se a empresa selecionada saiu da lista (ex.: troca de grupo), limpa a seleção.
+  useEffect(() => {
+    if (!selectedEmpresaId || selectedEmpresaId.startsWith('grupo-')) return
+    if (empresasSeletor.length === 0) return
+    if (!empresasSeletor.some((e) => e.id === selectedEmpresaId)) {
+      setSelectedEmpresaId('')
+    }
+  }, [selectedEmpresaId, empresasSeletor, setSelectedEmpresaId])
 
   // Cálculo da evolução mensal do Score BSC (para o Dashboard)
   const dadosEvolucaoBsc = useMemo(() => {
@@ -2173,6 +2216,31 @@ export default function Dashboard() {
         minhaEmpresa={minhaEmpresa}
         logoUrl={logoUrl}
       />
+
+      {/* Seletor de empresa (filtra KPIs, gráficos e últimos balanços) */}
+      <div className="bg-white border border-slate-200/80 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 shadow-2xs">
+        <Label htmlFor="seletor-empresa-dashboard" className="text-xs font-semibold text-slate-700">
+          Empresa
+        </Label>
+        <Select value={valorSeletorEmpresa} onValueChange={handleSelecionarEmpresaDashboard}>
+          <SelectTrigger
+            id="seletor-empresa-dashboard"
+            className="w-full sm:w-96 h-9 text-xs bg-white"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todas" className="text-xs">
+              {isGrupoAtivo ? 'Todas as empresas do grupo' : 'Todas as empresas'}
+            </SelectItem>
+            {empresasSeletor.map((e) => (
+              <SelectItem key={e.id} value={e.id} className="text-xs">
+                {e.nome}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
       {/* Banner Empresa / Grupo Selecionado */}
       {selectedEmpresa && (

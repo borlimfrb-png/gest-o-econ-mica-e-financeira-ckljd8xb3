@@ -43,6 +43,7 @@ import {
   gerarPayloadDpsNacional,
   validarDpsNacionalLocal,
   GerarDpsNacionalOptions,
+  VersaoLayoutNfse,
 } from '@/lib/nfseNacionalDps'
 import { formatBrlMoeda } from '@/lib/nfseXmlGenerator'
 
@@ -395,7 +396,8 @@ export function ModalEmitirNfseNacional({
     // PRESTADOR = Minha Empresa (consultoria do usuário)
     // TOMADOR = Empresa Cliente cadastrada na coleção "empresas"
     const configTransmissao = servicoTransmissaoNfse.obterConfiguracoes(tomadorEmpresa.id)
-    const versaoLayoutAtiva = configTransmissao.versaoLayout || '2.00'
+    const versaoLayoutAtiva: VersaoLayoutNfse =
+      configTransmissao.versaoLayout === '1.01' ? '1.01' : '1.02'
 
     const codIbgePrestador = (minhaEmpresa?.codigo_ibge || '').replace(/\D/g, '')
     const codMunPrestadorFinal =
