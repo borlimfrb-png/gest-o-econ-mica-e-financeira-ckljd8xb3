@@ -23,12 +23,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useFilter } from '@/contexts/FilterContext'
 import { useResumosApresentacao } from '@/hooks/use-resumos-apresentacao'
 import {
+  compararCentroTipoConta,
   GRUPOS_DRE_ORDEM,
   SINAL_MULTIPLICADOR_GRUPO,
   TITULOS_GRUPOS_DRE,
 } from '@/lib/dreGerencialTypes'
+
 import { MESES_ROTULOS } from '@/lib/analiseFaturamentoCalculo'
-import { calcularAnaliseDespesasVariaveis } from '@/lib/despesasVariaveisCalculo'
 import {
   calcularBalanco,
   calcularDre,
@@ -251,17 +252,53 @@ function BlocoDreGerencial({
   const drillDown = useDrillDown()
   const dadosGraficoDre = useDadosGraficoDreMensal(dre, ano)
 
-  // Abertura das Despesas Variáveis direto no resumo do DRE: mostra cada conta
-  // classificada como 'Despesa Variável' com o seu % sobre a receita do período
-  // (mesma base e mesmo motor da tela /gerencial/despesas-variaveis).
-  const [despesasVariaveisAbertas, setDespesasVariaveisAbertas] = useState(false)
-  const analiseVariaveis = useMemo(
-    () =>
-      despesasVariaveisAbertas
-        ? calcularAnaliseDespesasVariaveis(lancamentos, contas, dre?.meses ?? [], planoContas)
-        : null,
-    [despesasVariaveisAbertas, lancamentos, contas, planoContas, dre],
-  )
+  // Abertura das Despesas Variáveis direto no resumo do DRE: mostra cada centro
+  // de custo com o seu % sobre a receita do período (mesma base e mesmo motor
+  // da tela /gerencial/despesas-variaveis — matriz oficial da DRE).
+  const [despesasVariaveisAbertas, setDespesasVariaveisAbertas] = useState(true)
+
+  // Desmembramento por centro de custo: agrupa as contas do grupo 'Despesa
+  // Variável' da MESMA matriz da DRE (sem cálculo novo) e ordena pela regra
+  // oficial de centro da DRE (sequência → código → nome).
+  const centrosVariaveis = useMemo(() => {
+    const grupo = dre?.grupos.find((g) => g.classificacao === 'Despesa Variável')
+    if (!grupo) return []
+    const porCentro = new Map<
+      string,
+      {
+        id: string
+        nome: string
+        codigo: string
+        sequencia: number | null
+        valor: number
+      }
+    >()
+    for (const c of grupo.contas) {
+      const chaveCentro = c.centroId || 'sem-centro'
+      const existente = porCentro.get(chaveCentro)
+      const totalPeriodo = Number(c.totalPeriodo) || 0
+      if (existente) {
+        existente.valor += Math.abs(totalPeriodo)
+      } else {
+        porCentro.set(chaveCentro, {
+          id: chaveCentro,
+          nome: (c.centroNome || '').trim() || 'Sem centro de custo',
+          codigo: (c.centroCodigo || '').trim(),
+          sequencia:
+            c.centroSequencia != null && !isNaN(Number(c.centroSequencia))
+              ? Number(c.centroSequencia)
+              : null,
+          valor: Math.abs(totalPeriodo),
+        })
+      }
+    }
+    return Array.from(porCentro.values()).sort((a, b) =>
+      compararCentroTipoConta(
+        { centroCodigo: a.codigo, centroNome: a.nome, centroSequencia: a.sequencia, nome: '' },
+        { centroCodigo: b.codigo, centroNome: b.nome, centroSequencia: b.sequencia, nome: '' },
+      ),
+    )
+  }, [dre])
 
   const linhas = useMemo(() => {
     if (!dre) return []
@@ -303,9 +340,11 @@ function BlocoDreGerencial({
                   // com o % sobre o faturamento, sem sair da apresentação.
                   const podeAbrirContas =
                     ehDespesaVariavel && drillAtivo && (dre?.grupos.length ?? 0) > 0
-                  const percentualGrupo =
-                    ehDespesaVariavel && (dre?.totalReceitasPeriodo ?? 0) > 0
-                      ? ((l.valor * -1) / (dre!.totalReceitasPeriodo || 1)) * 100
+                  // Percentual da linha sobre a receita do período (mesma base do
+                  // resumo de Despesas Variáveis). Exibido na coluna da direita.
+                  const percentualLinha =
+                    (dre?.totalReceitasPeriodo ?? 0) > 0
+                      ? (Math.abs(l.valor) / (dre!.totalReceitasPeriodo || 1)) * 100
                       : null
 
                   return (
@@ -333,14 +372,14 @@ function BlocoDreGerencial({
                           aria-expanded={ehDespesaVariavel ? despesasVariaveisAbertas : undefined}
                           aria-label={
                             podeAbrirContas
-                              ? `${despesasVariaveisAbertas ? 'Recolher' : 'Abrir'} as contas de ${l.titulo}`
+                              ? `${despesasVariaveisAbertas ? 'Recolher' : 'Abrir'} os centros de custo de ${l.titulo}`
                               : drillAtivo
                                 ? `Abrir ${l.titulo} na DRE Gerencial`
                                 : `${l.titulo}: sem movimento no período`
                           }
                           title={
                             podeAbrirContas
-                              ? 'Ver as contas e o % sobre o faturamento'
+                              ? 'Ver os centros de custo e o % sobre o faturamento'
                               : drillAtivo
                                 ? 'Abrir na DRE Gerencial'
                                 : undefined
@@ -358,36 +397,37 @@ function BlocoDreGerencial({
                               <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                             ))}
                           <span className="text-muted-foreground">{l.titulo}</span>
-                          {percentualGrupo !== null && (
-                            <span className="text-[11px] text-muted-foreground">
-                              ({formatPercent(percentualGrupo, 1)} da receita)
-                            </span>
-                          )}
                         </button>
                         <span className="font-semibold tabular-nums">
                           {formatCurrency(l.valor)}
+                        </span>
+                        <span
+                          className={`w-16 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground ${
+                            l.valor < 0 ? '-ml-2' : ''
+                          }`}
+                        >
+                          {percentualLinha === null ? '—' : formatPercent(percentualLinha, 1)}
                         </span>
                       </div>
 
                       {ehDespesaVariavel && despesasVariaveisAbertas && (
                         <div className="border-t bg-muted/30 px-3 py-2">
-                          {!analiseVariaveis || analiseVariaveis.contas.length === 0 ? (
+                          {centrosVariaveis.length === 0 ? (
                             <p className="text-xs text-muted-foreground">
-                              Nenhuma conta classificada como Despesa Variável com movimento neste
-                              período.
+                              Nenhum centro de custo com despesa variável neste período.
                             </p>
                           ) : (
                             <>
                               <table className="w-full text-xs">
                                 <thead>
                                   <tr className="text-left text-[10px] uppercase tracking-wide text-muted-foreground">
-                                    <th className="py-1 pr-2 font-medium">Conta</th>
+                                    <th className="py-1 pr-2 font-medium">Centro de Custo</th>
                                     <th className="py-1 pr-2 text-right font-medium">Valor</th>
                                     <th className="py-1 text-right font-medium">% da receita</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y">
-                                  {analiseVariaveis.contas.map((c) => (
+                                  {centrosVariaveis.map((c) => (
                                     <tr key={c.id}>
                                       <td
                                         className="py-1 pr-2 text-muted-foreground"
@@ -401,12 +441,15 @@ function BlocoDreGerencial({
                                         {c.nome}
                                       </td>
                                       <td className="py-1 pr-2 text-right tabular-nums font-medium">
-                                        {formatCurrency(c.totalPeriodo)}
+                                        {formatCurrency(c.valor)}
                                       </td>
                                       <td className="py-1 text-right tabular-nums">
-                                        {c.percentualPeriodo === null
-                                          ? '—'
-                                          : formatPercent(c.percentualPeriodo, 2)}
+                                        {(dre?.totalReceitasPeriodo ?? 0) > 0
+                                          ? formatPercent(
+                                              (c.valor / (dre!.totalReceitasPeriodo || 1)) * 100,
+                                              1,
+                                            )
+                                          : '—'}
                                       </td>
                                     </tr>
                                   ))}
@@ -416,22 +459,18 @@ function BlocoDreGerencial({
                                     <td className="pt-1 pr-2">Total variável</td>
                                     <td className="pt-1 pr-2 text-right tabular-nums">
                                       {formatCurrency(
-                                        analiseVariaveis.totalDespesasVariaveisPeriodo,
+                                        centrosVariaveis.reduce((s, c) => s + c.valor, 0),
                                       )}
                                     </td>
                                     <td className="pt-1 text-right tabular-nums">
-                                      {analiseVariaveis.percentualTotalPeriodo === null
-                                        ? '—'
-                                        : formatPercent(analiseVariaveis.percentualTotalPeriodo, 2)}
-                                    </td>
-                                  </tr>
-                                  <tr className="text-[11px] text-muted-foreground">
-                                    <td className="pr-2">Receita base do período</td>
-                                    <td className="pr-2 text-right tabular-nums">
-                                      {formatCurrency(analiseVariaveis.faturamentoTotalPeriodo)}
-                                    </td>
-                                    <td className="text-right">
-                                      {analiseVariaveis.faturamentoTotalPeriodo > 0 ? '100%' : '—'}
+                                      {(dre?.totalReceitasPeriodo ?? 0) > 0
+                                        ? formatPercent(
+                                            (centrosVariaveis.reduce((s, c) => s + c.valor, 0) /
+                                              (dre!.totalReceitasPeriodo || 1)) *
+                                              100,
+                                            1,
+                                          )
+                                        : '—'}
                                     </td>
                                   </tr>
                                 </tfoot>
@@ -460,6 +499,22 @@ function BlocoDreGerencial({
                     }`}
                   >
                     {formatCurrency(dre.lucroPrejuizo.totalPeriodo)}
+                  </span>
+                  <span
+                    className={`w-16 shrink-0 text-right text-[11px] tabular-nums ${
+                      (dre.totalReceitasPeriodo ?? 0) > 0
+                        ? dre.lucroPrejuizo.totalPeriodo >= 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-red-600 dark:text-red-400'
+                        : 'text-muted-foreground'
+                    }`}
+                  >
+                    {(dre.totalReceitasPeriodo ?? 0) > 0
+                      ? formatPercent(
+                          (dre.lucroPrejuizo.totalPeriodo / (dre.totalReceitasPeriodo || 1)) * 100,
+                          1,
+                        )
+                      : '—'}
                   </span>
                 </div>
               </div>
