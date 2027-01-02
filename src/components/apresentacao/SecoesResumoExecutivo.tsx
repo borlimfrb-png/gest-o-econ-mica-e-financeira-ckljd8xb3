@@ -50,6 +50,7 @@ import {
   Percent,
   TrendingUp,
 } from 'lucide-react'
+import { TabelaCentrosCustoGrupo } from './TabelaCentrosCustoGrupo'
 import {
   BlocoDespesasFixas,
   BlocoDespesasVariaveis,
@@ -252,53 +253,12 @@ function BlocoDreGerencial({
   const drillDown = useDrillDown()
   const dadosGraficoDre = useDadosGraficoDreMensal(dre, ano)
 
-  // Abertura das Despesas Variáveis direto no resumo do DRE: mostra cada centro
-  // de custo com o seu % sobre a receita do período (mesma base e mesmo motor
-  // da tela /gerencial/despesas-variaveis — matriz oficial da DRE).
+  // Abertura dos desmembramentos por centro de custo direto no resumo do DRE:
+  // Despesas Variáveis e Despesas Fixas mostram cada centro com o seu % sobre
+  // a receita do período (mesma base e mesmo motor das telas oficiais — matriz
+  // da DRE), cada grupo com o seu chevron de recolher/abrir.
   const [despesasVariaveisAbertas, setDespesasVariaveisAbertas] = useState(true)
-
-  // Desmembramento por centro de custo: agrupa as contas do grupo 'Despesa
-  // Variável' da MESMA matriz da DRE (sem cálculo novo) e ordena pela regra
-  // oficial de centro da DRE (sequência → código → nome).
-  const centrosVariaveis = useMemo(() => {
-    const grupo = dre?.grupos.find((g) => g.classificacao === 'Despesa Variável')
-    if (!grupo) return []
-    const porCentro = new Map<
-      string,
-      {
-        id: string
-        nome: string
-        codigo: string
-        sequencia: number | null
-        valor: number
-      }
-    >()
-    for (const c of grupo.contas) {
-      const chaveCentro = c.centroId || 'sem-centro'
-      const existente = porCentro.get(chaveCentro)
-      const totalPeriodo = Number(c.totalPeriodo) || 0
-      if (existente) {
-        existente.valor += Math.abs(totalPeriodo)
-      } else {
-        porCentro.set(chaveCentro, {
-          id: chaveCentro,
-          nome: (c.centroNome || '').trim() || 'Sem centro de custo',
-          codigo: (c.centroCodigo || '').trim(),
-          sequencia:
-            c.centroSequencia != null && !isNaN(Number(c.centroSequencia))
-              ? Number(c.centroSequencia)
-              : null,
-          valor: Math.abs(totalPeriodo),
-        })
-      }
-    }
-    return Array.from(porCentro.values()).sort((a, b) =>
-      compararCentroTipoConta(
-        { centroCodigo: a.codigo, centroNome: a.nome, centroSequencia: a.sequencia, nome: '' },
-        { centroCodigo: b.codigo, centroNome: b.nome, centroSequencia: b.sequencia, nome: '' },
-      ),
-    )
-  }, [dre])
+  const [despesasFixasAbertas, setDespesasFixasAbertas] = useState(true)
 
   const linhas = useMemo(() => {
     if (!dre) return []
@@ -336,10 +296,14 @@ function BlocoDreGerencial({
                 {linhas.map((l) => {
                   const drillAtivo = empresaSelecionada && l.valor !== 0
                   const ehDespesaVariavel = l.classificacao === 'Despesa Variável'
-                  // Contas de despesa variável com movimento: abre a lista de contas
-                  // com o % sobre o faturamento, sem sair da apresentação.
+                  const ehDespesaFixa = l.classificacao === 'Despesa Fixa'
+                  // Contas de despesa variável/fixa com movimento: abre a lista de
+                  // centros de custo com o % sobre o faturamento, sem sair da
+                  // apresentação.
                   const podeAbrirContas =
-                    ehDespesaVariavel && drillAtivo && (dre?.grupos.length ?? 0) > 0
+                    (ehDespesaVariavel || ehDespesaFixa) &&
+                    drillAtivo &&
+                    (dre?.grupos.length ?? 0) > 0
                   // Percentual da linha sobre a receita do período (mesma base do
                   // resumo de Despesas Variáveis). Exibido na coluna da direita.
                   const percentualLinha =
@@ -358,7 +322,8 @@ function BlocoDreGerencial({
                           type="button"
                           onClick={(e) => {
                             if (podeAbrirContas) {
-                              setDespesasVariaveisAbertas((v) => !v)
+                              if (ehDespesaFixa) setDespesasFixasAbertas((v) => !v)
+                              else setDespesasVariaveisAbertas((v) => !v)
                               return
                             }
                             if (drillAtivo) {
@@ -369,10 +334,18 @@ function BlocoDreGerencial({
                             }
                           }}
                           disabled={!drillAtivo}
-                          aria-expanded={ehDespesaVariavel ? despesasVariaveisAbertas : undefined}
+                          aria-expanded={
+                            podeAbrirContas
+                              ? ehDespesaFixa
+                                ? despesasFixasAbertas
+                                : despesasVariaveisAbertas
+                              : undefined
+                          }
                           aria-label={
                             podeAbrirContas
-                              ? `${despesasVariaveisAbertas ? 'Recolher' : 'Abrir'} os centros de custo de ${l.titulo}`
+                              ? ehDespesaFixa
+                                ? `${despesasFixasAbertas ? 'Recolher' : 'Abrir'} os centros de custo de ${l.titulo}`
+                                : `${despesasVariaveisAbertas ? 'Recolher' : 'Abrir'} os centros de custo de ${l.titulo}`
                               : drillAtivo
                                 ? `Abrir ${l.titulo} na DRE Gerencial`
                                 : `${l.titulo}: sem movimento no período`
@@ -391,7 +364,7 @@ function BlocoDreGerencial({
                           }`}
                         >
                           {podeAbrirContas &&
-                            (despesasVariaveisAbertas ? (
+                            ((ehDespesaFixa ? despesasFixasAbertas : despesasVariaveisAbertas) ? (
                               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                             ) : (
                               <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -410,82 +383,24 @@ function BlocoDreGerencial({
                         </span>
                       </div>
 
-                      {ehDespesaVariavel && despesasVariaveisAbertas && (
-                        <div className="border-t bg-muted/30 px-3 py-2">
-                          {centrosVariaveis.length === 0 ? (
-                            <p className="text-xs text-muted-foreground">
-                              Nenhum centro de custo com despesa variável neste período.
-                            </p>
-                          ) : (
-                            <>
-                              <table className="w-full text-xs">
-                                <thead>
-                                  <tr className="text-left text-[10px] uppercase tracking-wide text-muted-foreground">
-                                    <th className="py-1 pr-2 font-medium">Centro de Custo</th>
-                                    <th className="py-1 pr-2 text-right font-medium">Valor</th>
-                                    <th className="py-1 text-right font-medium">% da receita</th>
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y">
-                                  {centrosVariaveis.map((c) => (
-                                    <tr key={c.id}>
-                                      <td
-                                        className="py-1 pr-2 text-muted-foreground"
-                                        title={c.nome}
-                                      >
-                                        {c.codigo ? (
-                                          <span className="font-mono text-[10px] text-muted-foreground/80 mr-1">
-                                            {c.codigo}
-                                          </span>
-                                        ) : null}
-                                        {c.nome}
-                                      </td>
-                                      <td className="py-1 pr-2 text-right tabular-nums font-medium">
-                                        {formatCurrency(c.valor)}
-                                      </td>
-                                      <td className="py-1 text-right tabular-nums">
-                                        {(dre?.totalReceitasPeriodo ?? 0) > 0
-                                          ? formatPercent(
-                                              (c.valor / (dre!.totalReceitasPeriodo || 1)) * 100,
-                                              1,
-                                            )
-                                          : '—'}
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                                <tfoot>
-                                  <tr className="border-t font-semibold">
-                                    <td className="pt-1 pr-2">Total variável</td>
-                                    <td className="pt-1 pr-2 text-right tabular-nums">
-                                      {formatCurrency(
-                                        centrosVariaveis.reduce((s, c) => s + c.valor, 0),
-                                      )}
-                                    </td>
-                                    <td className="pt-1 text-right tabular-nums">
-                                      {(dre?.totalReceitasPeriodo ?? 0) > 0
-                                        ? formatPercent(
-                                            (centrosVariaveis.reduce((s, c) => s + c.valor, 0) /
-                                              (dre!.totalReceitasPeriodo || 1)) *
-                                              100,
-                                            1,
-                                          )
-                                        : '—'}
-                                    </td>
-                                  </tr>
-                                </tfoot>
-                              </table>
-                              <Link
-                                to="/gerencial/despesas-variaveis"
-                                className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
-                              >
-                                Abrir Análise de Despesas Variáveis
-                                <ArrowRight className="h-3 w-3" />
-                              </Link>
-                            </>
-                          )}
-                        </div>
-                      )}
+                      {podeAbrirContas &&
+                        (ehDespesaFixa ? despesasFixasAbertas : despesasVariaveisAbertas) && (
+                          <TabelaCentrosCustoGrupo
+                            dre={dre}
+                            classificacao={l.classificacao}
+                            rotuloTotal={ehDespesaFixa ? 'Total fixo' : 'Total variável'}
+                            rotaAnalise={
+                              ehDespesaFixa
+                                ? '/gerencial/despesas-fixas'
+                                : '/gerencial/despesas-variaveis'
+                            }
+                            rotuloAnalise={
+                              ehDespesaFixa
+                                ? 'Abrir Análise de Despesas Fixas'
+                                : 'Abrir Análise de Despesas Variáveis'
+                            }
+                          />
+                        )}
                     </div>
                   )
                 })}
